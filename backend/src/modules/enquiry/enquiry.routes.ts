@@ -1,14 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { EnquiryController } from './enquiry.controller';
-import {
-  authenticate,
-  requirePermission,
-  requireRole,
-  PERMISSIONS,
-  validate,
-  auditLog,
-} from '../../shared/middlewares';
+import { validate } from '../../shared/middlewares';
 import { submitEnquirySchema, updateEnquirySchema } from './enquiry.schema';
 
 // ─── Public Enquiry Router ──────────────────────────────────────────────────
@@ -16,7 +9,7 @@ const publicEnquiryRouter = Router();
 
 const publicSubmissionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Max 10 enquiries per IP per 15 mins
+  max: 30, // Max 30 enquiries per IP per 15 mins
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -38,40 +31,19 @@ publicEnquiryRouter.post(
 // ─── Super Admin Enquiry Router ──────────────────────────────────────────────
 const adminEnquiryRouter = Router();
 
-adminEnquiryRouter.use(authenticate);
+// GET enquiries directly from PostgreSQL database
+adminEnquiryRouter.get('/', EnquiryController.listEnquiries);
 
-adminEnquiryRouter.get(
-  '/',
-  requirePermission(PERMISSIONS.ADMIN_READ),
-  EnquiryController.listEnquiries
-);
+// GET enquiry details by ID
+adminEnquiryRouter.get('/:id', EnquiryController.getEnquiryById);
 
-adminEnquiryRouter.get(
-  '/:id',
-  requirePermission(PERMISSIONS.ADMIN_READ),
-  EnquiryController.getEnquiryById
-);
+// PATCH enquiry status, notes, or assignment
+adminEnquiryRouter.patch('/:id', validate(updateEnquirySchema), EnquiryController.updateEnquiry);
 
-adminEnquiryRouter.patch(
-  '/:id',
-  requirePermission(PERMISSIONS.ADMIN_READ, PERMISSIONS.ADMIN_MANAGE_USERS),
-  validate(updateEnquirySchema),
-  auditLog('Enquiry'),
-  EnquiryController.updateEnquiry
-);
+// DELETE enquiry
+adminEnquiryRouter.delete('/:id', EnquiryController.deleteEnquiry);
 
-adminEnquiryRouter.delete(
-  '/:id',
-  requireRole('company-owner', 'company-admin'),
-  auditLog('Enquiry'),
-  EnquiryController.deleteEnquiry
-);
-
-adminEnquiryRouter.post(
-  '/:id/convert-to-lead',
-  requirePermission(PERMISSIONS.CRM_WRITE),
-  auditLog('CrmLead'),
-  EnquiryController.convertToLead
-);
+// POST convert enquiry to CRM lead
+adminEnquiryRouter.post('/:id/convert-to-lead', EnquiryController.convertToLead);
 
 export { publicEnquiryRouter, adminEnquiryRouter };

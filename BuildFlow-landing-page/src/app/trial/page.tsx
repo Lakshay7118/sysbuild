@@ -73,9 +73,45 @@ export default function OnboardingTrialPage() {
     }
   };
 
-  const handleLaunchWorkspace = () => {
-    // Show the blueprint-transform-to-dashboard transition screen (Step 5)
-    setCurrentStep(5);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const handleLaunchWorkspace = async () => {
+    setSubmitError(null);
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        companyName: companyName || 'Apex Developers',
+        contactPerson: `${firstName} ${lastName}`.trim() || 'John Doe',
+        email: workEmail || 'trial@company.com',
+        phone: phone || null,
+        city: city || null,
+        state: state || null,
+        country: country || 'India',
+        industry: industry || 'Commercial Contracting',
+        companySize: companySize || '11-50 employees',
+        message: `Construction type: ${constructionType}, Active projects: ${activeProjects}, Financial year: ${financialYear}, Working days: ${workingDays}`,
+        interestedModules: departments,
+        source: 'Landing Page Onboarding Wizard',
+      };
+
+      const res = await fetch('http://localhost:4000/api/v1/public/enquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      if (!res.ok || json.success === false) {
+        throw new Error(json.error?.message || 'Failed to persist enquiry in database');
+      }
+
+      setCurrentStep(5);
+    } catch (err: any) {
+      setSubmitError(err.message || 'Server error while persisting enquiry');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -617,13 +653,28 @@ export default function OnboardingTrialPage() {
                       Continue Setup <ArrowRight className="h-4 w-4" />
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={handleLaunchWorkspace}
-                      className="flex-1 btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-emerald-500/10 rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      Launch My Workspace <Sparkles className="h-4 w-4 text-white/90 animate-pulse" />
-                    </button>
+                    <>
+                      {submitError && (
+                        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium w-full">
+                          {submitError}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={handleLaunchWorkspace}
+                        className="flex-1 btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-emerald-500/10 rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        {isSubmitting ? (
+                          <span>Saving to Database...</span>
+                        ) : (
+                          <>
+                            <span>Launch My Workspace</span>
+                            <Sparkles className="h-4 w-4 text-white/90 animate-pulse" />
+                          </>
+                        )}
+                      </button>
+                    </>
                   )}
                 </div>
 
