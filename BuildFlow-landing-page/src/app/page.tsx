@@ -1,0 +1,1433 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { motion, AnimatePresence } from 'framer-motion';
+import { 
+  Building2, Shield, Cpu, Users, ChevronRight, BarChart3, 
+  Layers, Hammer, Warehouse, FileSpreadsheet, HardHat, 
+  HelpCircle, CheckCircle2, Star, ArrowRight, BookOpen, Compass, Terminal, FileText, Calendar, Check, AlertTriangle, Sparkles
+} from 'lucide-react';
+import gsap from 'gsap';
+import IntroSlideshow from '@/components/shared/IntroSlideshow';
+import LifecycleCarousel from '@/components/shared/LifecycleCarousel';
+import WorkflowShowcase from '@/components/shared/WorkflowShowcase';
+import PricingTable from '@/components/shared/PricingTable';
+
+export default function LandingPage() {
+  const [showIntro, setShowIntro] = useState(false);
+  const [activeModuleTab, setActiveModuleTab] = useState<'boq' | 'procure' | 'site' | 'finance' | 'workforce'>('boq');
+  const [activeAiTab, setActiveAiTab] = useState<'dpr' | 'site'>('dpr');
+  const [openFaq, setOpenFaq] = useState<number | null>(null);
+
+  // AI Coprocessor working state hooks
+  const [aiSearchQuery, setAiSearchQuery] = useState('');
+  const [terminalLogs, setTerminalLogs] = useState<string>('');
+  const [isAiLoading, setIsAiLoading] = useState(false);
+
+  useEffect(() => {
+    setTerminalLogs(
+      `[SYS] buildflow-coprocessor.sh initialized.\n[SYS] Active database: Sydney Harbour database\n[SYS] Ready. Select a predefined analysis below or type a query...`
+    );
+  }, []);
+
+  const runCoprocessorQuery = (queryText: string) => {
+    if (isAiLoading || !queryText.trim()) return;
+    setIsAiLoading(true);
+    setTerminalLogs(prev => prev + `\n\nadmin@buildflow$ ./query-coprocessor --ask="${queryText}"\n`);
+    
+    let outputText = "";
+    const lowerQuery = queryText.toLowerCase();
+    if (lowerQuery.includes("wind") || lowerQuery.includes("weather") || lowerQuery.includes("forecast") || lowerQuery.includes("delay")) {
+      outputText = `[WARNING] HIGH WIND GUST FORECAST: wind speeds of 52km/h expected tomorrow between 09:00 - 15:00.\n[SYS] Crane suspension probability: 85%.\n[SYS] Recommendation: Reschedule roof-slab pour to Thursday to avoid delays.`;
+    } else if (lowerQuery.includes("budget") || lowerQuery.includes("boq") || lowerQuery.includes("overrun") || lowerQuery.includes("limit")) {
+      outputText = `[ALERT] BOQ QUANTITY LOCK WARNING: Material PO #2026-05 (Steel Reinforcement) exceeds original quantity limit by 4.2% (+$15,400).\n[SYS] Action: Requires double-signature PM override to release funding.`;
+    } else if (lowerQuery.includes("crew") || lowerQuery.includes("geofence") || lowerQuery.includes("attendance") || lowerQuery.includes("roster")) {
+      outputText = `[SYS] GEOFENCED COMPLIANCE REPORT: 94% (14/15 site workers verified).\n[SYS] Flagged: John Doe (Carpenter Assistant) checked in 1.2km outside geofence boundary. Roster adjusted.`;
+    } else {
+      outputText = `[SYS] ANALYZING RAW DATA: "${queryText}"...\n[SYS] No anomalies detected. Project database is synchronized. Daily Site Progress reports are certified for PM approval.`;
+    }
+    
+    let logs = [
+      `[SYS] CONNECTING TO SYDNEY COPROCESSOR NODE...`,
+      `[SYS] SCANNING RELEVANT QUANTITY DATASETS...`,
+      `[SYS] FETCHING ENVIRONMENTAL METRICS...`,
+      `[SYS] PARSING LIVE ANOMALIES...`
+    ];
+    
+    let currentLogIndex = 0;
+    const logInterval = setInterval(() => {
+      if (currentLogIndex < logs.length) {
+        setTerminalLogs(prev => prev + logs[currentLogIndex] + "\n");
+        currentLogIndex++;
+      } else {
+        clearInterval(logInterval);
+        setIsAiLoading(false);
+        setTerminalLogs(prev => prev + outputText);
+      }
+    }, 250);
+  };
+
+  // Demo scheduler states
+  const [selectedDate, setSelectedDate] = useState('2026-07-20');
+  const [selectedTime, setSelectedTime] = useState('10:00 AM');
+  const [demoBooked, setDemoBooked] = useState(false);
+
+  const heroTextRef = useRef<HTMLHeadingElement>(null);
+  const heroSubtextRef = useRef<HTMLParagraphElement>(null);
+
+  // Check first-time visit
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const seen = window.localStorage.getItem('buildflow_intro_seen');
+      if (!seen) {
+        setShowIntro(true);
+      }
+    }
+  }, []);
+
+  // GSAP Animation on Mount
+  useEffect(() => {
+    if (heroTextRef.current && heroSubtextRef.current && !showIntro) {
+      gsap.fromTo(heroTextRef.current, 
+        { opacity: 0, y: 30, filter: 'blur(10px)' }, 
+        { opacity: 1, y: 0, filter: 'blur(0px)', duration: 1.2, ease: 'power4.out', delay: 0.2 }
+      );
+      gsap.fromTo(heroSubtextRef.current, 
+        { opacity: 0, y: 20 }, 
+        { opacity: 1, y: 0, duration: 1, ease: 'power3.out', delay: 0.5 }
+      );
+    }
+  }, [showIntro]);
+
+
+
+  if (showIntro) {
+    return <IntroSlideshow onFinish={() => setShowIntro(false)} />;
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans selection:bg-blue-600 selection:text-white bg-dot-pattern">
+      
+      {/* Background Glows */}
+      <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-blue-500/5 rounded-full blur-[120px] pointer-events-none -z-10" />
+      <div className="absolute top-1/3 right-1/4 w-[600px] h-[600px] bg-cyan-500/5 rounded-full blur-[160px] pointer-events-none -z-10" />
+
+      {/* 1. Header / Navbar */}
+      <header className="sticky top-0 z-40 w-full border-b border-slate-200/45 bg-white/70 backdrop-blur-xl shadow-sm shadow-slate-100/5">
+        <div className="w-full flex h-16 items-center justify-between px-6 md:px-12">
+          
+          {/* Logo */}
+          <Link href="/" className="flex items-center space-x-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-lg shadow-blue-500/20">
+              <Building2 className="h-5 w-5 stroke-[2.5]" />
+            </div>
+            <span className="text-xl font-black tracking-tight text-slate-900">
+              Build<span className="text-blue-600">Flow</span>
+              <span className="ml-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100/80 px-1.5 py-0.5 rounded border border-slate-200/60">
+                ERP
+              </span>
+            </span>
+          </Link>
+
+          <nav className="hidden md:flex items-center space-x-8 text-[13px] font-medium tracking-wide text-slate-500">
+            <a href="#features" className="transition-colors hover:text-blue-600">Features</a>
+            <a href="#modules" className="transition-colors hover:text-blue-600">Command Center</a>
+            <a href="#lifecycle" className="transition-colors hover:text-blue-600">Lifecycle</a>
+            <a href="#ai-copilot" className="transition-colors hover:text-blue-600">AI Copilot</a>
+          </nav>
+
+          {/* Action Buttons */}
+          <div className="flex items-center space-x-4">
+            <Link href="/login" className="text-[13px] font-medium text-slate-500 hover:text-blue-600 transition-colors">
+              Log In
+            </Link>
+            <Link href="/trial" className="btn-premium px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[13px] shadow rounded-lg transition-colors">
+              Free Trial
+            </Link>
+            <Link href="/signup" className="btn-premium px-4 py-2 border border-slate-200 hover:bg-slate-50/50 text-slate-650 font-medium text-[13px] rounded-lg transition-colors">
+              Sign Up
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* 2. Hero Section */}
+      <section className="relative w-full overflow-hidden border-b border-slate-200">
+        
+        {/* Full-width Cinematic Video Background with glass overlays */}
+        <div className="absolute inset-0 z-0">
+          <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover"
+      >
+          <source src="/homepage1.mp4" type="video/mp4" />
+        </video>
+          <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-slate-50/80 to-slate-50" />
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-7xl px-4 pt-24 pb-20 sm:px-6 lg:px-8 text-center space-y-8">
+          
+          {/* Active status tag */}
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6 }}
+            className="inline-flex items-center space-x-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-600 shadow"
+          >
+            <span className="flex h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
+            <span>Sydney Head Office Active Database</span>
+          </motion.div>
+
+          {/* Headline */}
+          <h1 
+            ref={heroTextRef}
+            className="mx-auto max-w-5xl text-5xl sm:text-7xl font-black tracking-tight text-slate-900 leading-[1.1] transition-colors"
+          >
+            Build Smarter. <span className="text-blue-600">Deliver Faster.</span>
+          </h1>
+
+          {/* Subtitle */}
+          <p 
+            ref={heroSubtextRef}
+            className="mx-auto max-w-3xl text-base sm:text-lg text-slate-600 leading-relaxed font-light"
+          >
+            A high-fidelity corporate ERP platform engineered for general builders and infrastructure contractors. Lock baseline BOQs, verify geofenced GPS check-ins, and approve double-signature procurement workflows.
+          </p>
+
+          {/* Actions */}
+          <motion.div 
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.7 }}
+            className="flex flex-wrap justify-center gap-4 pt-2"
+          >
+            <Link href="#demo" className="btn-premium px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 group">
+              Book Live Demo <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
+            </Link>
+            <Link href="/signup" className="btn-premium px-6 py-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold rounded-xl">
+              14-Day Free Trial
+            </Link>
+          </motion.div>
+
+          {/* Floating ERP Dashboard Widget Showcase */}
+          <motion.div
+            initial={{ opacity: 0, y: 60 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8, delay: 0.9 }}
+            className="mt-16 border border-slate-200 bg-white rounded-2xl p-2 shadow-2xl overflow-hidden max-w-5xl mx-auto backdrop-blur-sm"
+          >
+            {/* Browser frame decoration */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 bg-slate-50/50">
+              <div className="flex space-x-1.5">
+                <span className="h-3 w-3 rounded-full bg-rose-500" />
+                <span className="h-3 w-3 rounded-full bg-amber-500" />
+                <span className="h-3 w-3 rounded-full bg-emerald-500" />
+              </div>
+              <div className="rounded border border-slate-200 bg-white px-10 py-1 text-[10px] text-slate-450 font-mono">
+                app.buildflow.erp/dashboard/sydney-harbour-tower
+              </div>
+              <div className="w-10" />
+            </div>
+
+            {/* Simulated Live Dashboard */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 text-left bg-slate-50/30">
+              
+              {/* Widget 1: Project Progress */}
+              <div className="border border-slate-200 bg-white p-4 rounded-xl space-y-3 shadow-sm">
+                <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                  <span>Project Status</span>
+                  <span className="text-blue-600 font-bold">Active</span>
+                </div>
+                <h4 className="text-sm font-bold text-slate-900">Sydney Harbour Tower</h4>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] text-slate-500">
+                    <span>Baseline Timeline</span>
+                    <span>42% Complete</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-blue-600" style={{ width: '42%' }} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Widget 2: Budget Control */}
+              <div className="border border-slate-200 bg-white p-4 rounded-xl space-y-3 shadow-sm">
+                <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                  <span>BOQ Financial Lock</span>
+                  <span className="text-emerald-605 text-emerald-600 font-bold">Secured</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-slate-400 block text-[9px] uppercase font-bold">BOQ Baseline</span>
+                    <span className="font-bold text-slate-900">$18.5M</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[9px] uppercase font-bold">Committed POs</span>
+                    <span className="font-bold text-blue-600">$7.82M</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Widget 3: Live Site Weather Alert */}
+              <div className="border border-slate-200 bg-white p-4 rounded-xl space-y-3 shadow-sm relative overflow-hidden">
+                <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                  <span>Site Safety Watch</span>
+                  <span className="text-rose-600 font-bold flex items-center gap-1 animate-pulse">
+                    <AlertTriangle className="h-3 w-3" /> Alert
+                  </span>
+                </div>
+                <div className="text-xs space-y-1">
+                  <div className="font-bold text-slate-900">Rain & Wind gust 48km/h</div>
+                  <p className="text-[10px] text-slate-500">Tower Crane operations suspended temporarily as per safety protocol.</p>
+                </div>
+              </div>
+
+            </div>
+          </motion.div>
+
+        </div>
+      </section>
+
+      {/* 3. Trusted By & Live Stats */}
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 text-center border-b border-slate-200">
+        <div className="space-y-8">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
+            Integrated by Leading Developers & General Contractors
+          </span>
+          
+          {/* Logo labels */}
+          <div className="flex flex-wrap justify-center items-center gap-8 md:gap-16 opacity-60 grayscale">
+            <span className="text-base font-black tracking-widest text-slate-800">APEX INFINITY</span>
+            <span className="text-base font-black tracking-widest text-slate-800">SYNERGY BUILDERS</span>
+            <span className="text-base font-black tracking-widest text-slate-800">HARBOURFRONT LTD</span>
+            <span className="text-base font-black tracking-widest text-slate-800">METRO RAIL CO</span>
+          </div>
+
+          {/* Animated Statistics */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-10 border-t border-slate-100 text-left">
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
+              <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Active projects managed</span>
+              <h3 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 font-mono">1,480+</h3>
+            </div>
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
+              <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Total procurement tracked</span>
+              <h3 className="text-2xl sm:text-3xl font-black text-blue-600 mt-1 font-mono">$1.2B+</h3>
+            </div>
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
+              <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Geolocated crews active</span>
+              <h3 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 font-mono">24,500+</h3>
+            </div>
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
+              <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Concrete pours verified</span>
+              <h3 className="text-2xl sm:text-3xl font-black text-blue-600 mt-1 font-mono">180K+</h3>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      {/* 4. Construction Problems Visual Comparison */}
+      <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8 border-b border-slate-200">
+        <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
+          <h2 className="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
+            Stop Operating on Fragmented Data
+          </h2>
+          <p className="text-sm sm:text-base text-slate-500 leading-relaxed font-light">
+            Paper site diaries, Excel spreadsheets, and disjointed group messages lead to delays and cost overruns. Compare the workflow models:
+          </p>
+        </div>
+
+        <div className="space-y-8 max-w-6xl mx-auto">
+          
+          {/* Row 1: Legacy Operations */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 items-center text-left py-[120px] relative">
+            {/* Left side: Content */}
+            <div className="lg:col-span-5 space-y-6">
+              <motion.h3 
+                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.2 }}
+                className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight uppercase"
+              >
+                LEGACY OPERATIONS
+              </motion.h3>
+              
+              <motion.p 
+                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.4 }}
+                className="text-base text-slate-500 leading-relaxed font-light"
+              >
+                Manual logs, unverified Excel inputs, and unstructured group chats create administrative drag and project cost overruns.
+              </motion.p>
+              
+              <ul className="space-y-4">
+                <motion.li 
+                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, margin: "-100px" }}
+                  transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.6 }}
+                  className="group flex items-start gap-3 transition-transform duration-300 hover:translate-x-1.5"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-blue-600 flex-shrink-0" />
+                  <span className="text-sm sm:text-[15px] text-slate-600 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
+                    <strong className="font-bold text-slate-900">Excel Estimates:</strong> Formula copy-paste bugs leading to 15% concrete overruns.
+                  </span>
+                </motion.li>
+                <motion.li 
+                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, margin: "-100px" }}
+                  transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.8 }}
+                  className="group flex items-start gap-3 transition-transform duration-300 hover:translate-x-1.5"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-blue-600 flex-shrink-0" />
+                  <span className="text-sm sm:text-[15px] text-slate-600 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
+                    <strong className="font-bold text-slate-900">WhatsApp Diaries:</strong> Critical structural pour logs and crane status warnings buried in chat threads.
+                  </span>
+                </motion.li>
+                <motion.li 
+                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, margin: "-100px" }}
+                  transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 1.0 }}
+                  className="group flex items-start gap-3 transition-transform duration-300 hover:translate-x-1.5"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-blue-600 flex-shrink-0" />
+                  <span className="text-sm sm:text-[15px] text-slate-600 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
+                    <strong className="font-bold text-slate-900">Lost Paper Tickets:</strong> Subcontractor site delivery dockets signed on crumpled pads with no signatures audit.
+                  </span>
+                </motion.li>
+                <motion.li 
+                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, margin: "-100px" }}
+                  transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 1.2 }}
+                  className="group flex items-start gap-3 transition-transform duration-300 hover:translate-x-1.5"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-blue-600 flex-shrink-0" />
+                  <span className="text-sm sm:text-[15px] text-slate-600 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
+                    <strong className="font-bold text-slate-900">Manual Roster Logs:</strong> Hand-written labor registers lead to wage payment errors and billing disputes.
+                  </span>
+                </motion.li>
+              </ul>
+              
+              <motion.div 
+                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 1.4 }}
+                className="pt-2"
+              >
+                <div className="inline-flex items-center gap-2 border border-red-200 bg-red-50/50 text-red-700 px-3.5 py-2 rounded-xl text-xs font-bold font-mono tracking-wider uppercase">
+                  <span className="flex h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+                  <span>Typical Impact: 8-12% Budget Variance</span>
+                </div>
+              </motion.div>
+            </div>
+
+            {/* Right side: Image sliding in from right */}
+            <div className="lg:col-span-7 w-full h-[400px] lg:h-[450px] relative overflow-hidden rounded-[24px]">
+              <motion.div
+                initial={{ opacity: 0, x: 60, scale: 1.03 }}
+                whileInView={{ opacity: 1, x: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 1.0, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.5 }}
+                className="w-full h-full"
+              >
+                <motion.img 
+                  animate={{ y: [0, -3, 0] }}
+                  transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                  whileHover={{ scale: 1.03 }}
+                  src="/legacy_operations.png" 
+                  alt="Messy desk with paper clipboards and calculator" 
+                  className="w-full h-full object-cover rounded-[24px] shadow-2xl transition-shadow duration-300 hover:shadow-slate-300/80"
+                />
+              </motion.div>
+            </div>
+          </div>
+
+          {/* Row 2: BuildFlow ERP */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 items-center text-left py-[120px] relative">
+            {/* Left side: Image sliding in from left */}
+            <div className="lg:col-span-7 w-full h-[400px] lg:h-[450px] relative overflow-hidden rounded-[24px]">
+              <motion.div
+                initial={{ opacity: 0, x: -60, scale: 1.03 }}
+                whileInView={{ opacity: 1, x: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 1.0, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.5 }}
+                className="w-full h-full"
+              >
+                <motion.img 
+                  animate={{ y: [0, -3, 0] }}
+                  transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                  whileHover={{ scale: 1.03 }}
+                  src="/buildflow_erp.png" 
+                  alt="Site engineer holding a tablet showing clean blue blueprint chart" 
+                  className="w-full h-full object-cover rounded-[24px] shadow-2xl transition-shadow duration-300 hover:shadow-slate-300/80"
+                />
+              </motion.div>
+            </div>
+
+            {/* Right side: Content */}
+            <div className="lg:col-span-5 space-y-6">
+              <motion.h3 
+                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.2 }}
+                className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight uppercase"
+              >
+                BUILDFLOW ERP
+              </motion.h3>
+              
+              <motion.p 
+                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.4 }}
+                className="text-base text-slate-500 leading-relaxed font-light"
+              >
+                Centralized cloud databases, digital signature routes, and automated geofenced controls ensure project cost baselines are locked.
+              </motion.p>
+              
+              <ul className="space-y-4">
+                <motion.li 
+                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, margin: "-100px" }}
+                  transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.6 }}
+                  className="group flex items-start gap-3 transition-transform duration-300 hover:translate-x-1.5"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-emerald-650 flex-shrink-0" />
+                  <span className="text-sm sm:text-[15px] text-slate-655 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
+                    <strong className="font-bold text-slate-900">Baseline BOQ Locks:</strong> Budget limits strictly checked against original quantity targets.
+                  </span>
+                </motion.li>
+                <motion.li 
+                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, margin: "-100px" }}
+                  transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.8 }}
+                  className="group flex items-start gap-3 transition-transform duration-300 hover:translate-x-1.5"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-emerald-650 flex-shrink-0" />
+                  <span className="text-sm sm:text-[15px] text-slate-655 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
+                    <strong className="font-bold text-slate-900">AI Site Progress Diaries:</strong> Crew logs logged on mobile with auto-timestamped weather reports.
+                  </span>
+                </motion.li>
+                <motion.li 
+                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, margin: "-100px" }}
+                  transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 1.0 }}
+                  className="group flex items-start gap-3 transition-transform duration-300 hover:translate-x-1.5"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-emerald-650 flex-shrink-0" />
+                  <span className="text-sm sm:text-[15px] text-slate-655 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
+                    <strong className="font-bold text-slate-900">Double-Signature Releases:</strong> Material Purchase Orders require formal PM and Finance authorization.
+                  </span>
+                </motion.li>
+                <motion.li 
+                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, margin: "-100px" }}
+                  transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 1.2 }}
+                  className="group flex items-start gap-3 transition-transform duration-300 hover:translate-x-1.5"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-emerald-650 flex-shrink-0" />
+                  <span className="text-sm sm:text-[15px] text-slate-655 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
+                    <strong className="font-bold text-slate-900">GPS Geofenced Roster:</strong> Crew coordinates automatically audit payroll times, preventing billing leakages.
+                  </span>
+                </motion.li>
+              </ul>
+              
+              <motion.div 
+                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, margin: "-100px" }}
+                transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 1.4 }}
+                className="pt-2"
+              >
+                <div className="inline-flex items-center gap-2 border border-emerald-250 bg-emerald-500/5 text-emerald-650 px-3.5 py-2 rounded-xl text-xs font-bold font-mono tracking-wider uppercase">
+                  <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Typical Impact: &lt;1.5% Budget Variance</span>
+                </div>
+              </motion.div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      {/* 5. Interactive ERP Modules Command Center */}
+      <section id="modules" className="bg-slate-100/50 border-b border-slate-200 py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          
+          <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
+            <h2 className="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
+              Interactive Modules Command Center
+            </h2>
+            <p className="text-sm text-slate-500 font-light">
+              Tap any module tab below to preview live data interfaces and workflow mappings in the browser.
+            </p>
+          </div>
+
+          {/* Tabs Grids */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+            
+            {/* Left selector */}
+            <div className="lg:col-span-4 flex flex-col gap-2">
+              <button 
+                onClick={() => setActiveModuleTab('boq')}
+                className={`w-full flex items-center justify-between p-4 rounded-xl text-xs font-bold transition-all text-left border ${
+                  activeModuleTab === 'boq' 
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-md' 
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <FileSpreadsheet className="h-4.5 w-4.5" /> BOQ & Estimations
+                </span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+
+              <button 
+                onClick={() => setActiveModuleTab('procure')}
+                className={`w-full flex items-center justify-between p-4 rounded-xl text-xs font-bold transition-all text-left border ${
+                  activeModuleTab === 'procure' 
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-md' 
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Warehouse className="h-4.5 w-4.5" /> Procurement & POs
+                </span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+
+              <button 
+                onClick={() => setActiveModuleTab('site')}
+                className={`w-full flex items-center justify-between p-4 rounded-xl text-xs font-bold transition-all text-left border ${
+                  activeModuleTab === 'site' 
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-md' 
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <HardHat className="h-4.5 w-4.5" /> Site Operations (DPR)
+                </span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+
+              <button 
+                onClick={() => setActiveModuleTab('finance')}
+                className={`w-full flex items-center justify-between p-4 rounded-xl text-xs font-bold transition-all text-left border ${
+                  activeModuleTab === 'finance' 
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-md' 
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <BarChart3 className="h-4.5 w-4.5" /> Finance Ledger
+                </span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+
+              <button 
+                onClick={() => setActiveModuleTab('workforce')}
+                className={`w-full flex items-center justify-between p-4 rounded-xl text-xs font-bold transition-all text-left border ${
+                  activeModuleTab === 'workforce' 
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-md' 
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Compass className="h-4.5 w-4.5" /> Workforce & GPS
+                </span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Right preview display */}
+            <div className="lg:col-span-8 border border-slate-200 bg-white p-6 rounded-2xl shadow-sm text-xs flex flex-col justify-between">
+              <AnimatePresence mode="wait">
+                {activeModuleTab === 'boq' && (
+                  <motion.div 
+                    key="boq-tab"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="space-y-4 text-left flex flex-col justify-between h-full flex-1"
+                  >
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">Estimate Worksheet & Budget Lock</h4>
+                        <p className="text-[10px] text-slate-500">Lock baseline targets before raising purchase requests.</p>
+                      </div>
+                      <span className="text-[9px] bg-blue-50 text-blue-650 font-bold border border-blue-200 px-2 py-0.5 rounded uppercase">
+                        Active Lock
+                      </span>
+                    </div>
+
+                    <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50 font-mono text-[10px]">
+                      <div className="grid grid-cols-4 p-2 bg-white text-slate-500 font-bold border-b border-slate-200">
+                        <span>Description</span>
+                        <span className="text-right">Unit</span>
+                        <span className="text-right">Qty</span>
+                        <span className="text-right">Budget Sum</span>
+                      </div>
+                      <div className="p-2.5 grid grid-cols-4 border-b border-slate-100">
+                        <span className="truncate">Excavation sand substrate</span>
+                        <span className="text-right">m3</span>
+                        <span className="text-right">15,000</span>
+                        <span className="text-right font-bold text-slate-900">$1,275,000</span>
+                      </div>
+                      <div className="p-2.5 grid grid-cols-4 border-b border-slate-100">
+                        <span className="truncate">Bored concrete piling</span>
+                        <span className="text-right">m</span>
+                        <span className="text-right">2,400</span>
+                        <span className="text-right font-bold text-slate-900">$1,080,000</span>
+                      </div>
+                      <div className="p-2.5 grid grid-cols-4 border-b border-slate-100">
+                        <span className="truncate">Steel reinforcement Grade 500N</span>
+                        <span className="text-right">t</span>
+                        <span className="text-right">1,200</span>
+                        <span className="text-right font-bold text-slate-900">$1,980,000</span>
+                      </div>
+                      <div className="p-2.5 grid grid-cols-4 border-b border-slate-100">
+                        <span className="truncate">Formwork for suspended slab</span>
+                        <span className="text-right">m2</span>
+                        <span className="text-right">14,500</span>
+                        <span className="text-right font-bold text-slate-900">$942,500</span>
+                      </div>
+                      <div className="p-2.5 grid grid-cols-4 bg-slate-100 font-bold text-slate-900">
+                        <span className="col-span-3">Total Estimated Locked Baseline</span>
+                        <span className="text-right">$5,277,500</span>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {activeModuleTab === 'procure' && (
+                  <motion.div 
+                    key="procure-tab"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="space-y-4 text-left flex flex-col justify-between h-full flex-1"
+                  >
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">Double-Signature Approvals Workflow</h4>
+                        <p className="text-[10px] text-slate-500">Validation workflow for subcontractor material delivery agreements.</p>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-white border border-slate-200 rounded-xl space-y-2 text-[11px] font-sans">
+                      <div className="flex justify-between items-center text-slate-500">
+                        <span>Vendor Contract:</span>
+                        <strong className="text-slate-800">BlueScope Steel Australia</strong>
+                      </div>
+                      <div className="flex justify-between items-center text-slate-500">
+                        <span>Items Scheduled:</span>
+                        <strong className="text-slate-800 font-medium">Grade 500N Structural Mesh (45 sheets)</strong>
+                      </div>
+                      <div className="flex justify-between items-center text-slate-500">
+                        <span>Allocated Cost:</span>
+                        <strong className="text-blue-600 font-bold">$148,500</strong>
+                      </div>
+                      <div className="flex justify-between items-center text-slate-500">
+                        <span>Relational BOQ Check:</span>
+                        <span className="text-emerald-605 font-bold bg-emerald-50 px-1.5 py-0.5 rounded text-[10px] border border-emerald-250">
+                          ✓ Under Budget Limit by $12,500
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3 font-mono text-[10px]">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">1. Project Manager Signature (Dave Jenkins):</span>
+                        <span className="text-emerald-600 font-bold">✓ Approved & Signed</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-550">2. Finance Release Check (Sarah Brody):</span>
+                        <span className="text-blue-650 font-bold animate-pulse">⏳ Awaiting Release</span>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {activeModuleTab === 'site' && (
+                  <motion.div 
+                    key="site-tab"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="space-y-4 text-left flex flex-col justify-between h-full flex-1"
+                  >
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">Daily Progress Reports & AI Analysis</h4>
+                        <p className="text-[10px] text-slate-500">Autocompiles weather delay summaries and safety alerts.</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 text-xs">
+                      <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
+                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                          <span className="text-slate-450 block font-bold">Trades On-Site</span>
+                          <span className="text-slate-800 font-medium">Concrete Crew (12) • Steel (8)</span>
+                        </div>
+                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg">
+                          <span className="text-slate-450 block font-bold">Material Receipts</span>
+                          <span className="text-slate-800 font-medium">14 Concrete Mixer loads verified</span>
+                        </div>
+                      </div>
+
+                      <p className="p-3 bg-slate-50 border border-slate-200 rounded-xl italic text-slate-550">
+                        &quot;Wind gusts exceeding 45km/h at Circular Quay site. Suspended outdoor crane lifts. Shipped indoor rebar welding.&quot;
+                      </p>
+                      
+                      <div className="bg-blue-50 border border-blue-105 p-3 rounded-xl space-y-1">
+                        <span className="text-[9px] font-bold text-blue-650 uppercase tracking-widest block">AI Coprocessor Summary</span>
+                        <p className="text-slate-600">Wind gust warning active. Crane halted. Outdoor safety protocols checked.</p>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {activeModuleTab === 'finance' && (
+                  <motion.div 
+                    key="finance-tab"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="space-y-4 text-left flex flex-col justify-between h-full flex-1"
+                  >
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">Subcontractor Ledger & Actual-vs-Budget Graph</h4>
+                        <p className="text-[10px] text-slate-500">Track client invoicing inflows and subcontractor payouts.</p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 text-xs font-mono">
+                      <div className="p-3 bg-emerald-500/5 border border-emerald-500/10 rounded-xl">
+                        <span className="text-slate-400 block text-[9px] uppercase font-bold">Accounts Receivable</span>
+                        <span className="text-base font-black text-slate-900 mt-1 block">$1,450,000</span>
+                      </div>
+                      <div className="p-3 bg-rose-500/5 border border-rose-500/10 rounded-xl">
+                        <span className="text-slate-400 block text-[9px] uppercase font-bold">Accounts Payable</span>
+                        <span className="text-base font-black text-slate-900 mt-1 block">$384,500</span>
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50 font-mono text-[9px] p-2">
+                      <div className="grid grid-cols-3 text-slate-400 font-bold border-b border-slate-200 pb-1.5">
+                        <span>Date</span>
+                        <span>Reference</span>
+                        <span className="text-right">Amount</span>
+                      </div>
+                      <div className="grid grid-cols-3 py-1 border-b border-slate-100">
+                        <span>2026-07-15</span>
+                        <span className="truncate">Apex Dev Invoice</span>
+                        <span className="text-right text-emerald-600">+$350,000</span>
+                      </div>
+                      <div className="grid grid-cols-3 py-1 border-b border-slate-100">
+                        <span>2026-07-14</span>
+                        <span className="truncate">Hanson Supply PO</span>
+                        <span className="text-right text-rose-600">-$48,200</span>
+                      </div>
+                      <div className="grid grid-cols-3 py-1">
+                        <span>2026-07-12</span>
+                        <span className="truncate">BlueScope Materials PO</span>
+                        <span className="text-right text-rose-600">-$122,500</span>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {activeModuleTab === 'workforce' && (
+                  <motion.div 
+                    key="workforce-tab"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="space-y-4 text-left flex flex-col justify-between h-full flex-1"
+                  >
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                      <div>
+                        <h4 className="font-bold text-sm text-slate-900">GPS geofence radius Roster & Attendance</h4>
+                        <p className="text-[10px] text-slate-500">Verify worker geolocations within a 15-meter site radius.</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 w-full">
+                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 font-mono text-[9px]">
+                        <div className="flex justify-between items-center text-slate-650">
+                          <span>Worker: Carl Sagan (Concrete Placer)</span>
+                          <span className="text-emerald-600 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">Inside Geofence</span>
+                        </div>
+                        <div className="flex justify-between items-center text-slate-650">
+                          <span>Worker: Sarah Connor (Safety Auditor)</span>
+                          <span className="text-emerald-600 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">Inside Geofence</span>
+                        </div>
+                        <div className="flex justify-between items-center text-slate-650">
+                          <span>Worker: Neo Anderson (Electrical Lead)</span>
+                          <span className="text-emerald-600 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">Inside Geofence</span>
+                        </div>
+                        <div className="flex justify-between items-center text-slate-650">
+                          <span>Worker: John Doe (Carpenter Assistant)</span>
+                          <span className="text-rose-600 font-bold bg-rose-500/10 px-1.5 py-0.5 rounded border border-rose-500/20 animate-pulse">Out of Bounds (1.2km!)</span>
+                        </div>
+                      </div>
+
+                      <div className="p-3 bg-white border border-slate-200 rounded-xl flex justify-between items-center text-[10px]">
+                        <span className="text-slate-500 font-medium">GPS Coordinates Limit:</span>
+                        <span className="font-mono text-slate-600">50m radius • center boundary check</span>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
+
+      {/* 6. Interactive Construction Lifecycle Carousel */}
+      <LifecycleCarousel />
+
+      {/* 7. AI Construction Copilot futuristic section (Light theme console) */}
+      <section id="ai-copilot" className="bg-[#f8fafc] text-slate-800 border-b border-slate-200 py-24 relative overflow-hidden">
+        <div className="absolute inset-0 bg-dot-pattern opacity-5" />
+        
+        <div className="relative z-10 mx-auto max-w-7xl px-6 md:px-12 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+          
+          {/* Left panel details: Header & Static Feature Cards (2x2 Grid) */}
+          <div className="lg:col-span-6 text-left space-y-6">
+            <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-blue-600 uppercase tracking-widest bg-blue-500/10 px-2.5 py-1 border border-blue-500/20 rounded-full">
+              <Sparkles className="h-3.5 w-3.5 animate-pulse text-blue-500" /> AI Construction Intelligence
+            </div>
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black leading-tight text-slate-900 tracking-tight">
+              AI Construction Copilot
+            </h2>
+            <p className="text-sm sm:text-base text-slate-500 font-light leading-relaxed">
+              Automate your site logs and PO budgets effortlessly. Our integrated coprocessor forecasts potential weather delays, analyzes project progress, and highlights inventory shortfalls dynamically to keep your projects on track.
+            </p>
+
+            {/* Static Feature Cards in a 2x2 Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              
+              {/* Card 1: DPR */}
+              <div className="p-5 rounded-2xl border bg-white border-slate-200/65 flex flex-col gap-3.5 shadow-sm shadow-slate-100/40">
+                <div className="p-2 w-9 h-9 rounded-xl flex items-center justify-center bg-blue-50 text-blue-600 border border-blue-100/50">
+                  <FileText className="h-4.5 w-4.5" />
+                </div>
+                <div>
+                  <h4 className="text-[14px] font-bold leading-snug text-slate-900">
+                    Daily Progress Reports
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-normal font-light">
+                    Generates comprehensive reports automatically from site data and voice logs.
+                  </p>
+                </div>
+              </div>
+
+              {/* Card 2: Smart Site Management */}
+              <div className="p-5 rounded-2xl border bg-white border-slate-200/65 flex flex-col gap-3.5 shadow-sm shadow-slate-100/40">
+                <div className="p-2 w-9 h-9 rounded-xl flex items-center justify-center bg-blue-50 text-blue-600 border border-blue-100/50">
+                  <Compass className="h-4.5 w-4.5" />
+                </div>
+                <div>
+                  <h4 className="text-[14px] font-bold leading-snug text-slate-900">
+                    Smart Site Management
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-normal font-light">
+                    Real-time insights on labor, materials, and equipment allocation.
+                  </p>
+                </div>
+              </div>
+
+              {/* Card 3: Predictive Risk Assessment */}
+              <div className="p-5 rounded-2xl border bg-white border-slate-200/65 flex flex-col gap-3.5 shadow-sm shadow-slate-100/40">
+                <div className="p-2 w-9 h-9 rounded-xl flex items-center justify-center bg-blue-50 text-blue-600 border border-blue-100/50">
+                  <AlertTriangle className="h-4.5 w-4.5" />
+                </div>
+                <div>
+                  <h4 className="text-[14px] font-bold leading-snug text-slate-900">
+                    Predictive Risk Assessment
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-normal font-light">
+                    Pre-emptively flags supply chain shortages and crane operations wind risks.
+                  </p>
+                </div>
+              </div>
+
+              {/* Card 4: Automated Cost Tracking */}
+              <div className="p-5 rounded-2xl border bg-white border-slate-200/65 flex flex-col gap-3.5 shadow-sm shadow-slate-100/40">
+                <div className="p-2 w-9 h-9 rounded-xl flex items-center justify-center bg-blue-50 text-blue-600 border border-blue-100/50">
+                  <BarChart3 className="h-4.5 w-4.5" />
+                </div>
+                <div>
+                  <h4 className="text-[14px] font-bold leading-snug text-slate-900">
+                    Automated Cost Tracking
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-normal font-light">
+                    Instantly audits purchase orders against locked BOQ limits to avoid overruns.
+                  </p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          {/* Right side: Fully Interactive AI Coprocessor Terminal Console */}
+          <div className="lg:col-span-6 w-full text-left">
+            <div className="rounded-3xl border border-slate-200/60 p-5 bg-white shadow-xl shadow-slate-100/70 space-y-4">
+              
+              {/* Terminal Screen Header */}
+              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-2.5 w-2.5 rounded-full bg-blue-600 animate-pulse" />
+                  <span className="font-mono text-xs font-bold text-slate-700">buildflow-coprocessor.sh</span>
+                </div>
+                <span className="text-[10px] font-mono text-slate-400">Node: Sydney_Harbour_v1.4</span>
+              </div>
+
+              {/* Terminal Logs Viewport */}
+              <div className="relative">
+                <pre className="font-mono text-slate-300 bg-slate-950 rounded-2xl p-5 text-[11px] leading-relaxed min-h-[300px] max-h-[320px] overflow-y-auto whitespace-pre-wrap select-text shadow-inner shadow-black/50 border border-slate-900 scrollbar-thin scrollbar-thumb-slate-800">
+                  {terminalLogs}
+                  {isAiLoading && (
+                    <span className="inline-block ml-1 w-1.5 h-3 bg-blue-500 animate-pulse" />
+                  )}
+                </pre>
+                
+                {/* Floating spinner loader overlay when analyzing */}
+                {isAiLoading && (
+                  <div className="absolute inset-0 bg-slate-950/20 backdrop-blur-[1px] flex items-center justify-center rounded-2xl">
+                    <div className="flex items-center gap-2 px-4 py-2 bg-slate-900 border border-slate-800 rounded-full shadow text-white/90 text-[10px] font-mono">
+                      <svg className="animate-spin h-3.5 w-3.5 text-blue-500" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      </svg>
+                      Analyzing system logs...
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Predefined Search Suggestion Tags */}
+              <div className="space-y-2">
+                <span className="text-[10px] font-bold text-slate-450 uppercase tracking-wider block">Suggested Queries:</span>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => runCoprocessorQuery("Check crane wind risk tomorrow")}
+                    disabled={isAiLoading}
+                    className="px-3 py-1.5 text-[11px] font-mono font-medium rounded-lg border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 text-slate-600 hover:text-blue-600 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    🔍 Wind Speed Delay?
+                  </button>
+                  <button
+                    onClick={() => runCoprocessorQuery("Check concrete purchase order budget limits")}
+                    disabled={isAiLoading}
+                    className="px-3 py-1.5 text-[11px] font-mono font-medium rounded-lg border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 text-slate-600 hover:text-blue-600 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    🔍 PO Budget Overrun?
+                  </button>
+                  <button
+                    onClick={() => runCoprocessorQuery("Audit roster geofence coordinate logs")}
+                    disabled={isAiLoading}
+                    className="px-3 py-1.5 text-[11px] font-mono font-medium rounded-lg border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 text-slate-600 hover:text-blue-600 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    🔍 Crew Geofence check?
+                  </button>
+                </div>
+              </div>
+
+              {/* Interactive custom prompt input search bar */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  runCoprocessorQuery(aiSearchQuery);
+                  setAiSearchQuery('');
+                }}
+                className="flex items-center gap-2 pt-1 border-t border-slate-100"
+              >
+                <input
+                  type="text"
+                  value={aiSearchQuery}
+                  onChange={(e) => setAiSearchQuery(e.target.value)}
+                  placeholder="Ask coprocessor custom query (e.g. 'Audit concrete stock levels')..."
+                  disabled={isAiLoading}
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 disabled:opacity-50 transition-all font-mono"
+                />
+                <button
+                  type="submit"
+                  disabled={isAiLoading || !aiSearchQuery.trim()}
+                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  Analyze
+                </button>
+              </form>
+
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      {/* 8. Feature Showcase sections (Interactive 12-Step Construction Workflow Timeline) */}
+      <WorkflowShowcase />
+
+      {/* 9. Customer Stories / Project Cards */}
+      <section className="bg-slate-100/50 border-b border-slate-200 py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center space-y-16">
+          
+          <div className="max-w-3xl mx-auto space-y-4">
+            <h2 className="text-3xl font-black text-slate-900 sm:text-4xl">
+              Proven Project ROI Case Studies
+            </h2>
+            <p className="text-sm text-slate-550 font-light">
+              See how major builders digitized coordination, reduced materials waste, and optimized billing using BuildFlow.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
+            
+            {/* Case Study 1 */}
+            <div className="bg-white border border-slate-200 p-6 rounded-3xl space-y-6 shadow-sm">
+              <div className="space-y-2">
+                <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest block">Commercial Development</span>
+                <h4 className="font-bold text-lg text-slate-900">Sydney Harbour Tower - Phase II</h4>
+                <p className="text-xs text-slate-500 font-light leading-relaxed">
+                  Sarah Jenkins (Director) reported that shifting from paper progress logging to BuildFlow's geofenced roster system cut administrative overhead by 70%.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 font-mono text-[11px]">
+                <div>
+                  <span className="text-slate-450 block text-[9px] uppercase font-sans">Project Duration</span>
+                  <span className="font-bold text-slate-900">18 Months</span>
+                </div>
+                <div>
+                  <span className="text-slate-450 block text-[9px] uppercase font-sans">Budget Variance</span>
+                  <span className="font-bold text-emerald-600">&lt; 1.2%</span>
+                </div>
+                <div>
+                  <span className="text-slate-450 block text-[9px] uppercase font-sans">Admin Savings</span>
+                  <span className="font-bold text-slate-900">$145,000</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Case Study 2 */}
+            <div className="bg-white border border-slate-200 p-6 rounded-3xl space-y-6 shadow-sm">
+              <div className="space-y-2">
+                <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest block">Civil Infrastructure</span>
+                <h4 className="font-bold text-lg text-slate-900">Western Highway Widening Project</h4>
+                <p className="text-xs text-slate-505 font-light leading-relaxed">
+                  Synergy Builders logged 24,000 concrete pours and verified subcontractor GPS attendance parameters, securing accurate wage payouts.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 font-mono text-[11px]">
+                <div>
+                  <span className="text-slate-450 block text-[9px] uppercase font-sans">Project Duration</span>
+                  <span className="font-bold text-slate-900">24 Months</span>
+                </div>
+                <div>
+                  <span className="text-slate-450 block text-[9px] uppercase font-sans">Material Savings</span>
+                  <span className="font-bold text-emerald-600">8.4% Steel</span>
+                </div>
+                <div>
+                  <span className="text-slate-450 block text-[9px] uppercase font-sans">ROI Percentage</span>
+                  <span className="font-bold text-slate-900">312%</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
+
+      {/* 10. Enterprise Security & Audit logs */}
+      <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8 border-b border-slate-200">
+        
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+          
+          <div className="text-left space-y-6">
+            <h3 className="text-2xl sm:text-4xl font-black text-slate-900 leading-tight">
+              Enterprise-Grade Data Security
+            </h3>
+            <p className="text-sm text-slate-500 font-light leading-relaxed">
+              We enforce strict multi-tenant isolation rules. Subcontractors can only view parameters scoped to their awarded contracts. Every PO signature, BOQ change, and GPS log check-in writes a permanent entry to the audit log database.
+            </p>
+
+            <div className="space-y-4 text-xs">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                <span>TLS 1.3 encryption on database transfers</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                <span>Granular RBAC matrices across 14 roles</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                <span>Permanent read-only audit logging</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="border border-slate-200 bg-white p-6 rounded-2xl text-left space-y-4 shadow-sm">
+            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+              <Shield className="h-5 w-5 text-blue-600" />
+              <span className="font-bold text-xs text-slate-800">Active Permissions Matrix</span>
+            </div>
+            
+            <div className="space-y-2 text-[10px] font-mono">
+              <div className="flex justify-between border-b border-slate-100 pb-1.5 text-slate-400">
+                <span>Role Name</span>
+                <span>Procure Release</span>
+                <span>BOQ Modify</span>
+              </div>
+              <div className="flex justify-between border-b border-slate-100 py-1.5">
+                <span className="font-bold text-slate-800">Project Manager</span>
+                <span className="text-emerald-600 font-bold">✓ Verify Only</span>
+                <span className="text-rose-500 font-bold">❌ Locked</span>
+              </div>
+              <div className="flex justify-between border-b border-slate-100 py-1.5">
+                <span className="font-bold text-slate-800">Company Owner</span>
+                <span className="text-emerald-600 font-bold">✓ Full Sign</span>
+                <span className="text-emerald-600 font-bold">✓ Edit Baseline</span>
+              </div>
+              <div className="flex justify-between py-1.5">
+                <span className="font-bold text-slate-800">Site Engineer</span>
+                <span className="text-rose-500 font-bold">❌ Prohibited</span>
+                <span className="text-rose-500 font-bold">❌ Prohibited</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 11. SaaS Pricing Comparison Panel (Stripe & Linear styled) */}
+      <PricingTable />
+
+      {/* 12. Book Live Demo Scheduler Widget */}
+      <section id="demo" className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
+        
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-white border border-slate-200 rounded-3xl p-8 shadow-sm overflow-hidden relative">
+          
+          {/* Left info column */}
+          <div className="lg:col-span-5 text-left space-y-6">
+            <div className="h-10 w-10 flex items-center justify-center rounded-xl bg-blue-500/10 text-blue-600">
+              <Calendar className="h-5 w-5" />
+            </div>
+            <h3 className="text-2xl sm:text-4xl font-black text-slate-900 leading-tight">
+              Schedule a Live 1-on-1 Product Demo
+            </h3>
+            <p className="text-sm text-slate-500 font-light leading-relaxed">
+              Connect with a BuildFlow Solutions Engineer to walkthrough BOQ budget setups, PM approval routing constraints, and custom webhook configurations.
+            </p>
+
+            {/* PM representative card */}
+            <div className="flex items-center space-x-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img 
+                src="https://images.unsplash.com/photo-1581092160607-ee22621dd758?q=80&w=200" 
+                alt="Construction Engineer Representative"
+                className="h-10 w-10 rounded-full object-cover"
+              />
+              <div className="text-[10px]">
+                <div className="font-bold text-slate-800">Marcus Brody</div>
+                <p className="text-slate-500">Enterprise Solutions Consultant, Sydney</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Right interactive Calendly mock widget */}
+          <div className="lg:col-span-7 border border-slate-100 bg-slate-50/50 p-6 rounded-2xl shadow-sm text-left">
+            {demoBooked ? (
+              <motion.div 
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="text-center py-12 space-y-4"
+              >
+                <div className="h-12 w-12 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center justify-center mx-auto">
+                  <Check className="h-6 w-6" />
+                </div>
+                <div className="space-y-1.5">
+                  <h4 className="font-bold text-slate-900">Product Demo Scheduled!</h4>
+                  <p className="text-xs text-slate-500">
+                    Your demo is confirmed for <strong className="text-slate-800">{selectedDate}</strong> at <strong className="text-slate-800">{selectedTime}</strong>. We sent calendar links to your email.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setDemoBooked(false)}
+                  className="px-4 py-2 border border-slate-200 rounded-lg text-xs hover:bg-slate-100 font-bold"
+                >
+                  Reschedule Demo
+                </button>
+              </motion.div>
+            ) : (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center text-xs font-bold text-slate-400">
+                  <span>Pick Date (Sydney NSW Timezone)</span>
+                  <span>July 2026</span>
+                </div>
+
+                {/* Calendar grid mock */}
+                <div className="grid grid-cols-5 gap-2 text-center text-xs">
+                  {['2026-07-20', '2026-07-21', '2026-07-22', '2026-07-23', '2026-07-24'].map(date => {
+                    const active = selectedDate === date;
+                    return (
+                      <button
+                        key={date}
+                        onClick={() => setSelectedDate(date)}
+                        className={`p-3 rounded-lg border transition-colors ${
+                          active 
+                            ? 'bg-blue-600 text-white border-blue-600 font-bold' 
+                            : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <div>{date.split('-')[2]}</div>
+                        <span className="text-[8px] uppercase tracking-widest text-slate-450 block mt-0.5">Mon</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-slate-400 block">Select Slot</span>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    {['09:00 AM', '10:00 AM', '11:30 AM', '02:00 PM', '04:30 PM'].map(time => {
+                      const active = selectedTime === time;
+                      return (
+                        <button
+                          key={time}
+                          onClick={() => setSelectedTime(time)}
+                          className={`px-3 py-1.5 rounded-lg border transition-colors ${
+                            active 
+                              ? 'bg-blue-600 text-white border-blue-600 font-bold' 
+                              : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-650'
+                          }`}
+                        >
+                          {time}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setDemoBooked(true)}
+                  className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-md"
+                >
+                  Confirm Appointment
+                </button>
+              </div>
+            )}
+          </div>
+
+        </div>
+      </section>
+
+      {/* FAQ Section */}
+      <section id="faq" className="mx-auto max-w-4xl px-4 py-24 sm:px-6 lg:px-8 border-t border-slate-200">
+        
+        <div className="text-center mb-16">
+          <h2 className="text-3xl font-extrabold text-slate-900 sm:text-4xl flex justify-center items-center gap-2">
+            <HelpCircle className="h-8 w-8 text-blue-600" /> Frequently Asked Questions
+          </h2>
+        </div>
+
+        <div className="space-y-4">
+          {[
+            {
+              q: "How does the Tenant Isolation guarantee data safety?",
+              a: "BuildFlow filters all database fetches at the query layer using a context-injected company ID. Even if query filters are omitted by accident, the core middleware enforces strict scope isolation to ensure company A can never read or write records belonging to company B."
+            },
+            {
+              q: "Can we import our existing BOQ worksheets from Excel?",
+              a: "Yes. BuildFlow provides a standard Excel/CSV template download. Once populated, you can import thousands of BOQ line items with description, quantity, and unit rates directly into your project in one click."
+            },
+            {
+              q: "How do double-signature procurement approvals prevent leakage?",
+              a: "Any purchase requisition generated on-site must route through a PM (who checks budget limits against the locked BOQ) and a Finance Officer (who checks overall cash flows). Tying procurement to the BOQ baseline ensures site teams cannot commit to over-budget orders without formal variance change approvals."
+            },
+            {
+              q: "Does BuildFlow require a native mobile app download?",
+              a: "No. BuildFlow is built as a highly responsive web application. Site engineers, store managers, and safety wardens can access all core features (camera attachments, GPS attendance marking, DPR inputs) directly from any mobile browser, saving installation and maintenance overheads."
+            }
+          ].map((item, index) => (
+            <div 
+              key={index} 
+              className="border border-slate-200 bg-white rounded-xl overflow-hidden shadow-sm"
+            >
+              <button 
+                onClick={() => setOpenFaq(openFaq === index ? null : index)}
+                className="w-full flex items-center justify-between p-5 text-left font-bold text-sm text-slate-800 hover:text-blue-600 transition-colors"
+              >
+                <span>{item.q}</span>
+                <ChevronRight className={`h-4 w-4 transition-transform ${openFaq === index ? 'rotate-90 text-blue-600' : 'text-slate-450'}`} />
+              </button>
+              
+              <AnimatePresence>
+                {openFaq === index && (
+                  <motion.div 
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="border-t border-slate-100 bg-slate-50/50"
+                  >
+                    <p className="p-5 text-xs text-slate-500 leading-relaxed font-light">{item.a}</p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-slate-200 bg-white py-12">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6 text-slate-450 text-xs">
+          
+          <div className="flex items-center space-x-2">
+            <div className="h-6 w-6 rounded bg-blue-600 text-white flex items-center justify-center font-bold">
+              <Building2 className="h-3.5 w-3.5" />
+            </div>
+            <span className="font-bold text-slate-700">BuildFlow ERP</span>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-6 font-semibold">
+            <Link href="/blog-placeholder" className="hover:text-blue-600 transition-colors">Blog</Link>
+            <Link href="/docs-placeholder" className="hover:text-blue-600 transition-colors">Documentation</Link>
+            <a href="#" className="hover:text-blue-600 transition-colors">Privacy Policy</a>
+            <a href="#" className="hover:text-blue-600 transition-colors">Terms of Service</a>
+            <a href="#" className="hover:text-blue-600 transition-colors">Contact Support</a>
+          </div>
+
+          <div>
+            &copy; {new Date().getFullYear()} BuildFlow ERP Pty Ltd. All rights reserved.
+          </div>
+        </div>
+      </footer>
+
+    </div>
+  );
+}

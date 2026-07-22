@@ -1,0 +1,114 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+import { env } from './shared/config/env';
+import { logger } from './shared/utils/logger';
+import { errorHandler, notFoundHandler } from './shared/middlewares/error.middleware';
+
+// Domain module routes
+import { authRoutes } from './modules/auth/auth.routes';
+import { crmRoutes } from './modules/crm/crm.routes';
+import { salesRoutes } from './modules/sales/sales.routes';
+import { projectsRoutes } from './modules/projects/projects.routes';
+import { hrRoutes } from './modules/hr/hr.routes';
+import { financeRoutes } from './modules/finance/finance.routes';
+import { inventoryRoutes } from './modules/inventory/inventory.routes';
+import { procurementRoutes } from './modules/procurement/procurement.routes';
+import { siteOperationsRoutes } from './modules/site-operations/site-operations.routes';
+import { planningRoutes } from './modules/planning/planning.routes';
+import { documentsRoutes } from './modules/documents/documents.routes';
+import { adminRoutes } from './modules/admin/admin.routes';
+import { notificationsRoutes } from './modules/notifications/notifications.routes';
+import { publicEnquiryRouter, adminEnquiryRouter } from './modules/enquiry/enquiry.routes';
+
+const app = express();
+
+// ─── Security Headers ───────────────────────────────────────────────────────
+app.use(helmet());
+
+// ─── CORS ────────────────────────────────────────────────────────────────────
+app.use(
+  cors({
+    origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-id', 'x-request-id'],
+    exposedHeaders: ['x-request-id'],
+  })
+);
+
+// ─── Body Parsing ────────────────────────────────────────────────────────────
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(cookieParser());
+
+// ─── Rate Limiting ───────────────────────────────────────────────────────────
+const generalLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: { code: 'TOO_MANY_REQUESTS', message: 'Too many requests, please try again later' },
+  },
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: { code: 'TOO_MANY_REQUESTS', message: 'Too many authentication attempts, please try again later' },
+  },
+});
+
+app.use('/api/v1', generalLimiter);
+app.use('/api/v1/auth', authLimiter);
+
+// ─── Request Logger ──────────────────────────────────────────────────────────
+app.use((req, _res, next) => {
+  logger.info({ method: req.method, url: req.url, ip: req.ip }, 'Incoming request');
+  next();
+});
+
+// ─── Health Check ────────────────────────────────────────────────────────────
+app.get('/api/v1/health', (_req, res) => {
+  res.json({
+    success: true,
+    data: {
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      version: '1.0.0',
+    },
+  });
+});
+
+// ─── Domain Module Routes ────────────────────────────────────────────────────
+app.use('/api/v1/public/enquiries', publicEnquiryRouter);
+app.use('/api/v1/enquiries', adminEnquiryRouter);
+
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/crm', crmRoutes);
+app.use('/api/v1/sales', salesRoutes);
+app.use('/api/v1/projects', projectsRoutes);
+app.use('/api/v1/hr', hrRoutes);
+app.use('/api/v1/finance', financeRoutes);
+app.use('/api/v1/inventory', inventoryRoutes);
+app.use('/api/v1/procurement', procurementRoutes);
+app.use('/api/v1/site-operations', siteOperationsRoutes);
+app.use('/api/v1/planning', planningRoutes);
+app.use('/api/v1/documents', documentsRoutes);
+app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/notifications', notificationsRoutes);
+
+// ─── 404 & Error Handler ────────────────────────────────────────────────────
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+export { app };
