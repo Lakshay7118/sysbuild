@@ -17,6 +17,8 @@ import {
   ShieldCheck,
   Zap,
   Sparkles,
+  Clock,
+  ArrowLeft,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -175,22 +177,37 @@ export default function FreeTrialPage() {
         {/* Right Column: Free Trial Form */}
         <div className="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-8 shadow-2xl backdrop-blur-xl relative">
           {submitted ? (
-            <div className="py-16 text-center space-y-6">
-              <div className="h-16 w-16 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 rounded-full flex items-center justify-center mx-auto animate-bounce">
-                <CheckCircle2 className="h-8 w-8" />
+            <div className="py-12 text-center space-y-6">
+              <div className="h-16 w-16 bg-blue-500/15 border border-blue-500/30 text-blue-400 rounded-full flex items-center justify-center mx-auto animate-pulse">
+                <Clock className="h-8 w-8 text-blue-400" />
               </div>
               <div className="space-y-2">
-                <h2 className="text-2xl font-bold text-white">Free Trial Enquiry Submitted!</h2>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-semibold">
+                  <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />
+                  <span>Account Under Review</span>
+                </div>
+                <h2 className="text-2xl font-bold text-white">Your Enquiry Has Been Submitted Successfully!</h2>
                 <p className="text-sm text-slate-400 max-w-md mx-auto">
-                  Thank you, <span className="text-slate-200 font-semibold">{formData.contactPerson}</span>! Your enquiry for <span className="text-blue-400 font-semibold">{formData.companyName}</span> has been securely stored in the PostgreSQL database.
+                  Thank you, <span className="text-slate-200 font-semibold">{formData.contactPerson}</span>. Your registration for <span className="text-blue-400 font-semibold">{formData.companyName}</span> is currently being reviewed by our Super Admin onboarding team.
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400 max-w-md mx-auto text-left space-y-1">
-                <div><span className="font-semibold text-slate-300">Email:</span> {formData.email}</div>
-                <div><span className="font-semibold text-slate-300">Industry:</span> {formData.industry}</div>
-                <div><span className="font-semibold text-slate-300">Modules Selected:</span> {formData.interestedModules.length} modules</div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400 max-w-md mx-auto text-left space-y-2">
+                <div className="font-semibold text-slate-200 border-b border-slate-800 pb-1.5 mb-1.5">What happens next?</div>
+                <div>• Super Admin verifies company registration & provisioning details.</div>
+                <div>• You will receive an official approval email with your ERP credentials.</div>
+                <div>• Login access to ERP will be activated upon approval.</div>
               </div>
-              <div className="pt-4 flex items-center justify-center gap-4">
+
+              <div className="pt-2 flex items-center justify-center gap-3">
+                <Link
+                  href="/"
+                  className="px-5 py-2.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl transition-colors border border-slate-700 flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back to Home</span>
+                </Link>
+
                 <button
                   onClick={() => {
                     setSubmitted(false);
@@ -208,18 +225,10 @@ export default function FreeTrialPage() {
                       interestedModules: ['projects', 'site_ops', 'procurement'],
                     });
                   }}
-                  className="px-4 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors"
+                  className="px-5 py-2.5 text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-colors inline-flex items-center gap-1.5 shadow-md shadow-blue-500/20"
                 >
-                  Submit Another Enquiry
+                  <span>Submit Another Enquiry</span>
                 </button>
-
-                <Link
-                  href="/admin/enquiries"
-                  className="px-4 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors inline-flex items-center gap-1.5"
-                >
-                  <span>View in Super Admin Portal</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
               </div>
             </div>
           ) : (

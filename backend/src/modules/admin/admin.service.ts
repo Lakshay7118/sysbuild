@@ -359,4 +359,45 @@ export class AdminService {
 
     return { totalUsers, totalRoles, recentAudits };
   }
+
+  // Super Admin Tenant Management
+  static async getTenants() {
+    const tenants = await prisma.tenant.findMany({
+      where: { deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        memberships: {
+          include: {
+            user: {
+              select: { id: true, email: true, firstName: true, lastName: true },
+            },
+          },
+          take: 1,
+        },
+      },
+    });
+
+    return tenants.map((t) => {
+      const owner = t.memberships[0]?.user;
+      return {
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+        ownerName: owner ? `${owner.firstName} ${owner.lastName}`.trim() : 'Company Admin',
+        ownerEmail: owner ? owner.email : 'N/A',
+        plan: (t.subscriptionTier || 'PRO').toUpperCase(),
+        status: t.isActive ? 'ACTIVE' : 'SUSPENDED',
+        totalPaid: t.subscriptionTier === 'enterprise' ? 4999 : 1499,
+        createdAt: t.createdAt,
+      };
+    });
+  }
+
+  static async toggleTenantStatus(id: string, status: string) {
+    const isActive = status === 'ACTIVE';
+    return prisma.tenant.update({
+      where: { id },
+      data: { isActive },
+    });
+  }
 }

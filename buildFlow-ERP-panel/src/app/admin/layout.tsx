@@ -11,7 +11,9 @@ import {
   Inbox,
   Building2,
   Lock,
-  ArrowLeft
+  ArrowLeft,
+  UserPlus,
+  Calendar
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -24,6 +26,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: 'SaaS Platform Stats', href: '/admin', icon: LayoutDashboard },
     { name: 'Enquiries (BillBook)', href: '/admin/enquiries', icon: Inbox },
     { name: 'Tenant Companies', href: '/admin/companies', icon: Building2 },
+    { name: 'New User Data', href: '/admin/signups', icon: UserPlus },
+    { name: 'Demo Schedules', href: '/admin/demos', icon: Calendar },
   ];
 
   // RBAC Access lock for the Admin workspace

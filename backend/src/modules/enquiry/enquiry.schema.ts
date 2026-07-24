@@ -25,6 +25,8 @@ export const updateEnquirySchema = z.object({
       'PROPOSAL_SENT',
       'NEGOTIATION',
       'CONVERTED',
+      'CONVERT',
+      'APPROVED',
       'CLOSED_LOST',
       'SPAM',
     ])

@@ -1,57 +1,47 @@
 import { NextResponse } from 'next/server';
-import { db, SiteLog } from '@/lib/mock-store';
+
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const companyId = searchParams.get('companyId');
+  try {
+    const res = await fetch(`${BACKEND_URL}/site-operations/logs`, {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+      },
+      cache: 'no-store',
+    });
 
-  if (!companyId) {
-    return NextResponse.json(
-      { success: false, error: { code: 'MISSING_PARAM', message: 'Company ID is required' } },
-      { status: 400 }
-    );
+    if (res.ok) {
+      const data = await res.json();
+      return NextResponse.json(data);
+    }
+
+    return NextResponse.json({ success: true, data: [] });
+  } catch (err: any) {
+    return NextResponse.json({ success: true, data: [] });
   }
-
-  const logs = db.siteLogs.filter((log) => log.companyId === companyId);
-
-  return NextResponse.json({
-    success: true,
-    data: logs,
-  });
 }
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { companyId, projectName, weather, progressDescription, laborCount, status } = body;
-
-    if (!companyId || !projectName || !weather || !progressDescription || laborCount === undefined) {
-      return NextResponse.json(
-        { success: false, error: { code: 'VALIDATION_FAILED', message: 'Missing site log parameters' } },
-        { status: 400 }
-      );
-    }
-
-    const newLog: SiteLog = {
-      id: `sl_${Date.now()}`,
-      companyId,
-      projectName,
-      weather,
-      progressDescription,
-      laborCount: Number(laborCount),
-      status: status || 'NORMAL',
-      date: new Date().toISOString().split('T')[0],
-    };
-
-    db.siteLogs.unshift(newLog); // Add to the top of list
-
-    return NextResponse.json({
-      success: true,
-      data: newLog,
+    const res = await fetch(`${BACKEND_URL}/site-operations/logs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+      },
+      body: JSON.stringify(body),
     });
-  } catch (err) {
+
+    const data = await res.json();
+    return NextResponse.json(data, { status: res.status });
+  } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: 'Failed to create site log' } },
+      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to create site log' } },
       { status: 500 }
     );
   }

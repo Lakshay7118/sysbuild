@@ -27,7 +27,8 @@ import {
   BarChart3,
   ShieldCheck,
   Settings,
-  LayoutDashboard
+  LayoutDashboard,
+  UserPlus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -320,6 +321,21 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
               </div>
             );
           })}
+
+          {/* SUPER ADMIN NEW USER DATA LINK */}
+          <Link
+            href="/admin/signups"
+            className={cn(
+              "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-150",
+              pathname === '/admin/signups'
+                ? "bg-primary text-primary-foreground shadow-md shadow-primary/10"
+                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+            )}
+            title={sidebarCollapsed ? 'New User Data' : undefined}
+          >
+            <UserPlus className="h-4.5 w-4.5 shrink-0" />
+            {!sidebarCollapsed && <span>New User Data</span>}
+          </Link>
 
           {/* STANDALONE SETTINGS PAGE LINK (TOP LEVEL ON SIDEBAR) */}
           <Link

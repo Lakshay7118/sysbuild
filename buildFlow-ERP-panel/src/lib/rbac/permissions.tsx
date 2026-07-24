@@ -1,7 +1,18 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Company } from '../mock-store';
+
+export interface Company {
+  id: string;
+  name: string;
+  slug: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  plan?: string;
+  status?: string;
+  totalPaid?: number;
+  createdAt?: string;
+}
 
 export type SaaSUserRole = 'SUPER_ADMIN' | 'OWNER_BUILDCO' | 'OWNER_APEX' | 'SITE_MANAGER_BUILDCO';
 

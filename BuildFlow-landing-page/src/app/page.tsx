@@ -4,9 +4,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Building2, Shield, Cpu, Users, ChevronRight, BarChart3, 
+  Building2, Shield, Cpu, Users, ChevronRight, ChevronLeft, BarChart3, 
   Layers, Hammer, Warehouse, FileSpreadsheet, HardHat, 
-  HelpCircle, CheckCircle2, Star, ArrowRight, BookOpen, Compass, Terminal, FileText, Calendar, Check, AlertTriangle, Sparkles
+  HelpCircle, CheckCircle2, Star, ArrowRight, BookOpen, Compass, Terminal, FileText, Calendar, Check, AlertTriangle, Sparkles, Clock
 } from 'lucide-react';
 import gsap from 'gsap';
 import IntroSlideshow from '@/components/shared/IntroSlideshow';
@@ -19,6 +19,27 @@ export default function LandingPage() {
   const [activeModuleTab, setActiveModuleTab] = useState<'boq' | 'procure' | 'site' | 'finance' | 'workforce'>('boq');
   const [activeAiTab, setActiveAiTab] = useState<'dpr' | 'site'>('dpr');
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [signedInUser, setSignedInUser] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const storedUser = window.localStorage.getItem('buildflow_user');
+      if (storedUser) {
+        try {
+          setSignedInUser(JSON.parse(storedUser));
+        } catch (e) {
+          // ignore
+        }
+      }
+    }
+  }, []);
+
+  const handleLogout = () => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('buildflow_user');
+      setSignedInUser(null);
+    }
+  };
 
   // AI Coprocessor working state hooks
   const [aiSearchQuery, setAiSearchQuery] = useState('');
@@ -68,10 +89,70 @@ export default function LandingPage() {
     }, 250);
   };
 
-  // Demo scheduler states
-  const [selectedDate, setSelectedDate] = useState('2026-07-20');
-  const [selectedTime, setSelectedTime] = useState('10:00 AM');
-  const [demoBooked, setDemoBooked] = useState(false);
+  // Real-time full-year calendar states & helpers
+  const todayObj = new Date();
+  const [viewYear, setViewYear] = useState<number>(todayObj.getFullYear());
+  const [viewMonth, setViewMonth] = useState<number>(todayObj.getMonth());
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    const y = todayObj.getFullYear();
+    const m = (todayObj.getMonth() + 1).toString().padStart(2, '0');
+    const d = todayObj.getDate().toString().padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  });
+  const [selectedTime, setSelectedTime] = useState<string>('11:30 AM');
+  const [demoBooked, setDemoBooked] = useState<boolean>(false);
+
+  const MONTH_NAMES = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  const handlePrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear(prev => prev - 1);
+    } else {
+      setViewMonth(prev => prev - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear(prev => prev + 1);
+    } else {
+      setViewMonth(prev => prev + 1);
+    }
+  };
+
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isTimeSlotPassed = (dateStr: string, timeSlotStr: string): boolean => {
+    if (!mounted) return false;
+    const now = new Date();
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const targetDate = new Date(year, month - 1, day);
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    if (targetDate < todayMidnight) return true;
+    if (targetDate > todayMidnight) return false;
+
+    const match = timeSlotStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
+    if (!match) return false;
+
+    let hours = parseInt(match[1], 10);
+    const minutes = parseInt(match[2], 10);
+    const period = match[3].toUpperCase();
+
+    if (period === 'PM' && hours < 12) hours += 12;
+    if (period === 'AM' && hours === 12) hours = 0;
+
+    const slotTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes);
+    return slotTime <= now;
+  };
 
   const heroTextRef = useRef<HTMLHeadingElement>(null);
   const heroSubtextRef = useRef<HTMLParagraphElement>(null);
@@ -139,15 +220,34 @@ export default function LandingPage() {
 
           {/* Action Buttons */}
           <div className="flex items-center space-x-4">
-            <Link href="/login" className="text-[13px] font-medium text-slate-500 hover:text-blue-600 transition-colors">
-              Log In
-            </Link>
-            <Link href="/trial" className="btn-premium px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[13px] shadow rounded-lg transition-colors">
-              Free Trial
-            </Link>
-            <Link href="/signup" className="btn-premium px-4 py-2 border border-slate-200 hover:bg-slate-50/50 text-slate-650 font-medium text-[13px] rounded-lg transition-colors">
-              Sign Up
-            </Link>
+            {signedInUser ? (
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 font-semibold text-xs">
+                  <div className="w-6 h-6 rounded-full bg-blue-600 text-white font-bold text-[10px] flex items-center justify-center">
+                    {signedInUser.fullName?.charAt(0)?.toUpperCase() || 'U'}
+                  </div>
+                  <span>{signedInUser.fullName}</span>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="text-xs font-semibold text-slate-500 hover:text-red-600 transition-colors px-2 py-1 cursor-pointer"
+                >
+                  Logout
+                </button>
+              </div>
+            ) : (
+              <>
+                <Link href="/login" className="text-[13px] font-medium text-slate-500 hover:text-blue-600 transition-colors">
+                  Log In
+                </Link>
+                <Link href="/trial" className="btn-premium px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[13px] shadow rounded-lg transition-colors">
+                  Free trial
+                </Link>
+                <Link href="/signup" className="btn-premium px-4 py-2 border border-slate-200 hover:bg-slate-50/50 text-slate-650 font-medium text-[13px] rounded-lg transition-colors">
+                  Sign Up
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -1284,48 +1384,144 @@ export default function LandingPage() {
               </motion.div>
             ) : (
               <div className="space-y-6">
-                <div className="flex justify-between items-center text-xs font-bold text-slate-400">
-                  <span>Pick Date (Sydney NSW Timezone)</span>
-                  <span>July 2026</span>
+                {/* Carousel Month Switcher Header */}
+                <div className="flex justify-between items-center pb-3 border-b border-slate-200/80">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-blue-600 shrink-0" />
+                    <span className="text-sm font-bold text-slate-900">
+                      {MONTH_NAMES[viewMonth]} {viewYear}
+                    </span>
+                  </div>
+
+                  {/* Month Carousel Control Buttons */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handlePrevMonth}
+                      className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition-all cursor-pointer shadow-xs"
+                      title="Previous Month"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextMonth}
+                      className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition-all cursor-pointer shadow-xs"
+                      title="Next Month"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
-                {/* Calendar grid mock */}
-                <div className="grid grid-cols-5 gap-2 text-center text-xs">
-                  {['2026-07-20', '2026-07-21', '2026-07-22', '2026-07-23', '2026-07-24'].map(date => {
-                    const active = selectedDate === date;
-                    return (
-                      <button
-                        key={date}
-                        onClick={() => setSelectedDate(date)}
-                        className={`p-3 rounded-lg border transition-colors ${
-                          active 
-                            ? 'bg-blue-600 text-white border-blue-600 font-bold' 
-                            : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                        }`}
-                      >
-                        <div>{date.split('-')[2]}</div>
-                        <span className="text-[8px] uppercase tracking-widest text-slate-450 block mt-0.5">Mon</span>
-                      </button>
-                    );
-                  })}
+                {/* Day of Week Headers (Sun - Sat) */}
+                <div className="grid grid-cols-7 gap-1 text-center font-bold text-[10px] text-slate-400 uppercase tracking-wider">
+                  <span>Sun</span>
+                  <span>Mon</span>
+                  <span>Tue</span>
+                  <span>Wed</span>
+                  <span>Thu</span>
+                  <span>Fri</span>
+                  <span>Sat</span>
                 </div>
 
-                <div className="space-y-2">
-                  <span className="text-xs font-bold text-slate-400 block">Select Slot</span>
+                {/* Full Dynamic Month Grid */}
+                {(() => {
+                  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+                  const firstDayIndex = new Date(viewYear, viewMonth, 1).getDay(); // 0 = Sun
+                  const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
+
+                  const paddingBefore = Array.from({ length: firstDayIndex }, (_, i) => prevMonthDays - firstDayIndex + 1 + i);
+                  const daysArray = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+                  const totalCellsSoFar = paddingBefore.length + daysArray.length;
+                  const totalGridCells = totalCellsSoFar > 35 ? 42 : 35;
+                  const paddingAfter = Array.from({ length: totalGridCells - totalCellsSoFar }, (_, i) => i + 1);
+
+                  return (
+                    <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
+                      {/* Previous Month Padding */}
+                      {paddingBefore.map((pDay) => (
+                        <div key={`prev-${pDay}`} className="py-2 text-slate-300 text-[11px] font-light select-none">
+                          {pDay}
+                        </div>
+                      ))}
+
+                      {/* Current Month Days */}
+                      {daysArray.map((day) => {
+                        const mFormatted = (viewMonth + 1).toString().padStart(2, '0');
+                        const dFormatted = day.toString().padStart(2, '0');
+                        const dateStr = `${viewYear}-${mFormatted}-${dFormatted}`;
+                        const active = selectedDate === dateStr;
+
+                        const isToday =
+                          todayObj.getFullYear() === viewYear &&
+                          todayObj.getMonth() === viewMonth &&
+                          todayObj.getDate() === day;
+
+                        const cellDate = new Date(viewYear, viewMonth, day);
+                        const todayMidnight = new Date(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate());
+                        const isPastDate = mounted && cellDate < todayMidnight;
+
+                        return (
+                          <button
+                            key={dateStr}
+                            type="button"
+                            disabled={isPastDate}
+                            onClick={() => setSelectedDate(dateStr)}
+                            className={`py-2 px-1 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                              isPastDate
+                                ? 'opacity-35 cursor-not-allowed text-slate-300 bg-slate-50 border-slate-100'
+                                : active
+                                ? 'bg-blue-600 text-white border-blue-600 font-bold shadow-md shadow-blue-500/20 scale-[1.03]'
+                                : isToday
+                                ? 'bg-blue-50 text-blue-700 border-blue-300 hover:bg-blue-100 font-bold'
+                                : 'bg-white border-slate-200/80 hover:border-blue-400 hover:bg-slate-50 text-slate-700'
+                            }`}
+                          >
+                            {day}
+                          </button>
+                        );
+                      })}
+
+                      {/* Next Month Padding */}
+                      {paddingAfter.map((nDay) => (
+                        <div key={`next-${nDay}`} className="py-2 text-slate-300 text-[11px] font-light select-none">
+                          {nDay}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                {/* Real-time Time Slots Selection */}
+                <div className="space-y-2.5">
+                  <div className="flex justify-between items-center text-xs font-bold text-slate-500">
+                    <span>Select Time Slot</span>
+                    <span className="text-[10px] text-slate-400 font-normal">
+                      Date: {selectedDate}
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-2 text-xs">
-                    {['09:00 AM', '10:00 AM', '11:30 AM', '02:00 PM', '04:30 PM'].map(time => {
+                    {['09:00 AM', '10:30 AM', '11:30 AM', '02:00 PM', '04:30 PM'].map((time) => {
                       const active = selectedTime === time;
+                      const isPassed = isTimeSlotPassed(selectedDate, time);
+
                       return (
                         <button
                           key={time}
-                          onClick={() => setSelectedTime(time)}
-                          className={`px-3 py-1.5 rounded-lg border transition-colors ${
-                            active 
-                              ? 'bg-blue-600 text-white border-blue-600 font-bold' 
-                              : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-650'
+                          type="button"
+                          disabled={isPassed}
+                          onClick={() => !isPassed && setSelectedTime(time)}
+                          className={`px-3 py-1.5 rounded-lg border transition-all ${
+                            isPassed
+                              ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-200 text-slate-400 line-through'
+                              : active
+                              ? 'bg-blue-600 text-white border-blue-600 font-bold shadow-sm'
+                              : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer'
                           }`}
                         >
-                          {time}
+                          <span>{time}</span>
+                          {isPassed && <span className="ml-1 text-[9px] no-underline font-normal">(Passed)</span>}
                         </button>
                       );
                     })}
@@ -1333,10 +1529,16 @@ export default function LandingPage() {
                 </div>
 
                 <button
-                  onClick={() => setDemoBooked(true)}
-                  className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-md"
+                  type="button"
+                  disabled={isTimeSlotPassed(selectedDate, selectedTime)}
+                  onClick={() => {
+                    if (typeof window !== 'undefined') {
+                      window.location.href = `/signup?demoDate=${encodeURIComponent(selectedDate)}&demoTime=${encodeURIComponent(selectedTime)}`;
+                    }
+                  }}
+                  className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-colors"
                 >
-                  Confirm Appointment
+                  Confirm & Proceed to Sign Up
                 </button>
               </div>
             )}

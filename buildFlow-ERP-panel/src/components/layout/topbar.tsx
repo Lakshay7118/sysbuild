@@ -79,69 +79,75 @@ export function Topbar() {
     { label: 'Resources', href: `/${slug}/procurement/inventory-mgmt` }
   ];
 
+  const isAdminPage = pathname.startsWith('/admin');
+
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between h-16 px-6 bg-card border-b border-border select-none text-left shadow-sm">
       
-      {/* Left section: Top tabs & Project Switcher */}
-      <div className="flex items-center gap-6">
-        {/* Project Switcher */}
-        <div className="relative">
-          <button
-            onClick={() => setProjectOpen(!projectOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded-lg border border-border bg-background hover:bg-secondary text-foreground transition-all"
-          >
-            <Building className="h-4 w-4 text-primary" />
-            <span className="max-w-[120px] sm:max-w-[180px] truncate">
-              {currentProject ? currentProject.name : 'Select Project'}
-            </span>
-            <ChevronDown className="h-3 w-3 text-muted-foreground" />
-          </button>
+      {/* Left section: Top tabs & Project Switcher (Hidden on Super Admin pages) */}
+      {!isAdminPage ? (
+        <div className="flex items-center gap-6">
+          {/* Project Switcher */}
+          <div className="relative">
+            <button
+              onClick={() => setProjectOpen(!projectOpen)}
+              className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded-lg border border-border bg-background hover:bg-secondary text-foreground transition-all"
+            >
+              <Building className="h-4 w-4 text-primary" />
+              <span className="max-w-[120px] sm:max-w-[180px] truncate">
+                {currentProject ? currentProject.name : 'Select Project'}
+              </span>
+              <ChevronDown className="h-3 w-3 text-muted-foreground" />
+            </button>
 
-          {projectOpen && (
-            <div className="absolute left-0 mt-2 w-64 rounded-xl border border-border bg-card shadow-2xl z-30 overflow-hidden">
-              <div className="p-2 border-b border-border text-[9px] font-bold text-muted-foreground uppercase tracking-wider bg-secondary/35">
-                Active Projects
+            {projectOpen && (
+              <div className="absolute left-0 mt-2 w-64 rounded-xl border border-border bg-card shadow-2xl z-30 overflow-hidden">
+                <div className="p-2 border-b border-border text-[9px] font-bold text-muted-foreground uppercase tracking-wider bg-secondary/35">
+                  Active Projects
+                </div>
+                <div className="p-1 max-h-60 overflow-y-auto space-y-0.5">
+                  {tenantProjects.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => handleProjectSelect(p.id)}
+                      className={cn(
+                        "flex items-center justify-between w-full px-3 py-2 text-xs rounded-lg hover:bg-secondary text-left transition-all",
+                        activeProjectId === p.id ? "text-primary font-bold bg-primary/5" : "text-muted-foreground"
+                      )}
+                    >
+                      <span className="truncate">{p.name}</span>
+                      {activeProjectId === p.id && <Check className="h-4 w-4 text-primary" />}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="p-1 max-h-60 overflow-y-auto space-y-0.5">
-                {tenantProjects.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => handleProjectSelect(p.id)}
-                    className={cn(
-                      "flex items-center justify-between w-full px-3 py-2 text-xs rounded-lg hover:bg-secondary text-left transition-all",
-                      activeProjectId === p.id ? "text-primary font-bold bg-primary/5" : "text-muted-foreground"
-                    )}
-                  >
-                    <span className="truncate">{p.name}</span>
-                    {activeProjectId === p.id && <Check className="h-4 w-4 text-primary" />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
+
+          {/* Top Navbar Links matching SS */}
+          <nav className="hidden md:flex items-center gap-4 text-xs font-bold">
+            {topTabs.map((tab) => {
+              const isActive = tab.label === 'Dashboard' ? pathname === tab.href : pathname.startsWith(tab.href);
+              return (
+                <Link
+                  key={tab.label}
+                  href={tab.href}
+                  className={cn(
+                    "py-5 border-b-2 transition-all",
+                    isActive
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
         </div>
-
-        {/* Top Navbar Links matching SS */}
-        <nav className="hidden md:flex items-center gap-4 text-xs font-bold">
-          {topTabs.map((tab) => {
-            const isActive = tab.label === 'Dashboard' ? pathname === tab.href : pathname.startsWith(tab.href);
-            return (
-              <Link
-                key={tab.label}
-                href={tab.href}
-                className={cn(
-                  "py-5 border-b-2 transition-all",
-                  isActive
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
+      ) : (
+        <div />
+      )}
 
       {/* Middle section: Global Search Bar - rounded-full design like SS */}
       <div className="hidden lg:flex items-center w-full max-w-xs relative pl-4">

@@ -69,4 +69,31 @@ export class EnquiryController {
       next(error);
     }
   }
+
+  static async approveEnquiry(req: Request, res: Response, next: NextFunction) {
+    try {
+      const adminUserId = (req as any).user?.id || 'Super Admin';
+      const result = await EnquiryService.approveEnquiry(req.params.id as string, adminUserId);
+      return sendSuccess(res, {
+        message: 'Enquiry approved successfully. Tenant provisioned and credentials generated.',
+        ...result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async declineEnquiry(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { declineReason } = req.body;
+      const adminUserId = (req as any).user?.id || 'Super Admin';
+      const enquiry = await EnquiryService.declineEnquiry(req.params.id as string, declineReason, adminUserId);
+      return sendSuccess(res, {
+        message: 'Enquiry declined successfully.',
+        enquiry,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }

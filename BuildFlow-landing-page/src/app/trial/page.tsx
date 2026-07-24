@@ -6,11 +6,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Building2, Lock, ShieldCheck, Mail, ArrowRight, ArrowLeft, 
   Terminal, Globe, Sparkles, Phone, User, Check, UploadCloud, 
-  Briefcase, Calendar, CheckCircle2, LayoutDashboard, Database
+  Briefcase, Calendar, CheckCircle2, LayoutDashboard, Database, Clock
 } from 'lucide-react';
 
 export default function OnboardingTrialPage() {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [isSubmitted, setIsSubmitted] = useState(false);
 
   const handleGoToDashboard = () => {
     if (typeof window !== 'undefined') {
@@ -683,83 +684,64 @@ export default function OnboardingTrialPage() {
           </div>
         ) : (
           
-          /* STEP 5: Success Blueprint-to-Dashboard transition Animation screen */
+          /* STEP 5: Account Under Review / Waiting for Approval screen */
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.5 }}
-            className="w-full max-w-[720px] bg-slate-950 border border-slate-900 rounded-3xl p-8 shadow-2xl shadow-black/50 relative z-10 text-center text-white space-y-8"
+            className="w-full max-w-[620px] bg-slate-950 border border-slate-850 rounded-3xl p-8 shadow-2xl shadow-black/50 relative z-10 text-center text-white space-y-6"
           >
-            {/* Header */}
-            <div className="space-y-2">
-              <div className="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20 flex items-center justify-center mx-auto shadow-md">
-                <Sparkles className="h-6 w-6 text-blue-500 animate-pulse" />
-              </div>
+            {/* Header Icon */}
+            <div className="w-16 h-16 rounded-2xl bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center justify-center mx-auto shadow-lg shadow-blue-500/5">
+              <Clock className="h-8 w-8 text-blue-400 animate-pulse" />
+            </div>
+
+            {/* Main Message */}
+            <div className="space-y-3">
               <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                Workspace Initialized!
+                Enquiry Submitted Successfully!
               </h2>
-              <p className="text-xs text-slate-400 font-light max-w-md mx-auto">
-                BuildFlow has successfully provisioned database shards, geofence radius coordinates, and active BOQ baselines.
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-semibold">
+                <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />
+                <span>Account Under Review</span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 font-normal leading-relaxed max-w-md mx-auto">
+                Your enquiry for <span className="text-blue-400 font-bold">{companyName || 'your company'}</span> has been saved in our system. Your account is currently under review by our Super Admin team.
+              </p>
+              <p className="text-xs text-slate-400 max-w-md mx-auto bg-slate-900 border border-slate-800 p-3.5 rounded-xl text-left space-y-1">
+                <span className="font-semibold text-slate-200 block mb-1">What happens next?</span>
+                • You will receive an email after approval with your ERP login credentials.<br />
+                • Once approved, you can log in to your provisioned ERP workspace.
               </p>
             </div>
 
-            {/* Mock Dashboard Preview Transition layout (fades in) */}
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="bg-slate-900 border border-slate-850 p-5 rounded-2xl text-left space-y-4 shadow-inner"
-            >
-              
-              {/* Fake dashboard header */}
-              <div className="flex justify-between items-center border-b border-slate-800 pb-3 font-mono text-[9px] text-slate-500">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  <span>WORKSPACE: {companyName || 'Apex Developers'} (ACTIVE)</span>
-                </div>
-                <span>SSL SECURED • SYD_NODE_01</span>
-              </div>
-
-              {/* Grid widgets */}
-              <div className="grid grid-cols-2 gap-3 text-[10px] font-mono">
-                <div className="p-3 bg-slate-950 border border-slate-850 rounded-xl space-y-1.5">
-                  <span className="text-slate-500 block text-[8px]">ACTIVE USERS</span>
-                  <span className="font-bold text-white text-xs">1 User (Owner)</span>
-                </div>
-                <div className="p-3 bg-slate-950 border border-slate-850 rounded-xl space-y-1.5">
-                  <span className="text-slate-500 block text-[8px]">BASELINE STATUS</span>
-                  <span className="font-bold text-emerald-500 text-xs">100% Synced</span>
-                </div>
-              </div>
-
-              {/* Tasks Checklist */}
-              <div className="space-y-2">
-                <span className="text-slate-500 block text-[8px] font-mono font-bold uppercase tracking-wider">Setup Checklist status:</span>
-                <div className="space-y-2 text-[10px] text-slate-300">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                    <span>User Account baseline checked</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                    <span>Company metadata structure defined</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                    <span>{departments.length} ERP Modules initialized</span>
-                  </div>
-                </div>
-              </div>
-
-            </motion.div>
-
-            {/* Launch CTA */}
-            <div className="pt-2 max-w-sm mx-auto">
-              <button 
-                onClick={handleGoToDashboard} 
-                className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-500/20 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            {/* Action Buttons */}
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-md mx-auto">
+              <Link
+                href="/"
+                className="w-full sm:w-1/2 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer border border-slate-700"
               >
-                Go to Dashboard <LayoutDashboard className="h-4 w-4" />
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back to Home</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSubmitted(false);
+                  setCurrentStep(1);
+                  setCompanyName('');
+                  setFirstName('');
+                  setLastName('');
+                  setWorkEmail('');
+                  setPhone('');
+                  setCity('');
+                  setState('');
+                  setSubmitError(null);
+                }}
+                className="w-full sm:w-1/2 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md shadow-blue-500/20"
+              >
+                <span>Submit Another</span>
+                <Sparkles className="h-4 w-4" />
               </button>
             </div>
 

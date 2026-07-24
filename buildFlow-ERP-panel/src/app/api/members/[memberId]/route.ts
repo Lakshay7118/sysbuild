@@ -1,40 +1,29 @@
 import { NextResponse } from 'next/server';
-import { db, Role } from '@/lib/mock-store';
+
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
 export async function PATCH(
   request: Request,
-  { params }: { params: { memberId: string } }
+  { params }: { params: Promise<{ memberId: string }> }
 ) {
   try {
-    const memberIndex = db.members.findIndex((m) => m.id === params.memberId);
-
-    if (memberIndex === -1) {
-      return NextResponse.json(
-        { success: false, error: { code: 'NOT_FOUND', message: 'Member not found' } },
-        { status: 404 }
-      );
-    }
-
+    const { memberId } = await params;
     const body = await request.json();
-    const { role } = body;
-
-    if (!role || !['OWNER', 'ADMIN', 'MEMBER'].includes(role)) {
-      return NextResponse.json(
-        { success: false, error: { code: 'VALIDATION_FAILED', message: 'Invalid role value' } },
-        { status: 400 }
-      );
-    }
-
-    const member = db.members[memberIndex];
-    member.role = role as Role;
-
-    return NextResponse.json({
-      success: true,
-      data: member,
+    const res = await fetch(`${BACKEND_URL}/admin/users/${memberId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+      },
+      body: JSON.stringify(body),
     });
-  } catch (err) {
+
+    const data = await res.json();
+    return NextResponse.json(data, { status: res.status });
+  } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: 'Failed to update member' } },
+      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to update member' } },
       { status: 500 }
     );
   }
@@ -42,22 +31,24 @@ export async function PATCH(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { memberId: string } }
+  { params }: { params: Promise<{ memberId: string }> }
 ) {
-  const memberIndex = db.members.findIndex((m) => m.id === params.memberId);
+  try {
+    const { memberId } = await params;
+    const res = await fetch(`${BACKEND_URL}/admin/users/${memberId}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+      },
+    });
 
-  if (memberIndex === -1) {
+    const data = await res.json();
+    return NextResponse.json(data, { status: res.status });
+  } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: { code: 'NOT_FOUND', message: 'Member not found' } },
-      { status: 404 }
+      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to delete member' } },
+      { status: 500 }
     );
   }
-
-  // Prevent deleting the owner/last member if needed, but for mock, let's just do it
-  const deletedMember = db.members.splice(memberIndex, 1)[0];
-
-  return NextResponse.json({
-    success: true,
-    data: deletedMember,
-  });
 }

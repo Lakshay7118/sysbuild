@@ -107,7 +107,7 @@ export function getTenantPrisma(tenantId: string) {
 }
 
 // Models that do NOT have tenantId
-const NON_TENANT_MODELS = new Set(['User', 'RefreshToken']);
+const NON_TENANT_MODELS = new Set(['User', 'RefreshToken', 'Enquiry', 'VisitorSignup', 'DemoSchedule', 'SubscriptionPayment']);
 
 function hasTenantId(model: string): boolean {
   return !NON_TENANT_MODELS.has(model);

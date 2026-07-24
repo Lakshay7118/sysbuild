@@ -20,8 +20,12 @@ import { siteOperationsRoutes } from './modules/site-operations/site-operations.
 import { planningRoutes } from './modules/planning/planning.routes';
 import { documentsRoutes } from './modules/documents/documents.routes';
 import { adminRoutes } from './modules/admin/admin.routes';
+import { AdminController } from './modules/admin/admin.controller';
 import { notificationsRoutes } from './modules/notifications/notifications.routes';
 import { publicEnquiryRouter, adminEnquiryRouter } from './modules/enquiry/enquiry.routes';
+import { publicSignupRouter, adminSignupRouter } from './modules/signup/signup.routes';
+import { publicDemoRouter, adminDemoRouter } from './modules/demo-schedule/demo-schedule.routes';
+import { publicSubscriptionRouter } from './modules/subscription/subscription.routes';
 
 const app = express();
 
@@ -92,6 +96,15 @@ app.get('/api/v1/health', (_req, res) => {
 // ─── Domain Module Routes ────────────────────────────────────────────────────
 app.use('/api/v1/public/enquiries', publicEnquiryRouter);
 app.use('/api/v1/enquiries', adminEnquiryRouter);
+app.use('/api/v1/public/signups', publicSignupRouter);
+app.use('/api/v1/super-admin/signups', adminSignupRouter);
+app.use('/api/v1/public/demos', publicDemoRouter);
+app.use('/api/v1/super-admin/demos', adminDemoRouter);
+app.use('/api/v1/public/subscriptions', publicSubscriptionRouter);
+
+// Super Admin Tenant Management Routes
+app.get('/api/v1/super-admin/tenants', AdminController.getTenants);
+app.patch('/api/v1/super-admin/tenants', AdminController.toggleTenantStatus);
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/crm', crmRoutes);

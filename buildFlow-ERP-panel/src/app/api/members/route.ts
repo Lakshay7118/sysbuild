@@ -1,59 +1,47 @@
 import { NextResponse } from 'next/server';
-import { db, Member, Role } from '@/lib/mock-store';
 
-export async function GET() {
-  return NextResponse.json({
-    success: true,
-    data: db.members,
-  });
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+
+export async function GET(request: Request) {
+  try {
+    const res = await fetch(`${BACKEND_URL}/admin/users`, {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+      },
+      cache: 'no-store',
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      return NextResponse.json(data);
+    }
+
+    return NextResponse.json({ success: true, data: [] });
+  } catch (err: any) {
+    return NextResponse.json({ success: true, data: [] });
+  }
 }
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { name, email, role } = body;
-
-    if (!name || !email) {
-      return NextResponse.json(
-        { success: false, error: { code: 'VALIDATION_FAILED', message: 'Name and Email are required' } },
-        { status: 400 }
-      );
-    }
-
-    const emailExists = db.members.some((m) => m.email.toLowerCase() === email.toLowerCase());
-    if (emailExists) {
-      return NextResponse.json(
-        { success: false, error: { code: 'CONFLICT', message: 'A member with this email already exists' } },
-        { status: 409 }
-      );
-    }
-
-    const newMember: Member = {
-      id: `usr_${Date.now()}`,
-      name,
-      email,
-      role: (role as Role) || 'MEMBER',
-      orgId: 'org_acme',
-    };
-
-    db.members.push(newMember);
-
-    // Push notification for HR change
-    db.notifications.unshift({
-      id: `notif_${Date.now()}`,
-      title: 'New Member Invited',
-      message: `${name} has been added to the organization as a ${role || 'MEMBER'}.`,
-      read: false,
-      createdAt: new Date().toISOString(),
+    const res = await fetch(`${BACKEND_URL}/auth/invite`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+      },
+      body: JSON.stringify(body),
     });
 
-    return NextResponse.json({
-      success: true,
-      data: newMember,
-    });
-  } catch (err) {
+    const data = await res.json();
+    return NextResponse.json(data, { status: res.status });
+  } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: 'Failed to add member' } },
+      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to add member' } },
       { status: 500 }
     );
   }

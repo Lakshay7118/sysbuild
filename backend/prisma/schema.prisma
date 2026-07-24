@@ -1274,8 +1274,14 @@ model Enquiry {
   source            String   @default("Website")
   ipAddress         String?  @map("ip_address")
   userAgent         String?  @map("user_agent")
-  convertedToLeadId String?  @map("converted_to_lead_id")
-  createdAt         DateTime @default(now()) @map("created_at")
+  convertedToLeadId   String?  @map("converted_to_lead_id")
+  convertedToTenantId String?  @map("converted_to_tenant_id")
+  approvedBy          String?  @map("approved_by")
+  approvedAt          DateTime? @map("approved_at")
+  declinedBy          String?  @map("declined_by")
+  declinedAt          DateTime? @map("declined_at")
+  declineReason       String?  @map("decline_reason")
+  createdAt           DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   // Relations
@@ -1284,5 +1290,80 @@ model Enquiry {
   @@index([status])
   @@index([createdAt])
   @@map("enquiries")
+}
+
+// ============================================================================
+// VISITOR SIGNUPS (LANDING PAGE REGISTRATION)
+// ============================================================================
+
+model VisitorSignup {
+  id           String   @id @default(cuid())
+  fullName     String   @map("full_name")
+  companyName  String?  @map("company_name")
+  email        String   @unique
+  phone        String?
+  passwordHash String   @map("password_hash")
+  status       String   @default("REGISTERED")
+  source       String   @default("Landing Page")
+  ipAddress    String?  @map("ip_address")
+  userAgent    String?  @map("user_agent")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([email])
+  @@index([createdAt])
+  @@map("visitor_signups")
+}
+
+// ============================================================================
+// DEMO SCHEDULES (PRODUCT DEMO BOOKINGS)
+// ============================================================================
+
+model DemoSchedule {
+  id            String   @id @default(cuid())
+  fullName      String   @map("full_name")
+  companyName   String?  @map("company_name")
+  email         String
+  phone         String?
+  scheduledDate String   @map("scheduled_date")
+  scheduledTime String   @map("scheduled_time")
+  timezone      String   @default("Sydney NSW (AEST)")
+  status        String   @default("SCHEDULED")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([email])
+  @@index([scheduledDate])
+  @@map("demo_schedules")
+}
+
+// ============================================================================
+// SUBSCRIPTION PAYMENTS (RAZORPAY DIRECT PAID SUBSCRIPTIONS)
+// ============================================================================
+
+model SubscriptionPayment {
+  id                String    @id @default(cuid())
+  razorpayOrderId   String    @unique @map("razorpay_order_id")
+  razorpayPaymentId String?   @unique @map("razorpay_payment_id")
+  razorpaySignature String?   @map("razorpay_signature")
+  email             String
+  fullName          String    @map("full_name")
+  companyName       String    @map("company_name")
+  phone             String?
+  planId            String    @map("plan_id")
+  planName          String    @map("plan_name")
+  amount            Float
+  currency          String    @default("INR")
+  status            String    @default("PENDING") // PENDING, PAID, PROVISIONED, FAILED
+  tenantId          String?   @map("tenant_id")
+  userId            String?   @map("user_id")
+  idempotencyKey    String    @unique @map("idempotency_key")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@index([email])
+  @@index([razorpayOrderId])
+  @@index([idempotencyKey])
+  @@map("subscription_payments")
 }
 

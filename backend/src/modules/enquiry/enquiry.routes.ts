@@ -46,4 +46,10 @@ adminEnquiryRouter.delete('/:id', EnquiryController.deleteEnquiry);
 // POST convert enquiry to CRM lead
 adminEnquiryRouter.post('/:id/convert-to-lead', EnquiryController.convertToLead);
 
+// POST approve enquiry (converts to Tenant Company & provisions Admin user)
+adminEnquiryRouter.post('/:id/approve', EnquiryController.approveEnquiry);
+
+// POST decline enquiry (records reason & sends warning email)
+adminEnquiryRouter.post('/:id/decline', EnquiryController.declineEnquiry);
+
 export { publicEnquiryRouter, adminEnquiryRouter };

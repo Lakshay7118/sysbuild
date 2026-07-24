@@ -1,21 +1,46 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/mock-store';
 
-export async function GET() {
-  return NextResponse.json({
-    success: true,
-    data: db.notifications,
-  });
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+
+export async function GET(request: Request) {
+  try {
+    const res = await fetch(`${BACKEND_URL}/notifications`, {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+      },
+      cache: 'no-store',
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      return NextResponse.json(data);
+    }
+
+    return NextResponse.json({ success: true, data: [] });
+  } catch (err: any) {
+    return NextResponse.json({ success: true, data: [] });
+  }
 }
 
-export async function POST() {
-  // Mark all as read
-  db.notifications.forEach((n) => {
-    n.read = true;
-  });
+export async function POST(request: Request) {
+  try {
+    const res = await fetch(`${BACKEND_URL}/notifications/read-all`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+      },
+    });
 
-  return NextResponse.json({
-    success: true,
-    data: db.notifications,
-  });
+    const data = await res.json();
+    return NextResponse.json(data, { status: res.status });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to update notifications' } },
+      { status: 500 }
+    );
+  }
 }

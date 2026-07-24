@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Check, HelpCircle, Shield, Award, CheckCircle2, Zap, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Check, Shield, Award, Zap, Sparkles, CreditCard, Lock, CheckCircle2, X, ArrowRight, FileText } from 'lucide-react';
 import Link from 'next/link';
 
 interface FeatureGroup {
@@ -32,6 +32,142 @@ const COMPARISON_ROWS: FeatureGroup[] = [
 ];
 
 export default function PricingTable() {
+  const [selectedPlan, setSelectedPlan] = useState<{ id: 'starter' | 'professional' | 'enterprise'; name: string; amount: number } | null>(null);
+  const [fullName, setFullName] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentSuccessData, setPaymentSuccessData] = useState<any | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleOpenSubscribe = (planId: 'starter' | 'professional', planName: string, amount: number) => {
+    setSelectedPlan({ id: planId, name: planName, amount });
+    setError(null);
+    setPaymentSuccessData(null);
+  };
+
+  const loadRazorpayScript = (): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (document.getElementById('razorpay-checkout-js')) return resolve(true);
+      const script = document.createElement('script');
+      script.id = 'razorpay-checkout-js';
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
+  const handleStartPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPlan) return;
+    setError(null);
+    setIsProcessing(true);
+
+    try {
+      const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+
+      // 1. Create real Razorpay Order via backend
+      const orderRes = await fetch(`${BACKEND_URL}/api/v1/public/subscriptions/create-order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName,
+          companyName,
+          email,
+          phone,
+          planId: selectedPlan.id,
+          planName: selectedPlan.name,
+          amount: selectedPlan.amount,
+        }),
+      });
+
+      const orderData = await orderRes.json();
+      if (!orderRes.ok || !orderData.success) {
+        throw new Error(orderData.error?.message || 'Failed to initialize payment order');
+      }
+
+      const { orderId, keyId, idempotencyKey, amount: orderAmount, currency } = orderData.data;
+
+      // 2. Load Razorpay checkout.js script
+      const loaded = await loadRazorpayScript();
+      if (!loaded) throw new Error('Razorpay checkout script failed to load. Check your internet connection.');
+
+      setIsProcessing(false);
+
+      // 3. Open real Razorpay checkout popup
+      await new Promise<void>((resolve, reject) => {
+        const options = {
+          key: keyId,
+          amount: orderAmount * 100, // paise
+          currency: currency || 'INR',
+          name: 'BuildFlow ERP',
+          description: selectedPlan.name,
+          order_id: orderId,
+          prefill: {
+            name: fullName,
+            email: email,
+            contact: phone,
+          },
+          notes: {
+            companyName,
+            planId: selectedPlan.id,
+          },
+          theme: { color: '#2563eb' },
+          modal: {
+            ondismiss: () => reject(new Error('Payment cancelled by user.')),
+          },
+          handler: async (response: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) => {
+            try {
+              setIsProcessing(true);
+              // 4. Verify real payment signature & auto-provision ERP on backend
+              const verifyRes = await fetch(`${BACKEND_URL}/api/v1/public/subscriptions/verify-payment`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  razorpayOrderId: response.razorpay_order_id,
+                  razorpayPaymentId: response.razorpay_payment_id,
+                  razorpaySignature: response.razorpay_signature,
+                  idempotencyKey,
+                }),
+              });
+
+              const verifyData = await verifyRes.json();
+              if (!verifyRes.ok || !verifyData.success) {
+                throw new Error(verifyData.error?.message || 'Payment verification failed');
+              }
+
+              setIsProcessing(false);
+              setPaymentSuccessData(verifyData.data);
+              resolve();
+            } catch (err: any) {
+              setIsProcessing(false);
+              setError(err.message || 'Payment verification failed. Please contact support.');
+              reject(err);
+            }
+          },
+        };
+
+        const rzp = new (window as any).Razorpay(options);
+        rzp.on('payment.failed', (resp: any) => {
+          setError(`Payment failed: ${resp.error?.description || 'Unknown error'}. Please try again.`);
+          reject(new Error(resp.error?.description));
+        });
+        rzp.open();
+      });
+    } catch (err: any) {
+      setIsProcessing(false);
+      if (err.message !== 'Payment cancelled by user.') {
+        setError(err.message || 'Payment processing failed. Please try again.');
+      }
+    }
+  };
+
+
   return (
     <section id="pricing" className="bg-slate-50/50 py-24 border-b border-slate-200 relative overflow-hidden bg-dot-pattern">
       <div className="absolute inset-0 bg-gradient-to-b from-white/80 via-transparent to-slate-50/80 pointer-events-none" />
@@ -143,13 +279,16 @@ export default function PricingTable() {
               </ul>
             </div>
             <div className="pt-8">
-              <Link href="/signup?plan=starter" className="w-full text-center block py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs transition-colors">
+              <button 
+                onClick={() => handleOpenSubscribe('starter', 'BuildFlow Starter Plan', 9999)}
+                className="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+              >
                 Choose Starter
-              </Link>
+              </button>
             </div>
           </motion.div>
 
-          {/* Card 3: PROFESSIONAL (Most Popular highlighted) */}
+          {/* Card 3: PROFESSIONAL (Most Popular) */}
           <motion.div 
             whileHover={{ y: -5 }}
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
@@ -196,9 +335,12 @@ export default function PricingTable() {
               </ul>
             </div>
             <div className="pt-8">
-              <Link href="/signup?plan=professional" className="w-full text-center block py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 transition-colors">
+              <button 
+                onClick={() => handleOpenSubscribe('professional', 'BuildFlow Professional Plan', 24999)}
+                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 transition-colors cursor-pointer"
+              >
                 Get Professional
-              </Link>
+              </button>
             </div>
           </motion.div>
 
@@ -271,8 +413,6 @@ export default function PricingTable() {
                 {COMPARISON_ROWS.map((row) => (
                   <tr key={row.name} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-4 font-semibold text-slate-800">{row.name}</td>
-                    
-                    {/* Trial */}
                     <td className="p-4 text-center">
                       {typeof row.trial === 'boolean' ? (
                         row.trial ? <Check className="h-4.5 w-4.5 text-blue-500 mx-auto" /> : <span className="text-slate-300">—</span>
@@ -280,8 +420,6 @@ export default function PricingTable() {
                         <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[10px]">{row.trial}</span>
                       )}
                     </td>
-
-                    {/* Starter */}
                     <td className="p-4 text-center">
                       {typeof row.starter === 'boolean' ? (
                         row.starter ? <Check className="h-4.5 w-4.5 text-blue-500 mx-auto" /> : <span className="text-slate-300">—</span>
@@ -289,8 +427,6 @@ export default function PricingTable() {
                         <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[10px]">{row.starter}</span>
                       )}
                     </td>
-
-                    {/* Professional */}
                     <td className="p-4 text-center">
                       {typeof row.professional === 'boolean' ? (
                         row.professional ? <Check className="h-4.5 w-4.5 text-blue-500 mx-auto" /> : <span className="text-slate-300">—</span>
@@ -298,8 +434,6 @@ export default function PricingTable() {
                         <span className="bg-blue-50 text-blue-600 border border-blue-100 px-2 py-0.5 rounded text-[10px] font-bold">{row.professional}</span>
                       )}
                     </td>
-
-                    {/* Enterprise */}
                     <td className="p-4 text-center">
                       {typeof row.enterprise === 'boolean' ? (
                         row.enterprise ? <Check className="h-4.5 w-4.5 text-blue-500 mx-auto" /> : <span className="text-slate-300">—</span>
@@ -314,61 +448,176 @@ export default function PricingTable() {
           </div>
         </div>
 
-        {/* Trust & Testimonials Section */}
-        <div className="pt-16 border-t border-slate-200/80 space-y-12">
-          
-          <div className="text-center space-y-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Enterprise Trust</span>
-            <h4 className="text-lg font-bold text-slate-800">Trusted by Modern Construction Companies</h4>
-          </div>
-
-          {/* Scrolling Logos Row */}
-          <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-16 opacity-50 grayscale hover:grayscale-0 transition-all duration-300">
-            <span className="font-mono font-bold text-sm tracking-wide text-slate-500">APEX_DEVELOPERS</span>
-            <span className="font-mono font-bold text-sm tracking-wide text-slate-500">BLUESCOPE_STEEL</span>
-            <span className="font-mono font-bold text-sm tracking-wide text-slate-500">SYNERGY_BUILD</span>
-            <span className="font-mono font-bold text-sm tracking-wide text-slate-500">HANSON_SUPPLIES</span>
-            <span className="font-mono font-bold text-sm tracking-wide text-slate-500">PROCORE_PARTNER</span>
-          </div>
-
-          {/* Testimonial Quote */}
-          <div className="max-w-3xl mx-auto bg-white border border-slate-200/50 p-6 rounded-2xl shadow-sm text-center space-y-4">
-            <p className="text-xs sm:text-sm text-slate-600 italic leading-relaxed">
-              "Moving from isolated excel spreadsheets to BuildFlow's integrated BOQ baseline and PO approvals has completely stopped our procurement cost leaks. We recovered our entire subscription cost in the first 30 days."
-            </p>
-            <div className="text-[10px] font-bold text-slate-450 uppercase tracking-wider">
-              — Sarah Jenkins, Project Director at Apex Developers Group
-            </div>
-          </div>
-
-          {/* Uptime & Compliance badges */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-4 text-center max-w-4xl mx-auto">
-            <div className="p-4 bg-white border border-slate-200/60 rounded-2xl flex items-center justify-center gap-3">
-              <Zap className="h-5 w-5 text-blue-600" />
-              <div className="text-left text-xs">
-                <span className="font-bold text-slate-800 block">99.9% Uptime Guarantee</span>
-                <span className="text-[10px] text-slate-400">Backed by SLA reliability</span>
-              </div>
-            </div>
-            <div className="p-4 bg-white border border-slate-200/60 rounded-2xl flex items-center justify-center gap-3">
-              <Shield className="h-5 w-5 text-blue-600" />
-              <div className="text-left text-xs">
-                <span className="font-bold text-slate-800 block">Enterprise Security</span>
-                <span className="text-[10px] text-slate-400">ISO 27001 & SOC2 Compliant</span>
-              </div>
-            </div>
-            <div className="p-4 bg-white border border-slate-200/60 rounded-2xl flex items-center justify-center gap-3">
-              <Award className="h-5 w-5 text-blue-600" />
-              <div className="text-left text-xs">
-                <span className="font-bold text-slate-800 block">Verified Signatures</span>
-                <span className="text-[10px] text-slate-400">Compliant with digital audit laws</span>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
       </div>
+
+      {/* RAZORPAY SUBSCRIPTION CHECKOUT MODAL */}
+      <AnimatePresence>
+        {selectedPlan && (
+          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white border border-slate-200 rounded-3xl w-full max-w-lg p-6 sm:p-8 shadow-2xl space-y-6 text-left relative overflow-hidden"
+            >
+              <button
+                onClick={() => { setSelectedPlan(null); setPaymentSuccessData(null); }}
+                className="absolute right-5 top-5 text-slate-400 hover:text-slate-700 p-1.5 rounded-full hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+
+              {paymentSuccessData ? (
+                /* SUCCESS ACTIVATED SCREEN */
+                <div className="space-y-6 py-2 text-center">
+                  <div className="h-16 w-16 bg-emerald-50 text-emerald-600 border border-emerald-200 rounded-2xl flex items-center justify-center mx-auto shadow-md shadow-emerald-500/10">
+                    <CheckCircle2 className="h-8 w-8" />
+                  </div>
+                  <div className="space-y-2">
+                    <h3 className="text-2xl font-black text-slate-900 tracking-tight">Payment Verified & ERP Activated!</h3>
+                    <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                      Thank you! Your direct paid subscription for <strong>{paymentSuccessData.companyName}</strong> is active. We emailed your Tax Invoice and ERP login credentials.
+                    </p>
+                  </div>
+
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-left space-y-2 text-xs">
+                    <div className="flex justify-between border-b border-slate-200/60 pb-2">
+                      <span className="text-slate-500">Tax Invoice Number</span>
+                      <span className="font-mono font-bold text-slate-800">#{paymentSuccessData.invoiceNumber}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-200/60 pb-2">
+                      <span className="text-slate-500">Admin Email</span>
+                      <span className="font-mono font-bold text-slate-800">{paymentSuccessData.adminEmail}</span>
+                    </div>
+                    <div className="flex justify-between pb-1">
+                      <span className="text-slate-500">Auto Password</span>
+                      <span className="font-mono font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">{paymentSuccessData.adminPassword}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900 text-left flex items-center gap-2.5">
+                    <FileText className="h-5 w-5 text-blue-600 shrink-0" />
+                    <span>Official PDF Tax Invoice attached to email <strong className="font-mono">{paymentSuccessData.adminEmail}</strong>.</span>
+                  </div>
+
+                  <a
+                    href={paymentSuccessData.workspaceUrl}
+                    className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <span>Launch ERP Admin Workspace</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </a>
+                </div>
+              ) : (
+                /* CHECKOUT FORM */
+                <form onSubmit={handleStartPayment} className="space-y-5">
+                  <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+                    <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center">
+                      <CreditCard className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-black text-slate-900">Subscribe to {selectedPlan.name}</h3>
+                      <p className="text-xs text-slate-500">Direct ERP Tenant Auto-Provisioning via Razorpay</p>
+                    </div>
+                  </div>
+
+                  {error && (
+                    <div className="p-3 bg-red-50 border border-red-200 text-red-600 rounded-xl text-xs font-medium">
+                      {error}
+                    </div>
+                  )}
+
+                  {/* Summary Banner */}
+                  <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl flex justify-between items-center text-xs">
+                    <div>
+                      <span className="font-bold text-slate-800 block">{selectedPlan.name}</span>
+                      <span className="text-[10px] text-slate-400">Includes Tax Invoice & Instant Workspace</span>
+                    </div>
+                    <span className="text-base font-black text-blue-600 font-mono">₹{selectedPlan.amount.toLocaleString('en-IN')}</span>
+                  </div>
+
+                  <div className="space-y-3 text-xs">
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">Full Name</label>
+                      <input
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g. Ananya Sharma"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-xs bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">Company Name</label>
+                      <input
+                        type="text"
+                        required
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                        placeholder="e.g. Apex Infra Tech"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-xs bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">Work Email</label>
+                        <input
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="name@company.com"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-xs bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">Mobile Phone</label>
+                        <input
+                          type="text"
+                          required
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="+91 9876543210"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-xs bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 space-y-3">
+                    <button
+                      type="submit"
+                      disabled={isProcessing}
+                      className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      {isProcessing ? (
+                        <>
+                          <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Verifying Payment & Provisioning...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-4 w-4" />
+                          <span>Pay ₹{selectedPlan.amount.toLocaleString('en-IN')} with Razorpay</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center justify-center gap-2 text-[10px] text-slate-400 font-medium">
+                      <Shield className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>256-Bit SSL Encrypted Razorpay Checkout</span>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
     </section>
   );
 }

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Building2, Lock, ShieldCheck, Mail, ArrowRight, 
-  Terminal, Globe, Sparkles, Phone, User, CheckCircle2, RefreshCw
+  Terminal, Globe, Sparkles, Phone, User, CheckCircle2, RefreshCw, Calendar
 } from 'lucide-react';
 
 const COUNTRIES = [
@@ -33,6 +33,7 @@ export default function SignupPage() {
   // Form inputs
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [companyName, setCompanyName] = useState('');
   const [workEmail, setWorkEmail] = useState('');
   const [phoneCode, setPhoneCode] = useState('+91');
   const [mobileNumber, setMobileNumber] = useState('');
@@ -41,11 +42,9 @@ export default function SignupPage() {
   const [country, setCountry] = useState('India');
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [newsletter, setNewsletter] = useState(false);
-
-  // OTP inputs
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [timeLeft, setTimeLeft] = useState(59);
-  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [error, setError] = useState('');
 
   // Password strength check
   const [passwordStrength, setPasswordStrength] = useState<number>(0);
@@ -58,53 +57,86 @@ export default function SignupPage() {
     setPasswordStrength(score);
   }, [password]);
 
-  // OTP Timer countdown
+  const [demoDate, setDemoDate] = useState<string | null>(null);
+  const [demoTime, setDemoTime] = useState<string | null>(null);
+
   useEffect(() => {
-    if (step === 'otp' && timeLeft > 0) {
-      const timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
-      return () => clearTimeout(timer);
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const dDate = params.get('demoDate');
+      const dTime = params.get('demoTime');
+      if (dDate && dTime) {
+        setDemoDate(dDate);
+        setDemoTime(dTime);
+      }
     }
-  }, [step, timeLeft]);
+  }, []);
 
-  const handleOtpChange = (index: number, value: string) => {
-    if (value.length > 1) return;
-    const newOtp = [...otp];
-    newOtp[index] = value;
-    setOtp(newOtp);
-
-    // Auto-focus next input
-    if (value !== '' && index < 5) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && otp[index] === '' && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
-  };
-
-  const handleSignupSubmit = (e: React.FormEvent) => {
+  const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirmPassword) {
-      alert("Passwords do not match!");
+      setError("Passwords do not match!");
       return;
     }
-    setStep('otp');
-    setTimeLeft(59);
+    setError('');
+    setIsSubmitting(true);
+
+    try {
+      const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+      const fullName = `${firstName} ${lastName}`.trim();
+      const phone = `${phoneCode} ${mobileNumber}`.trim();
+
+      const res = await fetch(`${BACKEND_URL}/api/v1/public/signups`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName,
+          companyName: companyName || null,
+          email: workEmail,
+          phone,
+          password,
+          demoDate: demoDate || undefined,
+          demoTime: demoTime || undefined,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error?.message || 'Failed to submit registration');
+      }
+
+      if (demoDate && demoTime) {
+        setSuccessMessage(`Thank you, ${fullName}! Your demo is scheduled for ${demoDate} at ${demoTime}. Further our team will connect with you shortly.`);
+      } else {
+        setSuccessMessage('Your account has been created successfully. Signing you in...');
+      }
+      setIsSubmitting(false);
+
+      // Auto sign in user on landing page
+      if (typeof window !== 'undefined') {
+        const userProfile = {
+          fullName,
+          companyName: companyName || '',
+          email: workEmail,
+          phone,
+          signedInAt: new Date().toISOString(),
+        };
+        window.localStorage.setItem('buildflow_user', JSON.stringify(userProfile));
+      }
+
+      // Automatically redirect user back to the BuildFlow Landing Page after 3 seconds
+      setTimeout(() => {
+        if (typeof window !== 'undefined') {
+          window.location.href = '/';
+        }
+      }, 3000);
+    } catch (err: any) {
+      setIsSubmitting(false);
+      setError(err.message || 'Signup failed. Please try again.');
+    }
   };
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    // Simulate successful verification
-    setStep('success');
-  };
 
-  const resendOtpCode = () => {
-    setOtp(['', '', '', '', '', '']);
-    setTimeLeft(59);
-    otpRefs.current[0]?.focus();
-  };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row relative overflow-hidden font-sans">
@@ -206,7 +238,30 @@ export default function SignupPage() {
                 </div>
 
                 <form onSubmit={handleSignupSubmit} className="space-y-4 text-left">
-                  
+
+                  {demoDate && demoTime && !successMessage && (
+                    <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center gap-3 text-xs text-blue-900 font-medium">
+                      <Calendar className="h-5 w-5 text-blue-600 shrink-0" />
+                      <div>
+                        <strong className="block text-blue-950 font-bold text-xs">Product Demo Scheduled</strong>
+                        <span className="text-[11px] text-blue-800">Date: <span className="font-bold">{demoDate}</span> at <span className="font-bold">{demoTime}</span>. Complete your details below to finalize.</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {successMessage && (
+                    <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-250 text-emerald-700 text-xs font-semibold flex items-center gap-2">
+                      <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                      <span>{successMessage} Redirecting to Home...</span>
+                    </div>
+                  )}
+
+                  {error && (
+                    <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
+                      {error}
+                    </div>
+                  )}
+
                   {/* Name fields */}
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
@@ -236,6 +291,21 @@ export default function SignupPage() {
                         />
                         <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Company Name */}
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Company Name (Optional)</label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                        placeholder="e.g. Apex Enterprise Builders"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                      />
+                      <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                     </div>
                   </div>
 
@@ -364,22 +434,21 @@ export default function SignupPage() {
                         <Link href="/privacy" className="font-bold text-blue-600 hover:underline">Privacy Policy</Link>.
                       </span>
                     </label>
-                    <label className="flex items-start gap-2.5 text-slate-650 cursor-pointer font-light select-none">
-                      <input
-                        type="checkbox"
-                        checked={newsletter}
-                        onChange={() => setNewsletter(!newsletter)}
-                        className="h-4 w-4 mt-0.5 rounded border-slate-350 text-blue-600 focus:ring-blue-500/20"
-                      />
-                      <span>I would like to receive product updates and best practice templates.</span>
-                    </label>
                   </div>
 
                   <button
                     type="submit"
-                    className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    disabled={isSubmitting}
+                    className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-blue-500/10 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    Verify & Create Account <ArrowRight className="h-4 w-4" />
+                    {isSubmitting ? (
+                      <span>Submitting Registration...</span>
+                    ) : (
+                      <>
+                        <span>Complete Sign Up</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
                   </button>
                 </form>
 
@@ -394,118 +463,6 @@ export default function SignupPage() {
                 </div>
               </motion.div>
             )}
-
-            {/* Step 2: OTP Verification Step */}
-            {step === 'otp' && (
-              <motion.div
-                key="otp-step"
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                className="space-y-6 text-center"
-              >
-                <div className="space-y-1">
-                  <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-                    Verify Your Email Address
-                  </h2>
-                  <p className="text-xs text-slate-550 font-light leading-normal">
-                    We've sent a 6-digit confirmation code to <strong className="text-slate-800">{workEmail || 'name@company.com'}</strong>.
-                  </p>
-                </div>
-
-                <form onSubmit={handleVerifyOtp} className="space-y-6 text-left">
-                  
-                  {/* 6 OTP boxes */}
-                  <div className="flex gap-2.5 justify-center items-center py-4">
-                    {otp.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        ref={(el) => { otpRefs.current[idx] = el; }}
-                        type="text"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="w-11 h-12 text-center rounded-xl border border-slate-250 bg-slate-50/50 focus:bg-white text-base font-bold font-mono focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 outline-none transition-all text-slate-800"
-                        required
-                      />
-                    ))}
-                  </div>
-
-                  <div className="flex justify-between items-center text-xs">
-                    {timeLeft > 0 ? (
-                      <span className="text-slate-450 font-medium">
-                        Resend code in <strong className="font-mono text-slate-700">{timeLeft}s</strong>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={resendOtpCode}
-                        className="flex items-center gap-1 font-bold text-blue-600 hover:text-blue-500 transition-colors cursor-pointer"
-                      >
-                        <RefreshCw className="h-3 w-3" /> Resend Code
-                      </button>
-                    )}
-                    
-                    <span className="flex items-center gap-1 text-[10px] text-slate-400">
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                      <span>Encrypted SSL Channel</span>
-                    </span>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                  >
-                    Verify Email & Activate <CheckCircle2 className="h-4 w-4" />
-                  </button>
-                </form>
-              </motion.div>
-            )}
-
-            {/* Step 3: Success Welcome Step */}
-            {step === 'success' && (
-              <motion.div
-                key="success-step"
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="space-y-6 text-center py-6"
-              >
-                <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-250 flex items-center justify-center mx-auto shadow-md shadow-emerald-500/5">
-                  <CheckCircle2 className="h-8 w-8 text-emerald-600" />
-                </div>
-
-                <div className="space-y-2">
-                  <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-                    Workspace Activated!
-                  </h2>
-                  <p className="text-xs text-slate-500 font-light leading-relaxed max-w-sm mx-auto">
-                    Welcome to BuildFlow. Your digital construction workspace is verified and active.
-                  </p>
-                </div>
-
-                <div className="p-4 bg-slate-50 border border-slate-100 rounded-xl text-left max-w-sm mx-auto space-y-1 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Admin Account</span>
-                    <span className="font-bold text-slate-700 font-mono">{workEmail}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Base Country</span>
-                    <span className="font-bold text-slate-700">{country}</span>
-                  </div>
-                </div>
-
-                <div className="pt-4 max-w-sm mx-auto">
-                  <button 
-                    onClick={handleGoToDashboard} 
-                    className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                  >
-                    Go to Dashboard <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </motion.div>
-            )}
-
           </AnimatePresence>
         </div>
       </div>

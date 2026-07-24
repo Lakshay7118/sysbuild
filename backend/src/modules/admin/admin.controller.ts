@@ -199,4 +199,24 @@ export class AdminController {
       next(error);
     }
   }
+
+  // Super Admin Tenant Management
+  static async getTenants(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const tenants = await AdminService.getTenants();
+      return sendSuccess(res, tenants);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async toggleTenantStatus(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id, status } = req.body;
+      const tenant = await AdminService.toggleTenantStatus(id || (req.params.id as string), status);
+      return sendSuccess(res, tenant);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
