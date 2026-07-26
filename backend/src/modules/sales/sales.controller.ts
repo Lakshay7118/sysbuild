@@ -79,6 +79,16 @@ export class SalesController {
     }
   }
 
+  static async approveQuotation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { action, adminNote } = req.body;
+      const result = await SalesService.approveQuotation(req.tenantId!, req.params.id as string, action, adminNote);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async convertToOrder(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await SalesService.convertToOrder(req.tenantId!, req.params.id as string);

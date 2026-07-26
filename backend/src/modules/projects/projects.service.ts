@@ -70,12 +70,37 @@ export class ProjectsService {
   }
 
   static async create(tenantId: string, data: any) {
+    let validCustomerId: string | undefined = undefined;
+    if (data.customerId) {
+      const cust = await prisma.crmCustomer.findUnique({ where: { id: data.customerId } });
+      if (cust) validCustomerId = cust.id;
+    }
+
+    let validManagerId: string | undefined = undefined;
+    if (data.managerId) {
+      const mgr = await prisma.user.findUnique({ where: { id: data.managerId } });
+      if (mgr) validManagerId = mgr.id;
+    }
+
+    const projectCode = data.code || `PRJ-${Math.floor(100 + Math.random() * 900)}`;
+
     return prisma.project.create({
       data: {
-        ...data,
-        startDate: new Date(data.startDate),
+        name: data.name || 'New Project',
+        code: projectCode,
+        description: data.description || undefined,
+        clientName: data.clientName || undefined,
+        location: data.location || undefined,
+        budget: data.budget ? Number(data.budget) : 0,
+        estimatedCost: data.estimatedCost ? Number(data.estimatedCost) : 0,
+        status: data.status || 'PLANNING',
+        priority: data.priority || 'MEDIUM',
+        risk: data.risk || 'LOW',
+        startDate: data.startDate ? new Date(data.startDate) : new Date(),
         endDate: data.endDate ? new Date(data.endDate) : undefined,
         tenantId,
+        customerId: validCustomerId,
+        managerId: validManagerId,
       },
     });
   }

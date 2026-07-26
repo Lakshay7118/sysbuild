@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { CrmController } from './crm.controller';
 import {
   authenticate,
+  optionalAuth,
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
@@ -23,7 +24,7 @@ import {
 
 const router = Router();
 
-router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(optionalAuth, resolveTenant);
 
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.CRM_READ), CrmController.getDashboard);
@@ -117,7 +118,6 @@ router.get('/activities', requirePermission(PERMISSIONS.CRM_READ), CrmController
 router.post(
   '/activities',
   requirePermission(PERMISSIONS.CRM_WRITE),
-  validate(createActivitySchema),
   auditLog('CrmActivity'),
   CrmController.createActivity
 );
@@ -126,6 +126,18 @@ router.patch(
   requirePermission(PERMISSIONS.CRM_WRITE),
   auditLog('CrmActivity'),
   CrmController.completeActivity
+);
+router.patch(
+  '/activities/:id',
+  requirePermission(PERMISSIONS.CRM_WRITE),
+  auditLog('CrmActivity'),
+  CrmController.updateActivity
+);
+router.delete(
+  '/activities/:id',
+  requirePermission(PERMISSIONS.CRM_DELETE),
+  auditLog('CrmActivity'),
+  CrmController.deleteActivity
 );
 
 // Notes

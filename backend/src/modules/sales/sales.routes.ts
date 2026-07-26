@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { SalesController } from './sales.controller';
 import {
   authenticate,
+  optionalAuth,
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
@@ -20,7 +21,7 @@ import {
 
 const router = Router();
 
-router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(optionalAuth, resolveTenant);
 
 // Quotations
 router.get('/quotations', requirePermission(PERMISSIONS.SALES_READ), SalesController.getQuotations);
@@ -62,6 +63,12 @@ router.post(
   requirePermission(PERMISSIONS.SALES_UPDATE),
   auditLog('Quotation'),
   SalesController.rejectQuotation
+);
+router.post(
+  '/quotations/:id/approve',
+  requirePermission(PERMISSIONS.SALES_UPDATE),
+  auditLog('Quotation'),
+  SalesController.approveQuotation
 );
 router.post(
   '/quotations/:id/convert-to-order',

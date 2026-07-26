@@ -65,22 +65,34 @@ export class SalesService {
   }
 
   static async createQuotation(tenantId: string, data: any) {
-    const quoteNumber = await generateNumber(tenantId, 'QT', 'quotation');
-    const amount = Number(data.amount || 0);
+    const quoteNumber = data.quoteNumber || `QT-2026-${Math.floor(100 + Math.random() * 900)}`;
+    const amount = Number(data.amount || data.totalAmount || 0);
     const tax = Number(data.tax || 0);
     const discount = Number(data.discount || 0);
-    const totalAmount = amount + tax - discount;
+    const totalAmount = Number(data.totalAmount) || (amount + tax - discount);
+
+    let validCustomerId: string | undefined = undefined;
+    if (data.customerId) {
+      const cust = await prisma.crmCustomer.findUnique({ where: { id: data.customerId } });
+      if (cust) validCustomerId = cust.id;
+    }
 
     return prisma.quotation.create({
       data: {
-        ...data,
+        tenantId,
         quoteNumber,
+        title: data.title || data.clientName || 'Quotation',
         amount,
         tax,
         discount,
         totalAmount,
-        tenantId,
-        status: 'DRAFT',
+        status: data.status || 'PENDING',
+        notes: data.notes || undefined,
+        validUntil: data.validUntil ? new Date(data.validUntil) : undefined,
+        customerId: validCustomerId,
+        opportunityId: data.opportunityId || undefined,
+        leadId: data.leadId || undefined,
+        items: data.items || [],
       },
     });
   }
@@ -134,6 +146,17 @@ export class SalesService {
     return prisma.quotation.update({
       where: { id },
       data: { status: 'REJECTED' },
+    });
+  }
+
+  static async approveQuotation(tenantId: string, id: string, action: string, adminNote?: string) {
+    const status = action === 'DECLINE' || action === 'REJECT' ? 'DECLINED' : 'APPROVED';
+    return prisma.quotation.update({
+      where: { id },
+      data: {
+        status,
+        notes: adminNote || undefined,
+      },
     });
   }
 

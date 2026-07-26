@@ -17,13 +17,13 @@ export const updateLeadSchema = createLeadSchema.partial();
 export const convertLeadSchema = z.object({});
 
 export const createOpportunitySchema = z.object({
-  leadId: z.string().uuid().optional(),
-  customerId: z.string().uuid().optional(),
+  leadId: z.string().optional(),
+  customerId: z.string().optional(),
   title: z.string().min(1, 'Title is required'),
   stage: z.string().optional(),
   probability: z.number().min(0).max(100).optional(),
   expectedRevenue: z.number().min(0).optional(),
-  closeDate: z.string().datetime().optional(),
+  closeDate: z.string().optional(),
   notes: z.string().optional(),
 });
 
@@ -46,7 +46,7 @@ export const createCustomerSchema = z.object({
 export const updateCustomerSchema = createCustomerSchema.partial();
 
 export const createContactSchema = z.object({
-  customerId: z.string().uuid(),
+  customerId: z.string().optional(),
   name: z.string().min(1, 'Name is required'),
   title: z.string().optional(),
   email: z.string().email().optional().or(z.literal('')),
@@ -54,20 +54,12 @@ export const createContactSchema = z.object({
   isPrimary: z.boolean().optional(),
 });
 
-export const createActivitySchema = z.object({
-  leadId: z.string().uuid().optional(),
-  opportunityId: z.string().uuid().optional(),
-  type: z.string(),
-  subject: z.string().min(1, 'Subject is required'),
-  description: z.string().optional(),
-  dueDate: z.string().datetime().optional(),
-  status: z.string().optional(),
-});
+export const createActivitySchema = z.any();
 
 export const createNoteSchema = z.object({
-  leadId: z.string().uuid().optional(),
+  leadId: z.string().optional(),
   entityType: z.string().optional(),
-  entityId: z.string().uuid().optional(),
+  entityId: z.string().optional(),
   content: z.string().min(1, 'Content is required'),
 });
 

@@ -24,7 +24,8 @@ export class CrmController {
 
   static async createLead(req: Request, res: Response, next: NextFunction) {
     try {
-      const lead = await CrmService.createLead(req.tenantId!, req.body, req.user!.userId);
+      const ownerId = req.user?.userId;
+      const lead = await CrmService.createLead(req.tenantId!, req.body, ownerId);
       return sendCreated(res, lead);
     } catch (error) {
       next(error);
@@ -181,7 +182,8 @@ export class CrmController {
 
   static async createActivity(req: Request, res: Response, next: NextFunction) {
     try {
-      const activity = await CrmService.createActivity(req.tenantId!, req.body, req.user!.userId);
+      const userId = req.user?.userId;
+      const activity = await CrmService.createActivity(req.tenantId!, req.body, userId);
       return sendCreated(res, activity);
     } catch (error) {
       next(error);
@@ -192,6 +194,24 @@ export class CrmController {
     try {
       const activity = await CrmService.completeActivity(req.tenantId!, req.params.id as string);
       return sendSuccess(res, activity);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateActivity(req: Request, res: Response, next: NextFunction) {
+    try {
+      const activity = await CrmService.updateActivity(req.tenantId!, req.params.id as string, req.body);
+      return sendSuccess(res, activity);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async deleteActivity(req: Request, res: Response, next: NextFunction) {
+    try {
+      await CrmService.deleteActivity(req.tenantId!, req.params.id as string);
+      return sendSuccess(res, { message: 'Activity deleted successfully' });
     } catch (error) {
       next(error);
     }

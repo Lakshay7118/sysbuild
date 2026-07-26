@@ -15,6 +15,7 @@ import PlanningPage from '../../planning/page';
 import ProcurementPage from '../../procurement/page';
 import SiteOperationsPage from '../../site-operations/page';
 import CrmPage from '../../crm/page';
+import SalesPipelinePage from '../../crm/sales-pipeline/page';
 import ClientsPage from '../../clients/page';
 import FinancePage from '../../finance/page';
 import HrPage from '../../hr/page';
@@ -96,6 +97,9 @@ export default function SubmoduleRouterPage() {
     case 'leads':
     case 'crm':
       return <CrmPage />;
+    case 'sales':
+    case 'sales-pipeline':
+      return <SalesPipelinePage />;
     case 'clients':
       return <ClientsPage />;
     

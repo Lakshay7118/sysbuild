@@ -1,22 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import CrmDashboardPage from './dashboard/page';
 
-export default function RootCrmPage() {
-  const router = useRouter();
-  const params = useParams();
-  const slug = params.orgSlug as string || 'buildco';
-
-  useEffect(() => {
-    router.replace(`/${slug}/crm/dashboard`);
-  }, [slug, router]);
-
-  return (
-    <div className="flex items-center justify-center min-h-[400px]">
-      <div className="text-xs font-bold text-muted-foreground animate-pulse">
-        Loading CRM Console...
-      </div>
-    </div>
-  );
+export default function Page() {
+  return <CrmDashboardPage />;
 }

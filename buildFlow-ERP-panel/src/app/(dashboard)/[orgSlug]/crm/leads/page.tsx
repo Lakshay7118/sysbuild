@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
   Building, User, Mail, Phone, Plus, Search, Filter, 
-  Trash2, Edit, Eye, Upload, Download, X, FileText, CheckCircle2, AlertCircle
+  Trash2, Edit, Eye, Upload, Download, X, FileText, CheckCircle2, AlertCircle, Briefcase
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -26,38 +26,43 @@ interface Lead {
 }
 
 export default function LeadsPage() {
-  const [leads, setLeads] = useState<Lead[]>([
-    {
-      id: '1',
-      companyName: 'Apex Developments',
-      ownerName: 'Alex Vance',
-      email: 'alex@apexdev.com',
-      phone: '+61-2-9011-8572',
-      value: 4500000,
-      status: 'QUALIFIED',
-      source: 'Referral',
-      employee: 'Sarah Connor',
-      priority: 'HIGH',
-      notes: ['Prefers initial face-to-face draft meeting', 'Highly interested in modular column framework'],
-      attachments: ['Sydney_V1_Sketch.pdf'],
-      timeline: ['Lead captured on 2026-07-10', 'First contact completed on 2026-07-12', 'Qualified as warm deal on 2026-07-15']
-    },
-    {
-      id: '2',
-      companyName: 'Vortex Cubes Co',
-      ownerName: 'Robert Dow',
-      email: 'robert@vortex.com',
-      phone: '+61-2-9901-1029',
-      value: 890000,
-      status: 'CONTACTED',
-      source: 'Web',
-      employee: 'Dave Miller',
-      priority: 'MEDIUM',
-      notes: ['Expressed budget sensitivity'],
-      attachments: [],
-      timeline: ['Lead captured on 2026-07-14', 'First email callback sent on 2026-07-15']
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchLeads = async () => {
+    try {
+      setIsLoading(true);
+      const res = await fetch('/api/crm/leads');
+      const json = await res.json();
+      if (json && json.success && Array.isArray(json.data)) {
+        const backendLeads = json.data;
+        const mappedLeads = backendLeads.map((l: any) => ({
+          id: l.id,
+          companyName: l.companyName || l.company_name || '',
+          ownerName: l.contactPerson || l.ownerName || l.owner_name || 'Unassigned',
+          email: l.email || '',
+          phone: l.phone || '',
+          value: Number(l.estimatedValue ?? l.value ?? 0) || 0,
+          status: l.stage || l.status || 'NEW',
+          source: l.source || 'Web',
+          employee: l.employee || l.assigned_to_name || (l.owner ? `${l.owner.firstName} ${l.owner.lastName}` : 'Sarah Connor'),
+          priority: l.priority || 'MEDIUM',
+          notes: l.notes ? (Array.isArray(l.notes) ? l.notes : [l.notes]) : [],
+          attachments: l.attachments || [],
+          timeline: l.timeline || [l.created_at || l.createdAt ? `Lead captured on ${new Date(l.created_at || l.createdAt).toLocaleDateString()}` : 'Lead captured']
+        }));
+        setLeads(mappedLeads);
+      }
+    } catch (err) {
+      console.error('Failed to fetch leads:', err);
+    } finally {
+      setIsLoading(false);
     }
-  ]);
+  };
+
+  useEffect(() => {
+    fetchLeads();
+  }, []);
 
   // Modals & detail view states
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -99,25 +104,38 @@ export default function LeadsPage() {
     setAddModalOpen(true);
   };
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newL: Lead = {
-      id: `lead_${Date.now()}`,
-      companyName: formCompany,
-      ownerName: formOwner,
-      email: formEmail,
-      phone: formPhone,
-      value: Number(formValue),
-      status: formStatus,
-      source: formSource,
-      employee: formEmployee,
-      priority: formPriority,
-      notes: [],
-      attachments: [],
-      timeline: [`Lead registered manually on ${new Date().toISOString().split('T')[0]}`]
-    };
-    setLeads([newL, ...leads]);
-    setAddModalOpen(false);
+    try {
+      const body = {
+        companyName: formCompany,
+        ownerName: formOwner || 'Unassigned',
+        contactPerson: formOwner || 'Unassigned',
+        email: formEmail.trim() || undefined,
+        phone: formPhone || undefined,
+        value: Number(formValue) || 0,
+        estimatedValue: Number(formValue) || 0,
+        stage: formStatus,
+        source: formSource,
+        priority: formPriority,
+      };
+
+      const res = await fetch('/api/crm/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (res.ok) {
+        fetchLeads();
+        setAddModalOpen(false);
+      } else {
+        alert('Failed to save lead in database');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error saving lead');
+    }
   };
 
   const openEdit = (lead: Lead) => {
@@ -134,28 +152,73 @@ export default function LeadsPage() {
     setEditModalOpen(true);
   };
 
-  const handleEdit = (e: React.FormEvent) => {
+  const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLead) return;
-    setLeads(prev => prev.map(l => l.id === selectedLead.id ? {
-      ...l,
-      companyName: formCompany,
-      ownerName: formOwner,
-      email: formEmail,
-      phone: formPhone,
-      value: Number(formValue),
-      status: formStatus,
-      source: formSource,
-      employee: formEmployee,
-      priority: formPriority,
-      timeline: [...l.timeline, `Lead metrics edited on ${new Date().toISOString().split('T')[0]}`]
-    } : l));
-    setEditModalOpen(false);
+    try {
+      const body = {
+        companyName: formCompany,
+        contactPerson: formOwner,
+        email: formEmail,
+        phone: formPhone,
+        estimatedValue: Number(formValue),
+        stage: formStatus,
+        source: formSource,
+        priority: formPriority
+      };
+
+      const res = await fetch(`/api/crm/leads/${selectedLead.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (res.ok) {
+        fetchLeads();
+        setEditModalOpen(false);
+      } else {
+        alert('Failed to update lead in database');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error updating lead');
+    }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this lead?')) {
-      setLeads(prev => prev.filter(l => l.id !== id));
+      try {
+        const res = await fetch(`/api/crm/leads/${id}`, {
+          method: 'DELETE'
+        });
+        if (res.ok) {
+          fetchLeads();
+        } else {
+          alert('Failed to delete lead from database');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Error deleting lead');
+      }
+    }
+  };
+
+  const handleConvert = async (id: string) => {
+    if (confirm('Are you sure you want to convert this lead to a pipeline opportunity?')) {
+      try {
+        const res = await fetch(`/api/crm/leads/${id}/convert-to-opportunity`, {
+          method: 'POST'
+        });
+        if (res.ok) {
+          alert('Lead successfully converted to Opportunity!');
+          fetchLeads();
+        } else {
+          alert('Failed to convert lead');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Error converting lead');
+      }
     }
   };
 
@@ -181,33 +244,76 @@ export default function LeadsPage() {
     a.click();
   };
 
-  const mockImport = () => {
-    alert('Mock Excel Parsed: 3 new leads imported successfully!');
-    setLeads(prev => [
-      {
-        id: `imported_1`,
-        companyName: 'Imported Transit Group',
-        ownerName: 'Mark Jenkins',
-        email: 'mark@transit.com',
-        phone: '+61-2-8902-1209',
-        value: 1200000,
-        status: 'NEW',
-        source: 'Events',
-        employee: 'Sarah Connor',
-        priority: 'MEDIUM',
-        notes: [],
-        attachments: [],
-        timeline: ['Lead imported via spreadsheet']
-      },
-      ...prev
-    ]);
+  const handleCSVImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const text = event.target?.result as string;
+      if (!text) return;
+
+      const lines = text.split('\n').filter(line => line.trim().length > 0);
+      if (lines.length <= 1) {
+        alert('CSV file is empty or missing headers');
+        return;
+      }
+
+      const rows = lines.slice(1);
+      let importedCount = 0;
+
+      for (const row of rows) {
+        const cols = row.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+        if (cols.length >= 1 && cols[0]) {
+          const companyName = cols[0];
+          const contactPerson = cols[1] || 'Contact Person';
+          const email = cols[2] || `${companyName.toLowerCase().replace(/[^a-z0-9]/g, '')}@example.com`;
+          const phone = cols[3] || '+91 98765 00000';
+          const estimatedValue = Number(cols[4]) || 1000000;
+          const source = cols[5] || 'Web';
+          const priority = cols[6] || 'MEDIUM';
+
+          try {
+            await fetch('/api/crm/leads', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                companyName,
+                contactPerson,
+                email,
+                phone,
+                estimatedValue,
+                source,
+                priority
+              })
+            });
+            importedCount++;
+          } catch (err) {
+            console.error('Failed to import row:', err);
+          }
+        }
+      }
+
+      alert(`Successfully imported ${importedCount} leads into the database!`);
+      fetchLeads();
+    };
+    reader.readAsText(file);
+  };
+
+  const triggerFileInput = () => {
+    document.getElementById('csv-file-input')?.click();
   };
 
   const filtered = leads.filter(l => {
+    const searchLower = (search || '').toLowerCase();
+    const company = (l.companyName || '').toLowerCase();
+    const owner = (l.ownerName || '').toLowerCase();
+    const email = (l.email || '').toLowerCase();
+
     const matchesSearch = 
-      l.companyName.toLowerCase().includes(search.toLowerCase()) ||
-      l.ownerName.toLowerCase().includes(search.toLowerCase()) ||
-      l.email.toLowerCase().includes(search.toLowerCase());
+      company.includes(searchLower) ||
+      owner.includes(searchLower) ||
+      email.includes(searchLower);
 
     const matchesStatus = statusFilter === 'ALL' || l.status === statusFilter;
     const matchesSource = sourceFilter === 'ALL' || l.source === sourceFilter;
@@ -223,12 +329,19 @@ export default function LeadsPage() {
         description="Capture sales inquiries, filter acquisition status channels, audit deal priority, and import/export lists."
         actions={
           <div className="flex items-center gap-2">
+            <input
+              type="file"
+              id="csv-file-input"
+              accept=".csv"
+              onChange={handleCSVImport}
+              className="hidden"
+            />
             <button 
-              onClick={mockImport}
+              onClick={triggerFileInput}
               className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all"
             >
               <Upload className="h-4 w-4" />
-              <span>Import Excel</span>
+              <span>Import CSV</span>
             </button>
             <button 
               onClick={mockExport}
@@ -305,7 +418,7 @@ export default function LeadsPage() {
           <thead>
             <tr className="bg-secondary/40 border-b border-border font-semibold uppercase tracking-wider text-muted-foreground">
               <th className="p-4">Corporate Lead</th>
-              <th className="p-4">Contact Owner</th>
+              <th className="p-4">Owner Name</th>
               <th className="p-4">Contact coordinates</th>
               <th className="p-4">Deal Source</th>
               <th className="p-4 text-right">Opp Value</th>
@@ -363,6 +476,15 @@ export default function LeadsPage() {
                   >
                     <Eye className="h-4 w-4" />
                   </button>
+                  {l.status !== 'WON' && (
+                    <button 
+                      onClick={() => handleConvert(l.id)}
+                      className="p-1 rounded hover:bg-secondary text-emerald-600 hover:text-emerald-700 transition-all"
+                      title="Convert to Opportunity"
+                    >
+                      <Briefcase className="h-4 w-4" />
+                    </button>
+                  )}
                   <button 
                     onClick={() => openEdit(l)}
                     className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-all"
@@ -399,7 +521,7 @@ export default function LeadsPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Contact Owner</label>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Owner Name</label>
                   <input type="text" value={formOwner} onChange={e => setFormOwner(e.target.value)} required className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
                 </div>
                 <div>
