@@ -101,6 +101,37 @@ export default function LandingPage() {
   });
   const [selectedTime, setSelectedTime] = useState<string>('11:30 AM');
   const [demoBooked, setDemoBooked] = useState<boolean>(false);
+  const [isBookingDemo, setIsBookingDemo] = useState<boolean>(false);
+
+  const handleBookDemo = async () => {
+    if (signedInUser) {
+      setIsBookingDemo(true);
+      try {
+        const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+        await fetch(`${BACKEND_URL}/api/v1/public/demos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: signedInUser.fullName || 'User',
+            email: signedInUser.email || 'user@example.com',
+            companyName: signedInUser.companyName || null,
+            phone: signedInUser.phone || null,
+            scheduledDate: selectedDate,
+            scheduledTime: selectedTime,
+          }),
+        });
+      } catch (e) {
+        // ignore network error
+      } finally {
+        setIsBookingDemo(false);
+        setDemoBooked(true);
+      }
+    } else {
+      if (typeof window !== 'undefined') {
+        window.location.href = `/signup?demoDate=${encodeURIComponent(selectedDate)}&demoTime=${encodeURIComponent(selectedTime)}`;
+      }
+    }
+  };
 
   const MONTH_NAMES = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -308,7 +339,7 @@ export default function LandingPage() {
             <Link href="#demo" className="btn-premium px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 group">
               Book Live Demo <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
             </Link>
-            <Link href="/signup" className="btn-premium px-6 py-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold rounded-xl">
+            <Link href="/trial" className="btn-premium px-6 py-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold rounded-xl">
               14-Day Free Trial
             </Link>
           </motion.div>
@@ -1530,15 +1561,17 @@ export default function LandingPage() {
 
                 <button
                   type="button"
-                  disabled={isTimeSlotPassed(selectedDate, selectedTime)}
-                  onClick={() => {
-                    if (typeof window !== 'undefined') {
-                      window.location.href = `/signup?demoDate=${encodeURIComponent(selectedDate)}&demoTime=${encodeURIComponent(selectedTime)}`;
-                    }
-                  }}
-                  className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-colors"
+                  disabled={isTimeSlotPassed(selectedDate, selectedTime) || isBookingDemo}
+                  onClick={handleBookDemo}
+                  className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-colors flex items-center justify-center gap-2"
                 >
-                  Confirm & Proceed to Sign Up
+                  {isBookingDemo ? (
+                    <span>Scheduling Demo...</span>
+                  ) : signedInUser ? (
+                    <span>Confirm & Schedule Demo</span>
+                  ) : (
+                    <span>Confirm & Proceed to Sign Up</span>
+                  )}
                 </button>
               </div>
             )}
