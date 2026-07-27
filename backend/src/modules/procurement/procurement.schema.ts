@@ -13,8 +13,9 @@ export const createVendorSchema = z.object({
 export const updateVendorSchema = createVendorSchema.partial();
 
 export const createPurchaseRequestSchema = z.object({
-  projectId: z.string().uuid().optional(),
-  itemId: z.string().uuid().optional(),
+  projectId: z.string().optional(),
+  boqItemId: z.string().optional(),
+  itemId: z.string().optional(),
   itemName: z.string().min(1, 'Item name is required'),
   quantity: z.number().positive(),
   unit: z.string().min(1, 'Unit is required'),

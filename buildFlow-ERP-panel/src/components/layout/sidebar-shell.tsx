@@ -179,10 +179,11 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       ]
     },
     {
-      name: 'HR',
+      name: 'Users & HR',
       slug: 'hr',
       icon: Users2,
       submodules: [
+        { name: 'Users & Roles', slug: 'users' },
         { name: 'Employees', slug: 'employees' },
         { name: 'Attendance', slug: 'attendance' },
         { name: 'Payroll', slug: 'payroll' },

@@ -1,15 +1,19 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
   Building, User, Mail, Phone, MapPin, Briefcase, FileText, CheckCircle2,
-  AlertCircle, DollarSign, Upload, Inbox, Clock, ChevronRight, BarChart3, Wrench, ShieldCheck, Camera, HelpCircle
+  AlertCircle, DollarSign, Upload, Inbox, Clock, ChevronRight, BarChart3, Wrench, ShieldCheck, Camera, HelpCircle, Plus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export default function ProjectDashboardPage() {
+  const params = useParams();
+  const orgSlug = (params.orgSlug as string) || 'buildco';
   const [activeTab, setActiveTab] = useState<'overview' | 'planning' | 'boq' | 'resources' | 'documents' | 'finance' | 'photos' | 'timeline' | 'issues' | 'ai'>('overview');
 
   const [project] = useState({
@@ -131,8 +135,17 @@ export default function ProjectDashboardPage() {
         )}
 
         {activeTab === 'boq' && (
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold text-foreground uppercase border-b border-border pb-2">Material BOQ Allocations</h4>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <h4 className="text-xs font-bold text-foreground uppercase">Material BOQ Allocations</h4>
+              <Link
+                href={`/${orgSlug}/boq`}
+                className="flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-primary text-primary-foreground hover:bg-primary/95 transition-all shadow-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add BOQ Item</span>
+              </Link>
+            </div>
             <table className="w-full text-left">
               <thead>
                 <tr className="border-b border-border/80 text-muted-foreground font-semibold">
@@ -144,16 +157,16 @@ export default function ProjectDashboardPage() {
               </thead>
               <tbody>
                 <tr>
-                  <td className="py-2">Portland Cement (Bags)</td>
-                  <td className="py-2">12,000</td>
-                  <td className="py-2">$15.00</td>
-                  <td className="py-2 text-right">$180,000.00</td>
+                  <td className="py-2 font-bold text-foreground">Portland Cement (Bags)</td>
+                  <td className="py-2 text-muted-foreground">12,000</td>
+                  <td className="py-2 text-muted-foreground">$15.00</td>
+                  <td className="py-2 text-right font-bold text-foreground">$180,000.00</td>
                 </tr>
                 <tr>
-                  <td className="py-2">Structural Rebar (Tons)</td>
-                  <td className="py-2">450</td>
-                  <td className="py-2">$1,200.00</td>
-                  <td className="py-2 text-right">$540,000.00</td>
+                  <td className="py-2 font-bold text-foreground">Structural Rebar (Tons)</td>
+                  <td className="py-2 text-muted-foreground">450</td>
+                  <td className="py-2 text-muted-foreground">$1,200.00</td>
+                  <td className="py-2 text-right font-bold text-foreground">$540,000.00</td>
                 </tr>
               </tbody>
             </table>

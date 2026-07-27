@@ -19,6 +19,7 @@ import SalesPipelinePage from '../../crm/sales-pipeline/page';
 import ClientsPage from '../../clients/page';
 import FinancePage from '../../finance/page';
 import HrPage from '../../hr/page';
+import UsersPage from '../../users/page';
 import DocumentsPage from '../../documents/page';
 import ReportsPage from '../../reports/page';
 import SettingsPage from '../../settings/page';
@@ -229,7 +230,12 @@ export default function SubmoduleRouterPage() {
         </div>
       );
 
-    // 5. Workforce
+    // 5. Workforce & Users
+    case 'users':
+    case 'roles':
+    case 'users-roles':
+    case 'roles-permissions':
+      return <UsersPage />;
     case 'labour-mgmt':
     case 'employee-mgmt':
     case 'attendance':

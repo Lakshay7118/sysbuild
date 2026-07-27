@@ -4,11 +4,12 @@ const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/ap
 
 export async function GET(request: Request) {
   try {
-    const res = await fetch(`${BACKEND_URL}/procurement/orders`, {
+    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+    const res = await fetch(`${BACKEND_URL}/procurement/requests`, {
       headers: {
         'Content-Type': 'application/json',
         Authorization: request.headers.get('Authorization') || '',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+        'x-tenant-id': tenantId,
       },
       cache: 'no-store',
     });
@@ -27,12 +28,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+
     const res = await fetch(`${BACKEND_URL}/procurement/requests`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: request.headers.get('Authorization') || '',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+        'x-tenant-id': tenantId,
       },
       body: JSON.stringify(body),
     });
@@ -51,12 +54,15 @@ export async function PATCH(request: Request) {
   try {
     const body = await request.json();
     const { id, status } = body;
-    const res = await fetch(`${BACKEND_URL}/procurement/requests/${id}/${status === 'APPROVED' ? 'approve' : 'reject'}`, {
+    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+
+    const endpoint = status === 'APPROVED' ? `${BACKEND_URL}/procurement/requests/${id}/approve` : `${BACKEND_URL}/procurement/requests/${id}/reject`;
+    const res = await fetch(endpoint, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         Authorization: request.headers.get('Authorization') || '',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
+        'x-tenant-id': tenantId,
       },
       body: JSON.stringify(body),
     });

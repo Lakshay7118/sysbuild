@@ -90,17 +90,23 @@ export default function LandingPage() {
   };
 
   // Real-time full-year calendar states & helpers
-  const todayObj = new Date();
-  const [viewYear, setViewYear] = useState<number>(todayObj.getFullYear());
-  const [viewMonth, setViewMonth] = useState<number>(todayObj.getMonth());
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    const y = todayObj.getFullYear();
-    const m = (todayObj.getMonth() + 1).toString().padStart(2, '0');
-    const d = todayObj.getDate().toString().padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  });
+  const [mounted, setMounted] = useState<boolean>(false);
+  const [viewYear, setViewYear] = useState<number>(2026);
+  const [viewMonth, setViewMonth] = useState<number>(6);
+  const [selectedDate, setSelectedDate] = useState<string>('2026-07-27');
   const [selectedTime, setSelectedTime] = useState<string>('11:30 AM');
   const [demoBooked, setDemoBooked] = useState<boolean>(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const today = new Date();
+    setViewYear(today.getFullYear());
+    setViewMonth(today.getMonth());
+    const y = today.getFullYear();
+    const m = (today.getMonth() + 1).toString().padStart(2, '0');
+    const d = today.getDate().toString().padStart(2, '0');
+    setSelectedDate(`${y}-${m}-${d}`);
+  }, []);
 
   const MONTH_NAMES = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -124,11 +130,6 @@ export default function LandingPage() {
       setViewMonth(prev => prev + 1);
     }
   };
-
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const isTimeSlotPassed = (dateStr: string, timeSlotStr: string): boolean => {
     if (!mounted) return false;
@@ -1427,6 +1428,7 @@ export default function LandingPage() {
 
                 {/* Full Dynamic Month Grid */}
                 {(() => {
+                  const todayObj = new Date();
                   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
                   const firstDayIndex = new Date(viewYear, viewMonth, 1).getDay(); // 0 = Sun
                   const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
@@ -1497,7 +1499,7 @@ export default function LandingPage() {
                 <div className="space-y-2.5">
                   <div className="flex justify-between items-center text-xs font-bold text-slate-500">
                     <span>Select Time Slot</span>
-                    <span className="text-[10px] text-slate-400 font-normal">
+                    <span suppressHydrationWarning className="text-[10px] text-slate-400 font-normal">
                       Date: {selectedDate}
                     </span>
                   </div>
