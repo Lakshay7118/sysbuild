@@ -175,13 +175,36 @@ export default function BoqPage() {
 
       {/* BOQ Spreadsheet Grid */}
       {projectBoqs.length === 0 ? (
-        <div className="py-20 text-center border border-dashed border-border rounded-xl bg-card">
-          <FileSpreadsheet className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-foreground">No BOQ Lines Registered</h3>
-          <p className="text-xs text-muted-foreground mt-1">Select another project or click Add BOQ Line to build estimates.</p>
+        <div className="py-20 text-center border border-dashed border-border rounded-xl bg-card space-y-4">
+          <FileSpreadsheet className="h-12 w-12 text-primary/40 mx-auto" />
+          <div className="space-y-1">
+            <h3 className="text-sm font-extrabold text-foreground">No BOQ Lines Registered</h3>
+            <p className="text-xs text-muted-foreground">Start building your project estimation matrix by adding your first BOQ item.</p>
+          </div>
+          <button
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-primary text-primary-foreground hover:bg-primary/95 transition-all shadow-md shadow-primary/10"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add BOQ Line</span>
+          </button>
         </div>
       ) : (
-        <div className="overflow-hidden border border-border rounded-xl bg-card shadow-md">
+        <div className="overflow-hidden border border-border rounded-xl bg-card shadow-md space-y-0">
+          {/* Table Action Bar */}
+          <div className="p-4 border-b border-border bg-secondary/20 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-primary" />
+              <span className="text-xs font-bold text-foreground">Active Estimation Ledger</span>
+            </div>
+            <button
+              onClick={() => setModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-primary text-primary-foreground hover:bg-primary/95 transition-all shadow-xs"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add BOQ Item</span>
+            </button>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs text-foreground">
               <thead>

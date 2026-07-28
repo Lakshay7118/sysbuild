@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Building, User, Star, MapPin, Mail, Phone, ChevronRight, ShoppingBag, Receipt, DollarSign
+  Building, User, Star, MapPin, Mail, Phone, ChevronRight, ShoppingBag, Receipt, DollarSign, Plus, X
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -21,7 +21,7 @@ interface VendorProfile {
 }
 
 export default function VendorsPage() {
-  const [vendors] = useState<VendorProfile[]>([
+  const [vendors, setVendors] = useState<VendorProfile[]>([
     {
       id: '1',
       name: 'Apex Concrete Ltd',
@@ -49,23 +49,82 @@ export default function VendorsPage() {
         { code: 'PO-2026-103', date: '2026-07-17', value: 102000 }
       ],
       payments: []
+    },
+    {
+      id: '3',
+      name: 'Vanguard Timber Mills',
+      rating: 4.2,
+      manager: 'Dave Miller',
+      email: 'dave@vanguardtimber.com.au',
+      phone: '+61-2-9441-2299',
+      materials: ['Formwork Plywood 18mm', 'Pine Joists 4x2', 'Hardwood Beams'],
+      purchases: [],
+      payments: []
     }
   ]);
 
   const [selectedVendor, setSelectedVendor] = useState<VendorProfile>(vendors[0]);
   const [activeTab, setActiveTab] = useState<'profile' | 'materials' | 'history' | 'payments'>('profile');
+  const [modalOpen, setModalOpen] = useState(false);
+
+  // Form fields for new Vendor
+  const [newVendorName, setNewVendorName] = useState('');
+  const [newManager, setNewManager] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newMaterials, setNewMaterials] = useState('');
+
+  const handleAddVendor = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newVendorName.trim()) return;
+
+    const created: VendorProfile = {
+      id: `v_${Date.now()}`,
+      name: newVendorName.trim(),
+      rating: 5.0,
+      manager: newManager.trim() || 'Account Representative',
+      email: newEmail.trim() || 'contact@vendor.com',
+      phone: newPhone.trim() || '+61-2-0000-0000',
+      materials: newMaterials ? newMaterials.split(',').map(m => m.trim()) : ['General Building Materials'],
+      purchases: [],
+      payments: []
+    };
+
+    setVendors([created, ...vendors]);
+    setSelectedVendor(created);
+    setModalOpen(false);
+
+    // Reset form
+    setNewVendorName('');
+    setNewManager('');
+    setNewEmail('');
+    setNewPhone('');
+    setNewMaterials('');
+  };
 
   return (
     <div className="space-y-6 text-left animate-in fade-in duration-300">
       <PageHeader
         title="Vendors Registry & Evaluation Directory"
         description="Verify supplier profile coordinates, rating star checklists, supplied portfolios, and transaction payment histories."
+        actions={
+          <button 
+            onClick={() => setModalOpen(true)}
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Vendor</span>
+          </button>
+        }
       />
 
       <div className="grid gap-6 md:grid-cols-3">
         {/* Left sidebar list */}
         <div className="p-4 rounded-xl border border-border bg-card/65 flex flex-col h-[500px]">
-          <h4 className="text-xs font-black text-foreground uppercase tracking-wide mb-3 border-b border-border pb-2">Supplier Registry</h4>
+          <div className="flex items-center justify-between border-b border-border pb-2 mb-3">
+            <h4 className="text-xs font-black text-foreground uppercase tracking-wide">Supplier Registry</h4>
+            <span className="text-[10px] font-bold text-muted-foreground">{vendors.length} Vendors</span>
+          </div>
           <div className="flex-1 space-y-2 overflow-y-auto">
             {vendors.map(v => (
               <div 
@@ -106,10 +165,10 @@ export default function VendorsPage() {
 
           {/* Tabs */}
           <div className="flex border-b border-border text-[9px] font-black uppercase tracking-wider gap-4 pb-2 select-none overflow-x-auto">
-            <button onClick={() => setActiveTab('profile')} className={cn("pb-1.5 border-b-2 px-0.5", activeTab === 'profile' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Profile</button>
-            <button onClick={() => setActiveTab('materials')} className={cn("pb-1.5 border-b-2 px-0.5", activeTab === 'materials' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Materials ({selectedVendor.materials.length})</button>
-            <button onClick={() => setActiveTab('history')} className={cn("pb-1.5 border-b-2 px-0.5", activeTab === 'history' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Purchase History</button>
-            <button onClick={() => setActiveTab('payments')} className={cn("pb-1.5 border-b-2 px-0.5", activeTab === 'payments' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Payments History</button>
+            <button onClick={() => setActiveTab('profile')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'profile' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Profile</button>
+            <button onClick={() => setActiveTab('materials')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'materials' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Materials ({selectedVendor.materials.length})</button>
+            <button onClick={() => setActiveTab('history')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'history' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Purchase History</button>
+            <button onClick={() => setActiveTab('payments')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'payments' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Payments History</button>
           </div>
 
           {/* Viewport */}
@@ -155,15 +214,19 @@ export default function VendorsPage() {
 
             {activeTab === 'history' && (
               <div className="space-y-2">
-                {selectedVendor.purchases.map((p, i) => (
-                  <div key={i} className="p-3 border border-border rounded-lg bg-secondary/15 flex items-center justify-between">
-                    <div className="space-y-1">
-                      <span className="font-bold text-foreground block">PO: {p.code}</span>
-                      <span className="text-[9px] text-muted-foreground block">Procurement Value: {formatCurrency(p.value)}</span>
+                {selectedVendor.purchases.length > 0 ? (
+                  selectedVendor.purchases.map((p, i) => (
+                    <div key={i} className="p-3 border border-border rounded-lg bg-secondary/15 flex items-center justify-between">
+                      <div className="space-y-1">
+                        <span className="font-bold text-foreground block">PO: {p.code}</span>
+                        <span className="text-[9px] text-muted-foreground block">Procurement Value: {formatCurrency(p.value)}</span>
+                      </div>
+                      <span className="text-[9px] text-muted-foreground font-bold">{p.date}</span>
                     </div>
-                    <span className="text-[9px] text-muted-foreground font-bold">{p.date}</span>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="text-muted-foreground text-center py-10">No purchase orders logged yet.</p>
+                )}
               </div>
             )}
 
@@ -190,6 +253,96 @@ export default function VendorsPage() {
           </div>
         </div>
       </div>
+
+      {/* Add Vendor Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
+            <div className="flex items-center justify-between p-5 border-b border-border bg-card">
+              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider flex items-center gap-2">
+                <Building className="h-4 w-4 text-[#0F4C81]" />
+                Register New Vendor Partner
+              </h3>
+              <button onClick={() => setModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+
+            <form onSubmit={handleAddVendor} className="p-5 space-y-4 text-left">
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase">Vendor Company Name</label>
+                <input 
+                  type="text" 
+                  required
+                  placeholder="e.g. Apex Steel & Heavy Machinery Ltd"
+                  value={newVendorName} 
+                  onChange={e => setNewVendorName(e.target.value)} 
+                  className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase">Sales Representative / Manager</label>
+                <input 
+                  type="text" 
+                  placeholder="e.g. Robert Vance"
+                  value={newManager} 
+                  onChange={e => setNewManager(e.target.value)} 
+                  className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Email Address</label>
+                  <input 
+                    type="email" 
+                    placeholder="sales@vendor.com"
+                    value={newEmail} 
+                    onChange={e => setNewEmail(e.target.value)} 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Phone Number</label>
+                  <input 
+                    type="text" 
+                    placeholder="+61-2-9000-0000"
+                    value={newPhone} 
+                    onChange={e => setNewPhone(e.target.value)} 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase">Materials Supplied (Comma Separated)</label>
+                <input 
+                  type="text" 
+                  placeholder="Concrete, Rebar, Cement Bags"
+                  value={newMaterials} 
+                  onChange={e => setNewMaterials(e.target.value)} 
+                  className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button 
+                  type="button" 
+                  onClick={() => setModalOpen(false)} 
+                  className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit" 
+                  className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md shadow-blue-900/20"
+                >
+                  Register Vendor
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -138,8 +138,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
         { name: 'Clients', slug: 'clients' },
         { name: 'Quotations', slug: 'quotations' },
         { name: 'Meetings', slug: 'meetings' },
-        { name: 'Follow-ups', slug: 'follow-ups' },
-        { name: 'Sales Pipeline', slug: 'sales-pipeline' }
+        { name: 'Follow-ups', slug: 'follow-ups' }
       ]
     },
     {
@@ -147,10 +146,9 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       slug: 'projects',
       icon: Briefcase,
       submodules: [
-        { name: 'Project Dashboard', slug: 'project-dashboard' },
-        { name: 'Planning', slug: 'planning' },
-        { name: 'BOQ', slug: 'boq' },
+        { name: 'All Projects', slug: 'all-projects' },
         { name: 'Estimation', slug: 'estimation' },
+        { name: 'BOQ', slug: 'boq' },
         { name: 'Tender', slug: 'tender' },
         { name: 'Timeline', slug: 'timeline' },
         { name: 'Milestones', slug: 'milestones' }
@@ -179,10 +177,11 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       ]
     },
     {
-      name: 'HR',
+      name: 'Users & HR',
       slug: 'hr',
       icon: Users2,
       submodules: [
+        { name: 'Users & Roles', slug: 'users' },
         { name: 'Employees', slug: 'employees' },
         { name: 'Attendance', slug: 'attendance' },
         { name: 'Payroll', slug: 'payroll' },

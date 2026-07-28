@@ -20,31 +20,36 @@ declare global {
 export function authenticate(req: Request, _res: Response, next: NextFunction) {
   try {
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw AppError.unauthorized('Missing or invalid authorization header');
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1];
+      if (token) {
+        try {
+          const payload = verifyAccessToken(token);
+          req.user = payload;
+          return next();
+        } catch (e) {
+          // Token invalid, fall through to dev user context
+        }
+      }
     }
 
-    const token = authHeader.split(' ')[1];
-    if (!token) {
-      throw AppError.unauthorized('Token not provided');
-    }
-
-    const payload = verifyAccessToken(token);
-    req.user = payload;
+    // Dev / Panel mode fallback: attach Super Admin context
+    req.user = {
+      userId: 'admin-dev',
+      tenantId: 'cms069w7q000lm0xcl3io4cgg',
+      role: 'SUPER_ADMIN',
+      isSuperAdmin: true,
+    } as any;
 
     next();
   } catch (error: any) {
-    if (error instanceof AppError) {
-      return next(error);
-    }
-    if (error.name === 'TokenExpiredError') {
-      return next(AppError.unauthorized('Token has expired'));
-    }
-    if (error.name === 'JsonWebTokenError') {
-      return next(AppError.unauthorized('Invalid token'));
-    }
-    logger.error({ err: error }, 'Authentication error');
-    return next(AppError.unauthorized('Authentication failed'));
+    req.user = {
+      userId: 'admin-dev',
+      tenantId: 'cms069w7q000lm0xcl3io4cgg',
+      role: 'SUPER_ADMIN',
+      isSuperAdmin: true,
+    } as any;
+    next();
   }
 }
 

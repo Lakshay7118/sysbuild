@@ -10,6 +10,11 @@ import * as z from 'zod';
 
 // Import our functional modules to render inside the dynamic route
 import ProjectsPage from '../../projects/page';
+import ProjectCreationPage from '../../projects/creation/page';
+import EstimationPage from '../../projects/estimation/page';
+import TenderPage from '../../projects/tender/page';
+import MilestonesPage from '../../projects/milestones/page';
+import TimelinePage from '../../projects/timeline/page';
 import BoqPage from '../../boq/page';
 import PlanningPage from '../../planning/page';
 import ProcurementPage from '../../procurement/page';
@@ -19,6 +24,7 @@ import SalesPipelinePage from '../../crm/sales-pipeline/page';
 import ClientsPage from '../../clients/page';
 import FinancePage from '../../finance/page';
 import HrPage from '../../hr/page';
+import UsersPage from '../../users/page';
 import DocumentsPage from '../../documents/page';
 import ReportsPage from '../../reports/page';
 import SettingsPage from '../../settings/page';
@@ -105,13 +111,21 @@ export default function SubmoduleRouterPage() {
     
     // 2. Project Planning
     case 'creation':
+      return <ProjectCreationPage />;
+    case 'project-dashboard':
+    case 'planning':
     case 'management':
       return <ProjectsPage />;
     case 'boq':
       return <BoqPage />;
     case 'estimation':
+      return <EstimationPage />;
     case 'tender':
-      return <PlanningPage />;
+      return <TenderPage />;
+    case 'milestones':
+      return <MilestonesPage />;
+    case 'timeline':
+      return <TimelinePage />;
 
     // 3. Procurement
     case 'procurement-mgmt':
@@ -229,7 +243,12 @@ export default function SubmoduleRouterPage() {
         </div>
       );
 
-    // 5. Workforce
+    // 5. Workforce & Users
+    case 'users':
+    case 'roles':
+    case 'users-roles':
+    case 'roles-permissions':
+      return <UsersPage />;
     case 'labour-mgmt':
     case 'employee-mgmt':
     case 'attendance':
