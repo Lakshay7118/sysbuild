@@ -18,17 +18,24 @@ datasource db {
 // ============================================================================
 
 model Tenant {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   name             String
-  slug             String   @unique
-  domain           String?  @unique
+  slug             String    @unique
+  domain           String?   @unique
   logo             String?
-  subscriptionTier String   @default("free") @map("subscription_tier")
-  settings         Json     @default("{}")
-  branding         Json     @default("{}")
-  isActive         Boolean  @default(true) @map("is_active")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  subscriptionTier String    @default("free") @map("subscription_tier")
+  settings         Json      @default("{}")
+  branding         Json      @default("{}")
+  isActive         Boolean   @default(true) @map("is_active")
+  // Trial fields
+  trialStartDate   DateTime? @map("trial_start_date")
+  trialEndDate     DateTime? @map("trial_end_date")
+  trialExtensions  Json      @default("[]") @map("trial_extensions")
+  trialConverted   Boolean   @default(false) @map("trial_converted")
+  // Subscription link
+  activeSubscriptionId String? @map("active_subscription_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
   deletedAt        DateTime? @map("deleted_at")
 
   // Relations
@@ -74,6 +81,9 @@ model Tenant {
   scheduleTasks   ScheduleTask[]
   documents       Document[]
   notifications   Notification[]
+  subscriptions   TenantSubscription[]
+  paymentTransactions PaymentTransaction[]
+  paymentLogs     PaymentLog[]
 
   @@map("tenants")
 }
@@ -1368,3 +1378,299 @@ model SubscriptionPayment {
   @@map("subscription_payments")
 }
 
+// ============================================================================
+// VISUAL WEBSITE BUILDER (CMS PAGES & DRAFTS)
+// ============================================================================
+
+model WebsitePage {
+  id            String    @id @default(cuid())
+  slug          String    @unique
+  title         String
+  publishedData Json?     @map("published_data")
+  draftData     Json      @map("draft_data")
+  status        String    @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+  publishedAt   DateTime? @map("published_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([slug])
+  @@map("website_pages")
+}
+
+// ============================================================================
+// BILLING & SUBSCRIPTION DOMAIN
+// ============================================================================
+
+/// Subscription plan catalog – managed by Super Admin
+model SubscriptionPlan {
+  id              String    @id @default(cuid())
+  name            String    @unique
+  slug            String    @unique
+  description     String?
+  monthlyPrice    Decimal   @map("monthly_price") @db.Decimal(12, 2)
+  yearlyPrice     Decimal   @map("yearly_price") @db.Decimal(12, 2)
+  trialDays       Int       @default(14) @map("trial_days")
+  maxUsers        Int       @default(10) @map("max_users")
+  maxStorageGb    Int       @default(10) @map("max_storage_gb")
+  includedModules Json      @default("[]") @map("included_modules")
+  aiCredits       Int       @default(0) @map("ai_credits")
+  supportLevel    String    @default("EMAIL") @map("support_level") // EMAIL, PRIORITY, DEDICATED
+  status          String    @default("ACTIVE") // ACTIVE, DISABLED, ARCHIVED
+  isPopular       Boolean   @default(false) @map("is_popular")
+  sortOrder       Int       @default(0) @map("sort_order")
+  metadata        Json      @default("{}")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  subscriptions   TenantSubscription[]
+  transactions    PaymentTransaction[]
+
+  @@index([status])
+  @@map("subscription_plans")
+}
+
+/// Per-tenant active subscription record
+model TenantSubscription {
+  id                String    @id @default(cuid())
+  tenantId          String    @map("tenant_id")
+  planId            String    @map("plan_id")
+  billingCycle      String    @map("billing_cycle") // MONTHLY, YEARLY
+  status            String    @default("TRIAL") // TRIAL, ACTIVE, GRACE_PERIOD, PAUSED, CANCELLED, EXPIRED
+  currentPeriodStart DateTime @map("current_period_start")
+  currentPeriodEnd  DateTime  @map("current_period_end")
+  renewalDate       DateTime? @map("renewal_date")
+  cancelledAt       DateTime? @map("cancelled_at")
+  cancelReason      String?   @map("cancel_reason")
+  pausedAt          DateTime? @map("paused_at")
+  resumedAt         DateTime? @map("resumed_at")
+  autoRenew         Boolean   @default(true) @map("auto_renew")
+  seatsUsed         Int       @default(1) @map("seats_used")
+  storageUsedGb     Float     @default(0) @map("storage_used_gb")
+  lastPaymentDate   DateTime? @map("last_payment_date")
+  nextInvoiceDate   DateTime? @map("next_invoice_date")
+  graceUntil        DateTime? @map("grace_until")
+  metadata          Json      @default("{}")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan   @relation(fields: [planId], references: [id])
+  transactions PaymentTransaction[]
+  invoices     SubscriptionInvoice[]
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([currentPeriodEnd])
+  @@map("tenant_subscriptions")
+}
+
+/// Every Razorpay payment attempt – success records
+model PaymentTransaction {
+  id                 String    @id @default(cuid())
+  tenantId           String    @map("tenant_id")
+  subscriptionId     String?   @map("subscription_id")
+  planId             String?   @map("plan_id")
+  razorpayOrderId    String    @unique @map("razorpay_order_id")
+  razorpayPaymentId  String?   @unique @map("razorpay_payment_id")
+  razorpaySignature  String?   @map("razorpay_signature")
+  customerName       String    @map("customer_name")
+  customerEmail      String    @map("customer_email")
+  customerPhone      String?   @map("customer_phone")
+  billingCycle       String    @map("billing_cycle") // MONTHLY, YEARLY
+  amount             Decimal   @db.Decimal(12, 2)
+  gstAmount          Decimal   @default(0) @map("gst_amount") @db.Decimal(12, 2)
+  discountAmount     Decimal   @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  couponCode         String?   @map("coupon_code")
+  currency           String    @default("INR")
+  paymentMethod      String?   @map("payment_method") // CARD, UPI, NETBANKING, WALLET
+  status             String    @default("PENDING") // PENDING, SUCCESS, FAILED, REFUNDED
+  webhookVerified    Boolean   @default(false) @map("webhook_verified")
+  idempotencyKey     String    @unique @map("idempotency_key")
+  metadata           Json      @default("{}")
+  transactionDate    DateTime  @default(now()) @map("transaction_date")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription TenantSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  plan         SubscriptionPlan?   @relation(fields: [planId], references: [id], onDelete: SetNull)
+  invoice      SubscriptionInvoice?
+  refunds      PaymentRefund[]
+  logs         PaymentLog[]
+
+  @@index([tenantId])
+  @@index([customerEmail])
+  @@index([status])
+  @@index([transactionDate])
+  @@map("payment_transactions")
+}
+
+/// Failed payment attempts – never deleted
+model FailedPayment {
+  id                String   @id @default(cuid())
+  tenantId          String?  @map("tenant_id")
+  razorpayOrderId   String?  @map("razorpay_order_id")
+  razorpayPaymentId String?  @map("razorpay_payment_id")
+  customerName      String?  @map("customer_name")
+  customerEmail     String   @map("customer_email")
+  customerPhone     String?  @map("customer_phone")
+  amount            Decimal  @db.Decimal(12, 2)
+  currency          String   @default("INR")
+  paymentMethod     String?  @map("payment_method")
+  failureReason     String?  @map("failure_reason")
+  razorpayErrorCode String?  @map("razorpay_error_code")
+  razorpayErrorDesc String?  @map("razorpay_error_desc")
+  retryCount        Int      @default(0) @map("retry_count")
+  status            String   @default("FAILED") // FAILED, RETRY_PENDING, RECOVERED
+  metadata          Json     @default("{}")
+  attemptDate       DateTime @default(now()) @map("attempt_date")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@index([customerEmail])
+  @@index([status])
+  @@map("failed_payments")
+}
+
+/// Auto-generated invoices – one per successful payment
+model SubscriptionInvoice {
+  id              String    @id @default(cuid())
+  invoiceNumber   String    @unique @map("invoice_number")
+  tenantId        String    @map("tenant_id")
+  subscriptionId  String?   @map("subscription_id")
+  transactionId   String    @unique @map("transaction_id")
+  customerName    String    @map("customer_name")
+  customerEmail   String    @map("customer_email")
+  billingAddress  Json      @default("{}" ) @map("billing_address")
+  planName        String    @map("plan_name")
+  billingCycle    String    @map("billing_cycle")
+  subtotal        Decimal   @db.Decimal(12, 2)
+  gstRate         Decimal   @default(18) @map("gst_rate") @db.Decimal(5, 2)
+  gstAmount       Decimal   @default(0) @map("gst_amount") @db.Decimal(12, 2)
+  discountAmount  Decimal   @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  totalAmount     Decimal   @map("total_amount") @db.Decimal(12, 2)
+  currency        String    @default("INR")
+  status          String    @default("ISSUED") // ISSUED, SENT, PAID, VOIDED
+  pdfUrl          String?   @map("pdf_url")
+  sentAt          DateTime? @map("sent_at")
+  paidAt          DateTime? @map("paid_at")
+  issuedAt        DateTime  @default(now()) @map("issued_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  subscription TenantSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  transaction  PaymentTransaction  @relation(fields: [transactionId], references: [id])
+
+  @@index([tenantId])
+  @@index([customerEmail])
+  @@index([status])
+  @@index([issuedAt])
+  @@map("subscription_invoices")
+}
+
+/// Payment refunds – immutable records
+model PaymentRefund {
+  id              String   @id @default(cuid())
+  refundId        String   @unique @map("refund_id") // Razorpay refund ID
+  transactionId   String   @map("transaction_id")
+  tenantId        String?  @map("tenant_id")
+  customerName    String?  @map("customer_name")
+  customerEmail   String   @map("customer_email")
+  refundAmount    Decimal  @map("refund_amount") @db.Decimal(12, 2)
+  currency        String   @default("INR")
+  reason          String?
+  status          String   @default("PENDING") // PENDING, PROCESSED, FAILED
+  processedBy     String?  @map("processed_by") // admin user ID
+  notes           String?
+  razorpayData    Json     @default("{}" ) @map("razorpay_data")
+  refundedAt      DateTime? @map("refunded_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  transaction PaymentTransaction @relation(fields: [transactionId], references: [id])
+
+  @@index([transactionId])
+  @@index([tenantId])
+  @@index([status])
+  @@map("payment_refunds")
+}
+
+/// Immutable payment audit log – every billing event
+model PaymentLog {
+  id          String   @id @default(cuid())
+  tenantId    String?  @map("tenant_id")
+  event       String   // PAYMENT_CREATED, CHECKOUT_STARTED, PAYMENT_SUCCESS, PAYMENT_FAILED, WEBHOOK_RECEIVED, SIGNATURE_VERIFIED, SUBSCRIPTION_ACTIVATED, INVOICE_GENERATED, REMINDER_SENT, EMAIL_SENT, REFUND_PROCESSED
+  paymentId   String?  @map("payment_id")  // razorpay payment id or internal id
+  userId      String?  @map("user_id")
+  ipAddress   String?  @map("ip_address")
+  result      String   @default("SUCCESS") // SUCCESS, FAILURE, WARNING
+  details     Json     @default("{}")
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  tenant      Tenant?             @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  transaction PaymentTransaction? @relation(fields: [paymentId], references: [razorpayPaymentId], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([event])
+  @@index([paymentId])
+  @@index([createdAt])
+  @@map("payment_logs")
+}
+
+/// Razorpay webhook receipts and processing records
+model RazorpayWebhook {
+  id               String    @id @default(cuid())
+  razorpayEventId  String    @unique @map("razorpay_event_id")
+  event            String    // payment.authorized, payment.captured, payment.failed, order.paid, refund.created, refund.processed
+  paymentId        String?   @map("payment_id")
+  orderId          String?   @map("order_id")
+  tenantId         String?   @map("tenant_id")
+  payload          Json      @default("{}")
+  signatureValid   Boolean   @default(false) @map("signature_valid")
+  processingStatus String    @default("PENDING") @map("processing_status") // PENDING, PROCESSED, FAILED, SKIPPED
+  processingError  String?   @map("processing_error")
+  retryCount       Int       @default(0) @map("retry_count")
+  receivedAt       DateTime  @default(now()) @map("received_at")
+  processedAt      DateTime? @map("processed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([event])
+  @@index([paymentId])
+  @@index([processingStatus])
+  @@index([receivedAt])
+  @@map("razorpay_webhooks")
+}
+
+/// Global billing configuration – singleton row
+model BillingSetting {
+  id                  String   @id @default(cuid())
+  trialDurationDays   Int      @default(14) @map("trial_duration_days")
+  gracePeriodDays     Int      @default(3) @map("grace_period_days")
+  autoLockOnExpiry    Boolean  @default(true) @map("auto_lock_on_expiry")
+  invoicePrefix       String   @default("INV") @map("invoice_prefix")
+  currency            String   @default("INR")
+  gstPercentage       Decimal  @default(18) @map("gst_percentage") @db.Decimal(5, 2)
+  companyName         String   @default("BuildFlow ERP Technologies") @map("company_name")
+  companyAddress      String   @default("") @map("company_address")
+  companyGstin        String   @default("") @map("company_gstin")
+  invoiceFooter       String   @default("Thank you for your business.") @map("invoice_footer")
+  reminderDaysBefore  Json     @default("[7,3,1]") @map("reminder_days_before") // days before expiry to send reminders
+  razorpayKeyId       String   @default("") @map("razorpay_key_id")   // stored but masked in UI
+  razorpayKeySecret   String   @default("") @map("razorpay_key_secret") // stored but masked in UI
+  autoRenewal         Boolean  @default(true) @map("auto_renewal")
+  supportEmail        String   @default("support@buildflow.io") @map("support_email")
+  updatedBy           String?  @map("updated_by")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@map("billing_settings")
+}

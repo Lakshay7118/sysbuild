@@ -26,6 +26,9 @@ import { publicEnquiryRouter, adminEnquiryRouter } from './modules/enquiry/enqui
 import { publicSignupRouter, adminSignupRouter } from './modules/signup/signup.routes';
 import { publicDemoRouter, adminDemoRouter } from './modules/demo-schedule/demo-schedule.routes';
 import { publicSubscriptionRouter } from './modules/subscription/subscription.routes';
+import { publicWebsiteRouter, adminWebsiteRouter } from './modules/website-builder/website-builder.routes';
+import { billingRouter } from './modules/billing/billing.routes';
+import { webhookRouter } from './modules/billing/webhook.routes';
 
 const app = express();
 
@@ -44,6 +47,8 @@ app.use(
 );
 
 // ─── Body Parsing ────────────────────────────────────────────────────────────
+// Raw body for Razorpay webhook (must come before json middleware)
+app.use('/api/v1/webhooks/razorpay', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
@@ -101,6 +106,14 @@ app.use('/api/v1/super-admin/signups', adminSignupRouter);
 app.use('/api/v1/public/demos', publicDemoRouter);
 app.use('/api/v1/super-admin/demos', adminDemoRouter);
 app.use('/api/v1/public/subscriptions', publicSubscriptionRouter);
+app.use('/api/v1/public/website-pages', publicWebsiteRouter);
+app.use('/api/v1/super-admin/website-pages', adminWebsiteRouter);
+
+// Billing & Subscription (Super Admin)
+app.use('/api/v1/super-admin/billing', billingRouter);
+
+// Razorpay Webhook (Public – signature-verified internally)
+app.use('/api/v1/webhooks', webhookRouter);
 
 // Super Admin Tenant Management Routes
 app.get('/api/v1/super-admin/tenants', AdminController.getTenants);
