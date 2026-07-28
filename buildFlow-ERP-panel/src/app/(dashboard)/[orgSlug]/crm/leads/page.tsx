@@ -16,7 +16,7 @@ interface Lead {
   email: string;
   phone: string;
   value: number;
-  status: 'NEW' | 'CONTACTED' | 'QUALIFIED' | 'LOST';
+  status: 'NEW' | 'CONTACTED' | 'QUALIFIED' | 'LOST' | 'WON' | 'CONVERTED';
   source: 'Web' | 'Referral' | 'Ads' | 'Events';
   employee: string;
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
@@ -84,7 +84,7 @@ export default function LeadsPage() {
   const [formEmail, setFormEmail] = useState('');
   const [formPhone, setFormPhone] = useState('');
   const [formValue, setFormValue] = useState(250000);
-  const [formStatus, setFormStatus] = useState<'NEW' | 'CONTACTED' | 'QUALIFIED' | 'LOST'>('NEW');
+  const [formStatus, setFormStatus] = useState<'NEW' | 'CONTACTED' | 'QUALIFIED' | 'LOST' | 'WON' | 'CONVERTED'>('NEW');
   const [formSource, setFormSource] = useState<'Web' | 'Referral' | 'Ads' | 'Events'>('Web');
   const [formEmployee, setFormEmployee] = useState('Sarah Connor');
   const [formPriority, setFormPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('MEDIUM');

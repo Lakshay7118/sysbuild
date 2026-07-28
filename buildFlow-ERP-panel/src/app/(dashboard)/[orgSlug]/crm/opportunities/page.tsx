@@ -225,7 +225,6 @@ export default function OpportunitiesPage() {
           estimatedCost: Number(projEstCost),
           actualCost: 0,
           manager: projManager,
-          managerMessage: projManagerMessage,
           priority: projPriority as any,
           risk: 'LOW',
           status: 'PLANNING',

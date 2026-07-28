@@ -58,8 +58,11 @@ export async function POST(request: Request) {
     });
 
     if (res.ok) {
-      const data = await res.json();
-      return NextResponse.json(data, { status: res.status });
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await res.json();
+        return NextResponse.json(data, { status: res.status });
+      }
     }
 
     const newQuotation = {

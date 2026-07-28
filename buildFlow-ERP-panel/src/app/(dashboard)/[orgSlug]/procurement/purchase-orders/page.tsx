@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Plus, Check, X, FileText, Download, Calendar, Truck, ShieldCheck, Mail, ReceiptCheck, Building
+  Plus, Check, X, FileText, Download, Calendar, Truck, ShieldCheck, Mail, Receipt, Building
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
