@@ -9,7 +9,7 @@ export default function RootProjectsPage() {
   const slug = params.orgSlug as string || 'buildco';
 
   useEffect(() => {
-    router.replace(`/${slug}/projects/project-dashboard`);
+    router.replace(`/${slug}/projects/all-projects`);
   }, [slug, router]);
 
   return (

@@ -138,8 +138,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
         { name: 'Clients', slug: 'clients' },
         { name: 'Quotations', slug: 'quotations' },
         { name: 'Meetings', slug: 'meetings' },
-        { name: 'Follow-ups', slug: 'follow-ups' },
-        { name: 'Sales Pipeline', slug: 'sales-pipeline' }
+        { name: 'Follow-ups', slug: 'follow-ups' }
       ]
     },
     {
@@ -147,10 +146,9 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       slug: 'projects',
       icon: Briefcase,
       submodules: [
-        { name: 'Project Dashboard', slug: 'project-dashboard' },
-        { name: 'Planning', slug: 'planning' },
-        { name: 'BOQ', slug: 'boq' },
+        { name: 'All Projects', slug: 'all-projects' },
         { name: 'Estimation', slug: 'estimation' },
+        { name: 'BOQ', slug: 'boq' },
         { name: 'Tender', slug: 'tender' },
         { name: 'Timeline', slug: 'timeline' },
         { name: 'Milestones', slug: 'milestones' }
@@ -179,10 +177,11 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       ]
     },
     {
-      name: 'HR',
+      name: 'Users & HR',
       slug: 'hr',
       icon: Users2,
       submodules: [
+        { name: 'Users & Roles', slug: 'users' },
         { name: 'Employees', slug: 'employees' },
         { name: 'Attendance', slug: 'attendance' },
         { name: 'Payroll', slug: 'payroll' },
@@ -250,7 +249,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background text-left">
-      {/* Collapsible Sidebar Accordion */}
+      {/* Collapsible Sidebar Accordion - Manual Click Toggle for ERP */}
       <aside
         className={cn(
           "relative z-20 flex flex-col h-full bg-[#EDF2F9] dark:bg-card border-r border-border transition-all duration-300 ease-in-out select-none shrink-0",
@@ -397,10 +396,10 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
 
-          {/* Toggle sidebar collapsed state */}
+          {/* Manual Toggle sidebar collapsed state */}
           <button
             onClick={toggleSidebar}
-            className="flex items-center justify-center w-full py-1 text-[10px] font-bold rounded-lg border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all"
+            className="flex items-center justify-center w-full py-1 text-[10px] font-bold rounded-lg border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all cursor-pointer"
           >
             {sidebarCollapsed ? (
               <ChevronRight className="h-4.5 w-4.5" />

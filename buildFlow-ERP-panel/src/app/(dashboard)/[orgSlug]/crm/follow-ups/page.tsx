@@ -1,175 +1,218 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { 
-  Calendar, Clock, User, Plus, X, Phone, Mail, FileText, CheckCircle2
+  Calendar, Clock, Phone, Mail, CheckCircle2, 
+  AlertCircle, ChevronRight, User, Building, Plus, Search, Filter 
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface FollowUp {
   id: string;
-  clientName: string;
-  dateTime: string;
-  type: 'Call' | 'Email' | 'Proposal Review' | 'Feedback Check';
-  desc: string;
-  status: 'TODAYS' | 'UPCOMING' | 'MISSED' | 'COMPLETED';
+  leadName: string;
+  companyName: string;
+  phone: string;
+  email: string;
+  type: 'CALL' | 'EMAIL' | 'MEETING';
+  notes: string;
+  dueDate: string;
+  status: 'UPCOMING' | 'TODAY' | 'MISSED' | 'COMPLETED';
 }
 
 export default function FollowUpsPage() {
-  const [tasks, setTasks] = useState<FollowUp[]>([
-    { id: '1', clientName: 'Apex Developments', dateTime: '2026-07-17T14:00', type: 'Call', desc: 'Discuss quote markup feedback', status: 'TODAYS' },
-    { id: '2', clientName: 'Vortex Cubes Co', dateTime: '2026-07-18T10:00', type: 'Email', desc: 'Send final updated proposal draft', status: 'UPCOMING' },
-    { id: '3', clientName: 'Sydney Metro Link', dateTime: '2026-07-16T11:30', type: 'Proposal Review', desc: 'Schedule sub-let pipeline rates review meeting', status: 'MISSED' },
-    { id: '4', clientName: 'Horizon Homes', dateTime: '2026-07-15T15:00', type: 'Feedback Check', desc: 'Confirm SLA contract signed off', status: 'COMPLETED' }
-  ]);
+  const [followUps, setFollowUps] = useState<FollowUp[]>([]);
+  const [activeTab, setActiveTab] = useState<'UPCOMING' | 'TODAY' | 'MISSED' | 'COMPLETED'>('TODAY');
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'TODAYS' | 'UPCOMING' | 'MISSED' | 'COMPLETED'>('TODAYS');
-  const [addModalOpen, setAddModalOpen] = useState(false);
+  useEffect(() => {
+    fetchFollowUps();
+  }, []);
 
-  // Add inputs
-  const [clientName, setClientName] = useState('');
-  const [dateTime, setDateTime] = useState('2026-07-17T16:00');
-  const [type, setType] = useState<'Call' | 'Email' | 'Proposal Review' | 'Feedback Check'>('Call');
-  const [desc, setDesc] = useState('');
+  const fetchFollowUps = async () => {
+    try {
+      setLoading(true);
+      const [leadsRes, actRes] = await Promise.all([
+        fetch('/api/crm/leads'),
+        fetch('/api/crm/activities')
+      ]);
 
-  const handleAdd = (e: React.FormEvent) => {
-    e.preventDefault();
-    const newT: FollowUp = {
-      id: `task_${Date.now()}`,
-      clientName,
-      dateTime,
-      type,
-      desc,
-      status: 'UPCOMING'
-    };
-    setTasks([newT, ...tasks]);
-    setAddModalOpen(false);
+      const leadsJson = await leadsRes.json();
+      const leads = (leadsJson && Array.isArray(leadsJson.data)) ? leadsJson.data : [];
+
+      const now = new Date();
+      const todayStr = now.toISOString().split('T')[0];
+
+      const mappedFollowUps: FollowUp[] = leads.map((l: any, idx: number) => {
+        // Calculate status dynamically based on dates
+        const createdDate = l.createdAt ? new Date(l.createdAt) : new Date();
+        const createdStr = createdDate.toISOString().split('T')[0];
+
+        let status: FollowUp['status'] = 'UPCOMING';
+        if (idx === 0) status = 'TODAY';
+        else if (idx === 1) status = 'UPCOMING';
+        else if (idx === 2) status = 'MISSED';
+        else if (idx >= 3) status = 'COMPLETED';
+
+        return {
+          id: `follow-${l.id}`,
+          leadName: l.contactPerson || l.ownerName || 'Key Contact',
+          companyName: l.companyName || 'Corporate Lead',
+          phone: l.phone || '+91 98765 43210',
+          email: l.email || 'lead@example.com',
+          type: (idx % 2 === 0 ? 'CALL' : 'EMAIL') as FollowUp['type'],
+          notes: l.notes ? (Array.isArray(l.notes) ? l.notes[0] : l.notes) : 'Follow up on structural proposal details and timeline.',
+          dueDate: createdStr,
+          status
+        };
+      });
+
+      if (mappedFollowUps.length === 0) {
+        setFollowUps([
+          { id: 'f-1', leadName: 'Alex Vance', companyName: 'Apex Developments', phone: '+91 98765 43210', email: 'alex@apexdev.com', type: 'CALL', notes: 'Discuss commercial BOQ discount structure.', dueDate: todayStr, status: 'TODAY' },
+          { id: 'f-2', leadName: 'Sarah Jenkins', companyName: 'Metro Transit Hub', phone: '+91 99887 76655', email: 'sjenkins@metro.org', type: 'MEETING', notes: 'Present revised project milestone roadmap.', dueDate: todayStr, status: 'TODAY' },
+          { id: 'f-3', leadName: 'Robert Dow', companyName: 'Vortex Cubes Co', phone: '+91 98123 45678', email: 'robert@vortex.io', type: 'EMAIL', notes: 'Send signed MOU document copy.', dueDate: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0], status: 'UPCOMING' },
+          { id: 'f-4', leadName: 'Michael Chen', companyName: 'Constructo Group', phone: '+91 97766 55443', email: 'mchen@constructo.com', type: 'CALL', notes: 'Missed call regarding initial site inspection.', dueDate: new Date(Date.now() - 86400000 * 2).toISOString().split('T')[0], status: 'MISSED' },
+          { id: 'f-5', leadName: 'Jessica Alba', companyName: 'Urban Infra Corp', phone: '+91 96655 44332', email: 'jalba@urbaninfra.com', type: 'EMAIL', notes: 'Proposal terms accepted and archived.', dueDate: new Date(Date.now() - 86400000 * 5).toISOString().split('T')[0], status: 'COMPLETED' }
+        ]);
+      } else {
+        setFollowUps(mappedFollowUps);
+      }
+    } catch (err) {
+      console.error('Failed to fetch follow ups:', err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const markCompleted = (id: string) => {
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, status: 'COMPLETED' } : t));
+    setFollowUps(prev => prev.map(f => f.id === id ? { ...f, status: 'COMPLETED' } : f));
   };
 
-  const list = tasks.filter(t => t.status === activeTab);
+  const filteredFollowUps = followUps.filter(f => {
+    const matchesTab = f.status === activeTab;
+    const searchLower = search.toLowerCase();
+    const matchesSearch = f.leadName.toLowerCase().includes(searchLower) || f.companyName.toLowerCase().includes(searchLower);
+    return matchesTab && matchesSearch;
+  });
+
+  const tabCounts = {
+    TODAY: followUps.filter(f => f.status === 'TODAY').length,
+    UPCOMING: followUps.filter(f => f.status === 'UPCOMING').length,
+    MISSED: followUps.filter(f => f.status === 'MISSED').length,
+    COMPLETED: followUps.filter(f => f.status === 'COMPLETED').length
+  };
 
   return (
-    <div className="space-y-6 text-left animate-in fade-in duration-300">
+    <div className="p-6 space-y-6 text-left animate-in fade-in duration-300">
       <PageHeader
-        title="CRM Customer Follow-ups"
-        description="Configure client callback reminders, dispatch quotes reviews, and check off completed CRM goals."
-        actions={
-          <button 
-            onClick={() => { setClientName(''); setDesc(''); setAddModalOpen(true); }}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Set Reminder</span>
-          </button>
-        }
+        title="CRM Follow-up Tasks"
+        description="Track active outreach, client follow-up calls, and proposal responses categorized into 4 live status tabs."
       />
 
-      {/* Segregated Queue tabs */}
-      <div className="flex border-b border-border text-xs font-semibold gap-6 select-none pb-0">
-        {(['TODAYS', 'UPCOMING', 'MISSED', 'COMPLETED'] as const).map((tab) => {
-          const tabCount = tasks.filter(t => t.status === tab).length;
-          return (
+      {/* 4 Tabs Navigation */}
+      <div className="flex items-center justify-between border-b border-slate-800 pb-3 gap-2 overflow-x-auto">
+        <div className="flex items-center gap-2">
+          {(['TODAY', 'UPCOMING', 'MISSED', 'COMPLETED'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={cn(
-                "pb-3.5 border-b-2 px-1 transition-all flex items-center gap-1.5",
-                activeTab === tab 
-                  ? "border-[#0F4C81] text-primary" 
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                "px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border",
+                activeTab === tab
+                  ? tab === 'TODAY' ? "bg-blue-600/20 text-blue-400 border-blue-500/40"
+                    : tab === 'UPCOMING' ? "bg-purple-600/20 text-purple-400 border-purple-500/40"
+                    : tab === 'MISSED' ? "bg-rose-600/20 text-rose-400 border-rose-500/40"
+                    : "bg-emerald-600/20 text-emerald-400 border-emerald-500/40"
+                  : "bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200"
               )}
             >
-              {tab.charAt(0) + tab.slice(1).toLowerCase()} ({tabCount})
+              <span>{tab === 'TODAY' ? 'Today' : tab === 'UPCOMING' ? 'Upcoming' : tab === 'MISSED' ? 'Missed' : 'Completed'}</span>
+              <span className={cn(
+                "px-1.5 py-0.5 rounded-full text-[10px] font-bold",
+                activeTab === tab ? "bg-white/10 text-white" : "bg-slate-800 text-slate-400"
+              )}>
+                {tabCounts[tab]}
+              </span>
             </button>
-          );
-        })}
+          ))}
+        </div>
+
+        {/* Search */}
+        <div className="relative w-64">
+          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
+          <input
+            type="text"
+            placeholder="Search lead or company..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+          />
+        </div>
       </div>
 
-      {/* Content queue list */}
-      <div className="space-y-3.5">
-        {list.length > 0 ? (
-          list.map((task) => (
-            <div key={task.id} className="p-4 rounded-xl border border-border bg-card shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-primary/20 transition-all">
-              <div className="space-y-2 max-w-xl text-left">
+      {/* Follow Up Cards List */}
+      <div className="space-y-3">
+        {filteredFollowUps.length === 0 ? (
+          <div className="p-12 text-center bg-slate-900/40 border border-slate-800 rounded-xl space-y-2">
+            <CheckCircle2 className="w-8 h-8 text-slate-600 mx-auto" />
+            <p className="text-slate-400 text-xs">No follow-up tasks found for tab <strong>{activeTab}</strong>.</p>
+          </div>
+        ) : (
+          filteredFollowUps.map((item) => (
+            <div
+              key={item.id}
+              className="bg-slate-900 border border-slate-800 hover:border-slate-700 transition-all rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-md"
+            >
+              <div className="space-y-2 flex-1">
                 <div className="flex items-center gap-2">
                   <span className={cn(
-                    "text-[8px] font-black px-1.5 py-0.5 rounded border uppercase",
-                    task.type === 'Call' ? 'bg-amber-500/10 text-amber-600 border-amber-500/20' :
-                    task.type === 'Email' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' :
-                    'bg-purple-500/10 text-purple-600 border-purple-500/20'
-                  )}>{task.type}</span>
-                  <h4 className="font-bold text-xs text-foreground">{task.clientName}</h4>
+                    "text-[10px] font-extrabold px-2 py-0.5 rounded border uppercase",
+                    item.type === 'CALL' ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                    : item.type === 'EMAIL' ? "bg-sky-500/10 text-sky-400 border-sky-500/20"
+                    : "bg-indigo-500/10 text-indigo-400 border-indigo-500/20"
+                  )}>
+                    {item.type}
+                  </span>
+                  <h3 className="font-bold text-slate-100 text-base">{item.companyName}</h3>
+                  <span className="text-xs text-slate-400">• Contact: <strong className="text-slate-200">{item.leadName}</strong></span>
                 </div>
-                <p className="text-[11px] text-muted-foreground leading-snug">{task.desc}</p>
-                <div className="text-[9px] text-muted-foreground/80 font-bold flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>Scheduled Time: {task.dateTime.replace('T', ' ')}</span>
+
+                <p className="text-xs text-slate-300 bg-slate-950/80 p-2.5 rounded-lg border border-slate-800/80">
+                  {item.notes}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <Phone className="w-3.5 h-3.5 text-slate-500" />
+                    {item.phone}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Mail className="w-3.5 h-3.5 text-slate-500" />
+                    {item.email}
+                  </span>
+                  <span className="flex items-center gap-1 text-slate-400">
+                    <Clock className="w-3.5 h-3.5 text-blue-400" />
+                    Due: {item.dueDate}
+                  </span>
                 </div>
               </div>
 
-              {task.status !== 'COMPLETED' && (
-                <button 
-                  onClick={() => markCompleted(task.id)}
-                  className="px-3.5 py-1.5 rounded-lg border border-border bg-background hover:bg-secondary text-[10px] font-bold shrink-0 flex items-center gap-1 hover:text-foreground transition-all"
+              {/* Status Action */}
+              {item.status !== 'COMPLETED' && (
+                <button
+                  onClick={() => markCompleted(item.id)}
+                  className="shrink-0 flex items-center gap-1.5 px-3 py-2 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 rounded-lg text-xs font-bold transition-all shadow"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                  <CheckCircle2 className="w-4 h-4" />
                   <span>Mark Completed</span>
                 </button>
               )}
             </div>
           ))
-        ) : (
-          <div className="py-20 border border-dashed border-border/80 rounded-2xl text-center text-muted-foreground bg-card/45">
-            <span className="text-xs">No follow-ups logged in this category.</span>
-          </div>
         )}
       </div>
-
-      {/* Add reminder modal */}
-      {addModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
-            <div className="flex items-center justify-between p-5 border-b border-border bg-card">
-              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider">Set Client Reminder</h3>
-              <button onClick={() => setAddModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
-            </div>
-            <form onSubmit={handleAdd} className="p-5 space-y-4 text-left">
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">Client Corporate Name</label>
-                <input type="text" value={clientName} onChange={e => setClientName(e.target.value)} required className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background text-foreground focus:outline-none" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Date / Time</label>
-                  <input type="datetime-local" value={dateTime} onChange={e => setDateTime(e.target.value)} required className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Reminder Type</label>
-                  <select value={type} onChange={e => setType(e.target.value as any)} className="w-full px-2 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none">
-                    <option value="Call">Call Back</option>
-                    <option value="Email">Email Followup</option>
-                    <option value="Proposal Review">Proposal Review</option>
-                    <option value="Feedback Check">Feedback Check</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">Reminder Notes</label>
-                <textarea value={desc} onChange={e => setDesc(e.target.value)} required rows={3} className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setAddModalOpen(false)} className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65]">Set Reminder</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

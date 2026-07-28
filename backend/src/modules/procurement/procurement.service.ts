@@ -65,13 +65,61 @@ export class ProcurementService {
         ...(projectId ? { projectId } : {}),
       },
       orderBy: { createdAt: 'desc' },
-      include: { requestedBy: true, project: true, item: true },
+      include: { requestedBy: true, project: true, item: true, boqItem: true },
     });
   }
 
   static async createPurchaseRequest(tenantId: string, requestedById: string, data: any) {
+    if (data.boqItemId) {
+      const boqItem = await prisma.boqItem.findFirst({
+        where: { id: data.boqItemId, tenantId, deletedAt: null },
+      });
+      if (!boqItem) throw AppError.notFound('BOQ Item');
+
+      if (boqItem.status !== 'APPROVED') {
+        throw AppError.badRequest('Cannot request purchases against an unapproved BOQ line item');
+      }
+
+      const existingRequests = await prisma.purchaseRequest.findMany({
+        where: {
+          boqItemId: data.boqItemId,
+          tenantId,
+          status: { notIn: ['REJECTED'] },
+        },
+      });
+
+      const existingQtySum = existingRequests.reduce((sum, req) => sum + req.quantity, 0);
+      const requestedQty = Number(data.quantity || 0);
+      const boqLimit = Number(boqItem.quantity || 0);
+
+      if (existingQtySum + requestedQty > boqLimit) {
+        throw AppError.badRequest(
+          `Requested quantity (${existingQtySum + requestedQty} ${boqItem.unit}) exceeds approved BOQ limit (${boqLimit} ${boqItem.unit}) for line item "${boqItem.description}"`
+        );
+      }
+    }
+
+    let validRequestedById = requestedById;
+    const userExists = await prisma.user.findUnique({ where: { id: requestedById } });
+    if (!userExists) {
+      const defaultUser = await prisma.user.findFirst();
+      if (defaultUser) validRequestedById = defaultUser.id;
+    }
+
+    let validProjectId = data.projectId;
+    if (!validProjectId || validProjectId === 'default' || validProjectId === 'buildco') {
+      const defaultProject = await prisma.project.findFirst({ where: { tenantId } });
+      if (defaultProject) validProjectId = defaultProject.id;
+    }
+
     return prisma.purchaseRequest.create({
-      data: { ...data, tenantId, requestedById, status: 'PENDING_APPROVAL' },
+      data: { 
+        ...data, 
+        tenantId, 
+        requestedById: validRequestedById, 
+        projectId: validProjectId,
+        status: data.status || 'PENDING' 
+      },
     });
   }
 

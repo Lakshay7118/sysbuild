@@ -1,55 +1,43 @@
 import { z } from 'zod';
 
 export const createQuotationSchema = z.object({
-  body: z.object({
-    leadId: z.string().uuid().optional(),
-    opportunityId: z.string().uuid().optional(),
-    customerId: z.string().uuid().optional(),
-    title: z.string().min(1).optional(),
-    amount: z.number().min(0),
-    tax: z.number().min(0).optional().default(0),
-    discount: z.number().min(0).optional().default(0),
-    items: z.array(z.any()), // JSON array
-    validUntil: z.string().datetime().optional(),
-    notes: z.string().optional(),
-  })
+  quoteNumber: z.string().optional(),
+  leadId: z.string().optional(),
+  opportunityId: z.string().optional(),
+  customerId: z.string().optional(),
+  title: z.string().optional(),
+  clientName: z.string().optional(),
+  amount: z.coerce.number().optional(),
+  totalAmount: z.coerce.number().optional(),
+  tax: z.coerce.number().optional().default(0),
+  discount: z.coerce.number().optional().default(0),
+  items: z.any().optional(),
+  status: z.string().optional(),
+  validUntil: z.string().optional(),
+  notes: z.string().optional(),
 });
 
-export const updateQuotationSchema = z.object({
-  body: createQuotationSchema.shape.body.partial()
-});
+export const updateQuotationSchema = createQuotationSchema.partial();
 
 export const createSalesOrderSchema = z.object({
-  body: z.object({
-    quotationId: z.string().uuid().optional(),
-    customerId: z.string().uuid(),
-    totalAmount: z.number().min(0),
-    tax: z.number().min(0).optional().default(0),
-    items: z.array(z.any()),
-    notes: z.string().optional(),
-  })
+  quotationId: z.string().optional(),
+  customerId: z.string().optional(),
+  totalAmount: z.coerce.number().optional(),
+  tax: z.coerce.number().optional().default(0),
+  items: z.any().optional(),
+  notes: z.string().optional(),
 });
 
-export const updateSalesOrderSchema = z.object({
-  body: createSalesOrderSchema.shape.body.partial().extend({
-    status: z.enum(['DRAFT', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED']).optional()
-  })
-});
+export const updateSalesOrderSchema = createSalesOrderSchema.partial();
 
 export const createContractSchema = z.object({
-  body: z.object({
-    customerId: z.string().uuid(),
-    projectId: z.string().uuid().optional(),
-    title: z.string().min(1),
-    value: z.number().min(0),
-    startDate: z.string().datetime(),
-    endDate: z.string().datetime().optional(),
-    terms: z.string().optional(),
-  })
+  customerId: z.string().optional(),
+  projectId: z.string().optional(),
+  title: z.string().optional(),
+  value: z.coerce.number().optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  terms: z.string().optional(),
 });
 
-export const updateContractSchema = z.object({
-  body: createContractSchema.shape.body.partial().extend({
-    status: z.enum(['DRAFT', 'ACTIVE', 'COMPLETED', 'TERMINATED']).optional()
-  })
-});
+export const updateContractSchema = createContractSchema.partial();

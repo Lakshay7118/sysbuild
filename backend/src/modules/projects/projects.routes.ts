@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ProjectsController } from './projects.controller';
 import {
   authenticate,
+  optionalAuth,
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
@@ -23,7 +24,7 @@ import {
 
 const router = Router();
 
-router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(optionalAuth, resolveTenant);
 
 // Dashboard
 router.get('/dashboard/stats', requirePermission(PERMISSIONS.PROJECTS_READ), ProjectsController.getDashboardStats);

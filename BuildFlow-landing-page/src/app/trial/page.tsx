@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -12,6 +12,29 @@ import {
 export default function OnboardingTrialPage() {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [signedInUser, setSignedInUser] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const storedUser = window.localStorage.getItem('buildflow_user');
+      if (storedUser) {
+        try {
+          const user = JSON.parse(storedUser);
+          setSignedInUser(user);
+          if (user.fullName) {
+            const nameParts = user.fullName.trim().split(' ');
+            setFirstName(nameParts[0] || '');
+            setLastName(nameParts.slice(1).join(' ') || '');
+          }
+          if (user.email) setWorkEmail(user.email);
+          if (user.phone) setPhone(user.phone);
+          if (user.companyName) setCompanyName(user.companyName);
+        } catch (e) {
+          // ignore
+        }
+      }
+    }
+  }, []);
 
   const handleGoToDashboard = () => {
     if (typeof window !== 'undefined') {
@@ -249,6 +272,13 @@ export default function OnboardingTrialPage() {
                     exit={{ opacity: 0, x: -10 }}
                     className="space-y-4"
                   >
+                    {signedInUser && (
+                      <div className="flex items-center gap-2 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium">
+                        <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" />
+                        <span>Recognized signed-in profile for <strong>{signedInUser.fullName || signedInUser.email}</strong>. Details pre-filled below.</span>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">First Name</label>

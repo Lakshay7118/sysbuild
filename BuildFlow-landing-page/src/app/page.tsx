@@ -34,6 +34,68 @@ export default function LandingPage() {
     }
   }, []);
 
+  const [cmsData, setCmsData] = useState<any | null>(null);
+  const [isCmsDraftMode, setIsCmsDraftMode] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('cms_draft_mode') === 'true') {
+        setIsCmsDraftMode(true);
+      }
+
+      const handleMessage = (event: MessageEvent) => {
+        if (event.data && event.data.type === 'BUILDFLOW_CMS_DRAFT_SYNC') {
+          setCmsData({ sections: event.data.sections });
+        } else if (event.data && event.data.type === 'BUILDFLOW_CMS_SCROLL_TO') {
+          const el = document.getElementById(`section-${event.data.sectionId}`);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
+      };
+
+      window.addEventListener('message', handleMessage);
+      return () => window.removeEventListener('message', handleMessage);
+    }
+  }, []);
+
+  const notifySectionClick = (sectionId: string) => {
+    if (typeof window !== 'undefined' && isCmsDraftMode) {
+      window.parent.postMessage({ type: 'BUILDFLOW_CMS_SECTION_CLICK', sectionId }, '*');
+    }
+  };
+
+  useEffect(() => {
+    async function loadPublishedCms() {
+      try {
+        const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+        const res = await fetch(`${BACKEND_URL}/api/v1/public/website-pages/home/content`);
+        const json = await res.json();
+        if (json.success && json.data) {
+          setCmsData(json.data);
+        }
+      } catch (e) {
+        // use default content fallback
+      }
+    }
+    loadPublishedCms();
+  }, []);
+
+  const heroSection = cmsData?.sections?.find((s: any) => s.id === 'hero')?.data;
+  const clientLogosSection = cmsData?.sections?.find((s: any) => s.id === 'client-logos')?.data;
+  const statsSection = cmsData?.sections?.find((s: any) => s.id === 'stats')?.data;
+  const legacyOpsSection = cmsData?.sections?.find((s: any) => s.id === 'legacy-ops')?.data;
+  const featuresSection = cmsData?.sections?.find((s: any) => s.id === 'features')?.data;
+  const impactStatsSection = cmsData?.sections?.find((s: any) => s.id === 'impact-stats')?.data;
+  const caseStudiesSection = cmsData?.sections?.find((s: any) => s.id === 'case-studies')?.data;
+  const modulesSection = cmsData?.sections?.find((s: any) => s.id === 'modules')?.data;
+  const lifecycleSection = cmsData?.sections?.find((s: any) => s.id === 'lifecycle')?.data;
+  const aiCopilotSection = cmsData?.sections?.find((s: any) => s.id === 'ai-copilot')?.data;
+  const pricingSection = cmsData?.sections?.find((s: any) => s.id === 'pricing')?.data;
+  const faqSection = cmsData?.sections?.find((s: any) => s.id === 'faq')?.data;
+  const footerSection = cmsData?.sections?.find((s: any) => s.id === 'footer')?.data;
+
   const handleLogout = () => {
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('buildflow_user');
@@ -90,17 +152,54 @@ export default function LandingPage() {
   };
 
   // Real-time full-year calendar states & helpers
-  const todayObj = new Date();
-  const [viewYear, setViewYear] = useState<number>(todayObj.getFullYear());
-  const [viewMonth, setViewMonth] = useState<number>(todayObj.getMonth());
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    const y = todayObj.getFullYear();
-    const m = (todayObj.getMonth() + 1).toString().padStart(2, '0');
-    const d = todayObj.getDate().toString().padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  });
+  const [mounted, setMounted] = useState<boolean>(false);
+  const [viewYear, setViewYear] = useState<number>(2026);
+  const [viewMonth, setViewMonth] = useState<number>(6);
+  const [selectedDate, setSelectedDate] = useState<string>('2026-07-27');
   const [selectedTime, setSelectedTime] = useState<string>('11:30 AM');
   const [demoBooked, setDemoBooked] = useState<boolean>(false);
+  const [isBookingDemo, setIsBookingDemo] = useState<boolean>(false);
+
+  const handleBookDemo = async () => {
+    if (signedInUser) {
+      setIsBookingDemo(true);
+      try {
+        const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+        await fetch(`${BACKEND_URL}/api/v1/public/demos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: signedInUser.fullName || 'User',
+            email: signedInUser.email || 'user@example.com',
+            companyName: signedInUser.companyName || null,
+            phone: signedInUser.phone || null,
+            scheduledDate: selectedDate,
+            scheduledTime: selectedTime,
+          }),
+        });
+      } catch (e) {
+        // ignore network error
+      } finally {
+        setIsBookingDemo(false);
+        setDemoBooked(true);
+      }
+    } else {
+      if (typeof window !== 'undefined') {
+        window.location.href = `/signup?demoDate=${encodeURIComponent(selectedDate)}&demoTime=${encodeURIComponent(selectedTime)}`;
+      }
+    }
+  };
+
+  useEffect(() => {
+    setMounted(true);
+    const today = new Date();
+    setViewYear(today.getFullYear());
+    setViewMonth(today.getMonth());
+    const y = today.getFullYear();
+    const m = (today.getMonth() + 1).toString().padStart(2, '0');
+    const d = today.getDate().toString().padStart(2, '0');
+    setSelectedDate(`${y}-${m}-${d}`);
+  }, []);
 
   const MONTH_NAMES = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -124,11 +223,6 @@ export default function LandingPage() {
       setViewMonth(prev => prev + 1);
     }
   };
-
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const isTimeSlotPassed = (dateStr: string, timeSlotStr: string): boolean => {
     if (!mounted) return false;
@@ -195,7 +289,7 @@ export default function LandingPage() {
       <div className="absolute top-1/3 right-1/4 w-[600px] h-[600px] bg-cyan-500/5 rounded-full blur-[160px] pointer-events-none -z-10" />
 
       {/* 1. Header / Navbar */}
-      <header className="sticky top-0 z-40 w-full border-b border-slate-200/45 bg-white/70 backdrop-blur-xl shadow-sm shadow-slate-100/5">
+      <header id="section-navbar" onClick={() => notifySectionClick('navbar')} className={`sticky top-0 z-40 w-full border-b border-slate-200/45 bg-white/70 backdrop-blur-xl shadow-sm shadow-slate-100/5 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         <div className="w-full flex h-16 items-center justify-between px-6 md:px-12">
           
           {/* Logo */}
@@ -253,7 +347,7 @@ export default function LandingPage() {
       </header>
 
       {/* 2. Hero Section */}
-      <section className="relative w-full overflow-hidden border-b border-slate-200">
+      <section id="section-hero" onClick={() => notifySectionClick('hero')} className={`relative w-full overflow-hidden border-b border-slate-200 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         
         {/* Full-width Cinematic Video Background with glass overlays */}
         <div className="absolute inset-0 z-0">
@@ -279,7 +373,7 @@ export default function LandingPage() {
             className="inline-flex items-center space-x-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-600 shadow"
           >
             <span className="flex h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
-            <span>Sydney Head Office Active Database</span>
+            <span>{heroSection?.badgeText || "Sydney Head Office Active Database"}</span>
           </motion.div>
 
           {/* Headline */}
@@ -287,7 +381,11 @@ export default function LandingPage() {
             ref={heroTextRef}
             className="mx-auto max-w-5xl text-5xl sm:text-7xl font-black tracking-tight text-slate-900 leading-[1.1] transition-colors"
           >
-            Build Smarter. <span className="text-blue-600">Deliver Faster.</span>
+            {heroSection?.headline ? (
+              <span>{heroSection.headline}</span>
+            ) : (
+              <>Build Smarter. <span className="text-blue-600">Deliver Faster.</span></>
+            )}
           </h1>
 
           {/* Subtitle */}
@@ -295,7 +393,7 @@ export default function LandingPage() {
             ref={heroSubtextRef}
             className="mx-auto max-w-3xl text-base sm:text-lg text-slate-600 leading-relaxed font-light"
           >
-            A high-fidelity corporate ERP platform engineered for general builders and infrastructure contractors. Lock baseline BOQs, verify geofenced GPS check-ins, and approve double-signature procurement workflows.
+            {heroSection?.subtext || "A high-fidelity corporate ERP platform engineered for general builders and infrastructure contractors. Lock baseline BOQs, verify geofenced GPS check-ins, and approve double-signature procurement workflows."}
           </p>
 
           {/* Actions */}
@@ -305,11 +403,11 @@ export default function LandingPage() {
             transition={{ duration: 0.6, delay: 0.7 }}
             className="flex flex-wrap justify-center gap-4 pt-2"
           >
-            <Link href="#demo" className="btn-premium px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 group">
-              Book Live Demo <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
+            <Link href={heroSection?.primaryButtonLink || "#demo"} className="btn-premium px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 group">
+              {heroSection?.primaryButtonText || "Book Live Demo"} <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
             </Link>
-            <Link href="/signup" className="btn-premium px-6 py-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold rounded-xl">
-              14-Day Free Trial
+            <Link href={heroSection?.secondaryButtonLink || "/trial"} className="btn-premium px-6 py-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold rounded-xl">
+              {heroSection?.secondaryButtonText || "14-Day Free Trial"}
             </Link>
           </motion.div>
 
@@ -393,45 +491,44 @@ export default function LandingPage() {
       </section>
 
       {/* 3. Trusted By & Live Stats */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 text-center border-b border-slate-200">
+      <section id="section-client-logos" onClick={() => notifySectionClick('client-logos')} className={`mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 text-center border-b border-slate-200 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         <div className="space-y-8">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-            Integrated by Leading Developers & General Contractors
+            {clientLogosSection?.title || "Integrated by Leading Developers & General Contractors"}
           </span>
           
           {/* Logo labels */}
           <div className="flex flex-wrap justify-center items-center gap-8 md:gap-16 opacity-60 grayscale">
-            <span className="text-base font-black tracking-widest text-slate-800">APEX INFINITY</span>
-            <span className="text-base font-black tracking-widest text-slate-800">SYNERGY BUILDERS</span>
-            <span className="text-base font-black tracking-widest text-slate-800">HARBOURFRONT LTD</span>
-            <span className="text-base font-black tracking-widest text-slate-800">METRO RAIL CO</span>
+            {(clientLogosSection?.logos || [
+              { name: "APEX INFINITY" },
+              { name: "SYNERGY BUILDERS" },
+              { name: "HARBOURFRONT LTD" },
+              { name: "METRO RAIL CO" }
+            ]).map((logo: any, idx: number) => (
+              <span key={idx} className="text-base font-black tracking-widest text-slate-800">{logo.name}</span>
+            ))}
           </div>
 
           {/* Animated Statistics */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-10 border-t border-slate-100 text-left">
-            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
-              <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Active projects managed</span>
-              <h3 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 font-mono">1,480+</h3>
-            </div>
-            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
-              <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Total procurement tracked</span>
-              <h3 className="text-2xl sm:text-3xl font-black text-blue-600 mt-1 font-mono">$1.2B+</h3>
-            </div>
-            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
-              <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Geolocated crews active</span>
-              <h3 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 font-mono">24,500+</h3>
-            </div>
-            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
-              <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Concrete pours verified</span>
-              <h3 className="text-2xl sm:text-3xl font-black text-blue-600 mt-1 font-mono">180K+</h3>
-            </div>
+          <div id="section-stats" onClick={(e) => { e.stopPropagation(); notifySectionClick('stats'); }} className={`grid grid-cols-2 md:grid-cols-4 gap-6 pt-10 border-t border-slate-100 text-left ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
+            {(statsSection?.items || [
+              { label: "Active projects managed", value: "1,480+" },
+              { label: "Total procurement tracked", value: "$1.2B+" },
+              { label: "Geolocated crews active", value: "24,500+" },
+              { label: "Concrete pours verified", value: "180K+" }
+            ]).map((st: any, i: number) => (
+              <div key={i} className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
+                <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">{st.label}</span>
+                <h3 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 font-mono">{st.value}</h3>
+              </div>
+            ))}
           </div>
 
         </div>
       </section>
 
       {/* 4. Construction Problems Visual Comparison */}
-      <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8 border-b border-slate-200">
+      <section id="section-legacy-ops" onClick={() => notifySectionClick('legacy-ops')} className={`mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8 border-b border-slate-200 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
             Stop Operating on Fragmented Data
@@ -454,7 +551,7 @@ export default function LandingPage() {
                 transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.2 }}
                 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight uppercase"
               >
-                LEGACY OPERATIONS
+                {legacyOpsSection?.headline || "LEGACY OPERATIONS"}
               </motion.h3>
               
               <motion.p 
@@ -464,7 +561,7 @@ export default function LandingPage() {
                 transition={{ duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94], delay: 0.4 }}
                 className="text-base text-slate-500 leading-relaxed font-light"
               >
-                Manual logs, unverified Excel inputs, and unstructured group chats create administrative drag and project cost overruns.
+                {legacyOpsSection?.subtext || "Manual logs, unverified Excel inputs, and unstructured group chats create administrative drag and project cost overruns."}
               </motion.p>
               
               <ul className="space-y-4">
@@ -477,7 +574,7 @@ export default function LandingPage() {
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-blue-600 flex-shrink-0" />
                   <span className="text-sm sm:text-[15px] text-slate-600 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
-                    <strong className="font-bold text-slate-900">Excel Estimates:</strong> Formula copy-paste bugs leading to 15% concrete overruns.
+                    <strong className="font-bold text-slate-900">{legacyOpsSection?.bullet1Title || "Excel Estimates"}:</strong> {legacyOpsSection?.bullet1Desc || "Formula copy-paste bugs leading to 15% concrete overruns."}
                   </span>
                 </motion.li>
                 <motion.li 
@@ -489,7 +586,7 @@ export default function LandingPage() {
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-blue-600 flex-shrink-0" />
                   <span className="text-sm sm:text-[15px] text-slate-600 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
-                    <strong className="font-bold text-slate-900">WhatsApp Diaries:</strong> Critical structural pour logs and crane status warnings buried in chat threads.
+                    <strong className="font-bold text-slate-900">{legacyOpsSection?.bullet2Title || "WhatsApp Diaries"}:</strong> {legacyOpsSection?.bullet2Desc || "Critical structural pour logs and crane status warnings buried in chat threads."}
                   </span>
                 </motion.li>
                 <motion.li 
@@ -501,7 +598,7 @@ export default function LandingPage() {
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-blue-600 flex-shrink-0" />
                   <span className="text-sm sm:text-[15px] text-slate-600 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
-                    <strong className="font-bold text-slate-900">Lost Paper Tickets:</strong> Subcontractor site delivery dockets signed on crumpled pads with no signatures audit.
+                    <strong className="font-bold text-slate-900">{legacyOpsSection?.bullet3Title || "Lost Paper Tickets"}:</strong> {legacyOpsSection?.bullet3Desc || "Subcontractor site delivery dockets signed on crumpled pads with no signatures audit."}
                   </span>
                 </motion.li>
                 <motion.li 
@@ -513,7 +610,7 @@ export default function LandingPage() {
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-300 mt-2 transition-colors duration-300 group-hover:bg-blue-600 flex-shrink-0" />
                   <span className="text-sm sm:text-[15px] text-slate-600 transition-colors duration-300 group-hover:text-slate-800 leading-relaxed">
-                    <strong className="font-bold text-slate-900">Manual Roster Logs:</strong> Hand-written labor registers lead to wage payment errors and billing disputes.
+                    <strong className="font-bold text-slate-900">{legacyOpsSection?.bullet4Title || "Manual Roster Logs"}:</strong> {legacyOpsSection?.bullet4Desc || "Hand-written labor registers lead to wage payment errors and billing disputes."}
                   </span>
                 </motion.li>
               </ul>
@@ -527,7 +624,7 @@ export default function LandingPage() {
               >
                 <div className="inline-flex items-center gap-2 border border-red-200 bg-red-50/50 text-red-700 px-3.5 py-2 rounded-xl text-xs font-bold font-mono tracking-wider uppercase">
                   <span className="flex h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-                  <span>Typical Impact: 8-12% Budget Variance</span>
+                  <span>{legacyOpsSection?.impactBadge || "Typical Impact: 8-12% Budget Variance"}</span>
                 </div>
               </motion.div>
             </div>
@@ -545,8 +642,8 @@ export default function LandingPage() {
                   animate={{ y: [0, -3, 0] }}
                   transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
                   whileHover={{ scale: 1.03 }}
-                  src="/legacy_operations.png" 
-                  alt="Messy desk with paper clipboards and calculator" 
+                  src={legacyOpsSection?.imageUrl || "/legacy_operations.png"} 
+                  alt="Legacy construction operations" 
                   className="w-full h-full object-cover rounded-[24px] shadow-2xl transition-shadow duration-300 hover:shadow-slate-300/80"
                 />
               </motion.div>
@@ -1427,6 +1524,7 @@ export default function LandingPage() {
 
                 {/* Full Dynamic Month Grid */}
                 {(() => {
+                  const todayObj = new Date();
                   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
                   const firstDayIndex = new Date(viewYear, viewMonth, 1).getDay(); // 0 = Sun
                   const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
@@ -1497,7 +1595,7 @@ export default function LandingPage() {
                 <div className="space-y-2.5">
                   <div className="flex justify-between items-center text-xs font-bold text-slate-500">
                     <span>Select Time Slot</span>
-                    <span className="text-[10px] text-slate-400 font-normal">
+                    <span suppressHydrationWarning className="text-[10px] text-slate-400 font-normal">
                       Date: {selectedDate}
                     </span>
                   </div>
@@ -1530,15 +1628,17 @@ export default function LandingPage() {
 
                 <button
                   type="button"
-                  disabled={isTimeSlotPassed(selectedDate, selectedTime)}
-                  onClick={() => {
-                    if (typeof window !== 'undefined') {
-                      window.location.href = `/signup?demoDate=${encodeURIComponent(selectedDate)}&demoTime=${encodeURIComponent(selectedTime)}`;
-                    }
-                  }}
-                  className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-colors"
+                  disabled={isTimeSlotPassed(selectedDate, selectedTime) || isBookingDemo}
+                  onClick={handleBookDemo}
+                  className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-colors flex items-center justify-center gap-2"
                 >
-                  Confirm & Proceed to Sign Up
+                  {isBookingDemo ? (
+                    <span>Scheduling Demo...</span>
+                  ) : signedInUser ? (
+                    <span>Confirm & Schedule Demo</span>
+                  ) : (
+                    <span>Confirm & Proceed to Sign Up</span>
+                  )}
                 </button>
               </div>
             )}
@@ -1548,16 +1648,16 @@ export default function LandingPage() {
       </section>
 
       {/* FAQ Section */}
-      <section id="faq" className="mx-auto max-w-4xl px-4 py-24 sm:px-6 lg:px-8 border-t border-slate-200">
+      <section id="section-faq" onClick={() => notifySectionClick('faq')} className={`mx-auto max-w-4xl px-4 py-24 sm:px-6 lg:px-8 border-t border-slate-200 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         
         <div className="text-center mb-16">
           <h2 className="text-3xl font-extrabold text-slate-900 sm:text-4xl flex justify-center items-center gap-2">
-            <HelpCircle className="h-8 w-8 text-blue-600" /> Frequently Asked Questions
+            <HelpCircle className="h-8 w-8 text-blue-600" /> {faqSection?.title || "Frequently Asked Questions"}
           </h2>
         </div>
 
         <div className="space-y-4">
-          {[
+          {(faqSection?.items || [
             {
               q: "How does the Tenant Isolation guarantee data safety?",
               a: "BuildFlow filters all database fetches at the query layer using a context-injected company ID. Even if query filters are omitted by accident, the core middleware enforces strict scope isolation to ensure company A can never read or write records belonging to company B."
@@ -1574,7 +1674,7 @@ export default function LandingPage() {
               q: "Does BuildFlow require a native mobile app download?",
               a: "No. BuildFlow is built as a highly responsive web application. Site engineers, store managers, and safety wardens can access all core features (camera attachments, GPS attendance marking, DPR inputs) directly from any mobile browser, saving installation and maintenance overheads."
             }
-          ].map((item, index) => (
+          ]).map((item: any, index: number) => (
             <div 
               key={index} 
               className="border border-slate-200 bg-white rounded-xl overflow-hidden shadow-sm"
@@ -1583,7 +1683,7 @@ export default function LandingPage() {
                 onClick={() => setOpenFaq(openFaq === index ? null : index)}
                 className="w-full flex items-center justify-between p-5 text-left font-bold text-sm text-slate-800 hover:text-blue-600 transition-colors"
               >
-                <span>{item.q}</span>
+                <span>{item.q || item.question}</span>
                 <ChevronRight className={`h-4 w-4 transition-transform ${openFaq === index ? 'rotate-90 text-blue-600' : 'text-slate-450'}`} />
               </button>
               
@@ -1596,7 +1696,7 @@ export default function LandingPage() {
                     transition={{ duration: 0.2 }}
                     className="border-t border-slate-100 bg-slate-50/50"
                   >
-                    <p className="p-5 text-xs text-slate-500 leading-relaxed font-light">{item.a}</p>
+                    <p className="p-5 text-xs text-slate-500 leading-relaxed font-light">{item.a || item.answer}</p>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -1606,14 +1706,14 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white py-12">
+      <footer id="section-footer" onClick={() => notifySectionClick('footer')} className={`border-t border-slate-200 bg-white py-12 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6 text-slate-450 text-xs">
           
           <div className="flex items-center space-x-2">
             <div className="h-6 w-6 rounded bg-blue-600 text-white flex items-center justify-center font-bold">
               <Building2 className="h-3.5 w-3.5" />
             </div>
-            <span className="font-bold text-slate-700">BuildFlow ERP</span>
+            <span className="font-bold text-slate-700">{footerSection?.companyName || "BuildFlow ERP"}</span>
           </div>
 
           <div className="flex flex-wrap justify-center gap-6 font-semibold">
@@ -1625,7 +1725,7 @@ export default function LandingPage() {
           </div>
 
           <div>
-            &copy; {new Date().getFullYear()} BuildFlow ERP Pty Ltd. All rights reserved.
+            &copy; {new Date().getFullYear()} {footerSection?.copyrightText || "BuildFlow ERP Pty Ltd. All rights reserved."}
           </div>
         </div>
       </footer>

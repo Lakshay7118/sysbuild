@@ -18,15 +18,21 @@ export function auditLog(entity: string) {
 
     res.json = function (body: any) {
       // Log audit asynchronously after response
-      if (body?.success && req.user && req.tenantId) {
+      if (body?.success && req.tenantId) {
         const action = mapMethodToAction(req.method);
         const entityId = req.params.id || body?.data?.id || null;
 
-        prisma.auditLog
-          .create({
+        const logAudit = async () => {
+          let validUserId: string | undefined = undefined;
+          if (req.user?.userId && req.user.userId !== 'usr_superadmin') {
+            const existing = await prisma.user.findUnique({ where: { id: req.user.userId } });
+            if (existing) validUserId = existing.id;
+          }
+
+          await prisma.auditLog.create({
             data: {
-              tenantId: req.tenantId,
-              userId: req.user.userId,
+              tenantId: req.tenantId!,
+              userId: validUserId,
               action,
               entity,
               entityId: entityId || undefined,
@@ -39,10 +45,12 @@ export function auditLog(entity: string) {
                 statusCode: res.statusCode,
               },
             },
-          })
-          .catch((err) => {
-            logger.error({ err }, 'Failed to write audit log');
           });
+        };
+
+        logAudit().catch((err) => {
+          logger.error({ err }, 'Failed to write audit log');
+        });
       }
 
       return originalJson(body);

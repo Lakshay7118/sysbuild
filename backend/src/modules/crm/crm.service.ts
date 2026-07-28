@@ -49,13 +49,26 @@ export class CrmService {
     return lead;
   }
 
-  static async createLead(tenantId: string, data: any, ownerId: string) {
+  static async createLead(tenantId: string, data: any, ownerId?: string) {
+    let validOwnerId: string | undefined = undefined;
+    if (ownerId) {
+      const existingUser = await prisma.user.findUnique({ where: { id: ownerId } });
+      if (existingUser) {
+        validOwnerId = existingUser.id;
+      }
+    }
+
+    const { ownerName, value, employee, ...cleanData } = data;
+
     return prisma.crmLead.create({
       data: {
-        ...data,
-        estimatedValue: data.estimatedValue ? Number(data.estimatedValue) : undefined,
+        ...cleanData,
+        companyName: data.companyName || 'New Lead',
+        contactPerson: data.contactPerson || data.ownerName || 'Contact Person',
+        email: data.email || 'lead@example.com',
+        estimatedValue: data.estimatedValue ? Number(data.estimatedValue) : data.value ? Number(data.value) : undefined,
         tenantId,
-        ownerId,
+        ownerId: validOwnerId,
       },
     });
   }
@@ -291,13 +304,44 @@ export class CrmService {
     });
   }
 
-  static async createActivity(tenantId: string, data: any, userId: string) {
+  static async createActivity(tenantId: string, data: any, userId?: string) {
+    let validUserId: string | undefined = undefined;
+    if (userId) {
+      const existingUser = await prisma.user.findUnique({ where: { id: userId } });
+      if (existingUser) {
+        validUserId = existingUser.id;
+      }
+    }
+
+    if (!validUserId) {
+      const fallbackUser = await prisma.user.findFirst();
+      if (fallbackUser) {
+        validUserId = fallbackUser.id;
+      }
+    }
+
+    if (!validUserId) {
+      throw AppError.badRequest('A valid user is required to record a CRM activity.');
+    }
+
+    const descriptionText = [
+      data.description || '',
+      data.contactName ? `Client Contact: ${data.contactName}` : '',
+      data.meetLink ? `Google Meet: ${data.meetLink}` : '',
+      data.members ? `Members: ${Array.isArray(data.members) ? data.members.join(', ') : data.members}` : ''
+    ].filter(Boolean).join(' | ');
+
     return prisma.crmActivity.create({
       data: {
-        ...data,
-        dueDate: data.dueDate ? new Date(data.dueDate) : undefined,
-        userId,
         tenantId,
+        subject: data.subject || 'Client Meeting',
+        type: data.type || 'MEETING',
+        description: descriptionText || undefined,
+        dueDate: data.dueDate ? new Date(data.dueDate) : undefined,
+        status: data.status || 'PENDING',
+        userId: validUserId,
+        leadId: data.leadId || undefined,
+        opportunityId: data.opportunityId || undefined,
       },
     });
   }
@@ -309,6 +353,32 @@ export class CrmService {
     return prisma.crmActivity.update({
       where: { id },
       data: { status: 'COMPLETED' },
+    });
+  }
+
+  static async updateActivity(tenantId: string, id: string, data: any) {
+    const descriptionText = [
+      data.description || '',
+      data.contactName ? `Client Contact: ${data.contactName}` : '',
+      data.meetLink ? `Google Meet: ${data.meetLink}` : '',
+      data.members ? `Members: ${Array.isArray(data.members) ? data.members.join(', ') : data.members}` : ''
+    ].filter(Boolean).join(' | ');
+
+    return prisma.crmActivity.update({
+      where: { id },
+      data: {
+        subject: data.subject || undefined,
+        type: data.type || undefined,
+        description: descriptionText || undefined,
+        dueDate: data.dueDate ? new Date(data.dueDate) : undefined,
+        status: data.status || undefined,
+      },
+    });
+  }
+
+  static async deleteActivity(tenantId: string, id: string) {
+    return prisma.crmActivity.delete({
+      where: { id },
     });
   }
 
