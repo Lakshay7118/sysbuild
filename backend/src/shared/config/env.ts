@@ -30,6 +30,7 @@ const envSchema = z.object({
   APP_NAME: z.string().default('BuildFlow ERP'),
   APP_URL: z.string().default('http://localhost:4000'),
   FRONTEND_URL: z.string().default('http://localhost:3001'),
+  LANDING_PAGE_URL: z.string().default('http://localhost:3000'),
 
   RAZORPAY_KEY_ID: z.string().default('rzp_test_buildflow_key'),
   RAZORPAY_KEY_SECRET: z.string().default('buildflow_razorpay_secret_12345'),

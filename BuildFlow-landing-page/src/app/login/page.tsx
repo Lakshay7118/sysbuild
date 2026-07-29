@@ -8,6 +8,8 @@ import {
   Terminal, Briefcase, Eye, EyeOff, Globe, Sparkles
 } from 'lucide-react';
 
+import { getErpRedirectUrl } from '@/config/api';
+
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,12 +39,7 @@ export default function LoginPage() {
       };
       window.localStorage.setItem('buildflow_user', JSON.stringify(userProfile));
 
-      const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      if (isLocalhost) {
-        window.location.href = `http://localhost:3001${targetPath}`;
-      } else {
-        window.location.href = targetPath;
-      }
+      window.location.href = getErpRedirectUrl(targetPath);
     }
   };
 

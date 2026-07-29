@@ -8,6 +8,8 @@ import {
   Terminal, Globe, Sparkles, Phone, User, CheckCircle2, RefreshCw, Calendar
 } from 'lucide-react';
 
+import { API_BASE_URL, getErpRedirectUrl } from '@/config/api';
+
 const COUNTRIES = [
   { name: 'India', code: 'IN', phoneCode: '+91' },
   { name: 'Australia', code: 'AU', phoneCode: '+61' },
@@ -21,12 +23,7 @@ export default function SignupPage() {
 
   const handleGoToDashboard = () => {
     if (typeof window !== 'undefined') {
-      const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      if (isLocalhost) {
-        window.location.href = 'http://localhost:3001/buildco';
-      } else {
-        window.location.href = '/buildco';
-      }
+      window.location.href = getErpRedirectUrl('/buildco');
     }
   };
 
@@ -82,11 +79,10 @@ export default function SignupPage() {
     setIsSubmitting(true);
 
     try {
-      const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
       const fullName = `${firstName} ${lastName}`.trim();
       const phone = `${phoneCode} ${mobileNumber}`.trim();
 
-      const res = await fetch(`${BACKEND_URL}/api/v1/public/signups`, {
+      const res = await fetch(`${API_BASE_URL}/public/signups`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
