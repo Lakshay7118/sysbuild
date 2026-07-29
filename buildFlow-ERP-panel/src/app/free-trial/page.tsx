@@ -35,6 +35,8 @@ const AVAILABLE_MODULES = [
   { id: 'documents', label: 'Document Vault & Approvals' },
 ];
 
+import { API_BASE_URL } from '@/config/api';
+
 export default function FreeTrialPage() {
   const [formData, setFormData] = useState({
     companyName: '',
@@ -86,7 +88,7 @@ export default function FreeTrialPage() {
     setLoading(true);
 
     try {
-      const res = await fetch('http://localhost:4000/api/v1/public/enquiries', {
+      const res = await fetch(`${API_BASE_URL}/public/enquiries`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

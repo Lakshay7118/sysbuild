@@ -9,6 +9,8 @@ import {
   Briefcase, Calendar, CheckCircle2, LayoutDashboard, Database, Clock
 } from 'lucide-react';
 
+import { API_BASE_URL, getErpRedirectUrl } from '@/config/api';
+
 export default function OnboardingTrialPage() {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -38,12 +40,7 @@ export default function OnboardingTrialPage() {
 
   const handleGoToDashboard = () => {
     if (typeof window !== 'undefined') {
-      const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      if (isLocalhost) {
-        window.location.href = 'http://localhost:3001/buildco';
-      } else {
-        window.location.href = '/buildco';
-      }
+      window.location.href = getErpRedirectUrl('/buildco');
     }
   };
 
@@ -119,7 +116,7 @@ export default function OnboardingTrialPage() {
         source: 'Landing Page Onboarding Wizard',
       };
 
-      const res = await fetch('http://localhost:4000/api/v1/public/enquiries', {
+      const res = await fetch(`${API_BASE_URL}/public/enquiries`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

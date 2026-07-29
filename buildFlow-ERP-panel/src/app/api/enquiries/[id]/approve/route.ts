@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { API_BASE_URL } from '@/config/api';
 
 export async function POST(
   request: Request,
@@ -7,9 +8,8 @@ export async function POST(
   try {
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
-    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
 
-    const response = await fetch(`${backendUrl}/api/v1/enquiries/${id}/approve`, {
+    const response = await fetch(`${API_BASE_URL}/enquiries/${id}/approve`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

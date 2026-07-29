@@ -8,6 +8,8 @@ import {
   Terminal, Briefcase, Eye, EyeOff, Globe, Sparkles
 } from 'lucide-react';
 
+import { getErpRedirectUrl } from '@/config/api';
+
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,6 +30,7 @@ export default function LoginPage() {
     }
     
     if (typeof window !== 'undefined') {
+<<<<<<< HEAD
       const namePart = email.split('@')[0];
       const fullName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
       const userProfile = {
@@ -43,6 +46,9 @@ export default function LoginPage() {
       } else {
         window.location.href = targetPath;
       }
+=======
+      window.location.href = getErpRedirectUrl(targetPath);
+>>>>>>> lm
     }
   };
 
