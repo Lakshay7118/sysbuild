@@ -159,13 +159,20 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       slug: 'procurement',
       icon: ShoppingCart,
       submodules: [
+        { name: 'Dashboard', slug: 'dashboard' },
         { name: 'Purchase Requests', slug: 'purchase-requests' },
         { name: 'Purchase Orders', slug: 'purchase-orders' },
+        { name: 'GRN', slug: 'grn' },
+        { name: '3-Way Match', slug: 'three-way-match' },
+        { name: 'Quotations', slug: 'quotations' },
+        { name: 'Vendor Bills', slug: 'vendor-bills' },
         { name: 'Vendors', slug: 'vendors' },
+        { name: 'Returns', slug: 'returns' },
         { name: 'Inventory', slug: 'inventory' },
         { name: 'Warehouse', slug: 'warehouse' }
       ]
     },
+
     {
       name: 'Resources',
       slug: 'resources',
