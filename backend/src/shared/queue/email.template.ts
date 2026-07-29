@@ -1,3 +1,5 @@
+import { env } from '../config/env';
+
 export interface WelcomeEmailPayload {
   companyName: string;
   contactPerson: string;
@@ -22,7 +24,7 @@ const BASE_STYLES = `
 `;
 
 export function generateWelcomeEmailHtml(data: WelcomeEmailPayload): string {
-  const loginUrl = `http://localhost:3001/${data.slug}`;
+  const loginUrl = `${env.FRONTEND_URL.replace(/\/$/, '')}/${data.slug}`;
 
   return `
 <!DOCTYPE html>

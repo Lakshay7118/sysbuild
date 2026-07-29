@@ -29,17 +29,66 @@ import { publicSubscriptionRouter } from './modules/subscription/subscription.ro
 
 const app = express();
 
-// ─── Security Headers ───────────────────────────────────────────────────────
-app.use(helmet());
-
 // ─── CORS ────────────────────────────────────────────────────────────────────
+const rawOrigins = [
+  ...(env.CORS_ORIGIN || '').split(','),
+  env.FRONTEND_URL,
+  env.LANDING_PAGE_URL,
+];
+
+const allowedOrigins = Array.from(
+  new Set(
+    rawOrigins
+      .map((s) => s.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, ''))
+      .filter(Boolean)
+  )
+);
+
+const corsOptions: cors.CorsOptions = {
+  origin: (requestOrigin, callback) => {
+    if (!requestOrigin) return callback(null, true);
+
+    const cleanOrigin = requestOrigin.trim().replace(/\/+$/, '');
+
+    const isAllowed =
+      allowedOrigins.includes('*') ||
+      allowedOrigins.includes(cleanOrigin) ||
+      env.NODE_ENV === 'development' ||
+      cleanOrigin.startsWith('http://localhost:') ||
+      cleanOrigin.startsWith('http://127.0.0.1:');
+
+    if (isAllowed) {
+      return callback(null, true);
+    }
+
+    logger.warn({ origin: requestOrigin, allowedOrigins }, 'CORS request blocked');
+    return callback(null, false);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'x-tenant-id',
+    'x-org-id',
+    'x-request-id',
+    'x-forwarded-for',
+    'user-agent',
+    'idempotency-key',
+    'accept',
+    'origin',
+  ],
+  exposedHeaders: ['x-request-id'],
+  optionsSuccessStatus: 200,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
+
+// ─── Security Headers ───────────────────────────────────────────────────────
 app.use(
-  cors({
-    origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-id', 'x-request-id'],
-    exposedHeaders: ['x-request-id'],
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 );
 
