@@ -172,11 +172,18 @@ export class EnquiryService {
 
     const result = await prisma.$transaction(async (tx) => {
       // 1. Create Tenant Company
+      const now = new Date();
+      const trialEnd = new Date(now);
+      trialEnd.setDate(trialEnd.getDate() + 14);
+
       const tenant = await tx.tenant.create({
         data: {
           name: enquiry.companyName,
           slug: tenantSlug,
-          subscriptionTier: 'pro',
+          subscriptionTier: 'free',
+          trialStartDate: now,
+          trialEndDate: trialEnd,
+          trialConverted: false,
           settings: {
             industry: enquiry.industry,
             companySize: enquiry.companySize,

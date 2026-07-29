@@ -28,6 +28,15 @@ export default function LoginPage() {
     }
     
     if (typeof window !== 'undefined') {
+      const namePart = email.split('@')[0];
+      const fullName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
+      const userProfile = {
+        fullName,
+        email: email,
+        signedInAt: new Date().toISOString(),
+      };
+      window.localStorage.setItem('buildflow_user', JSON.stringify(userProfile));
+
       const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
       if (isLocalhost) {
         window.location.href = `http://localhost:3001${targetPath}`;

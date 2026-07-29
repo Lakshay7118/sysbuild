@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useErpStore } from '@/store/useErpStore';
 import { usePathname, useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
+import { useLayoutStore } from '@/store/layout.store';
 import {
   Search,
   Bell,
@@ -19,8 +20,13 @@ import {
   Receipt,
   FileSpreadsheet,
   AlertCircle,
-  HelpCircle
+  HelpCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Sun,
+  Moon
 } from 'lucide-react';
+import { SuperAdminAiDrawer } from '@/components/admin/super-admin-ai-drawer';
 import { cn } from '@/lib/utils';
 
 export function Topbar() {
@@ -28,6 +34,26 @@ export function Topbar() {
   const pathname = usePathname();
   const params = useParams();
   const slug = params.orgSlug as string || 'buildco';
+  const { sidebarCollapsed, toggleSidebar } = useLayoutStore();
+
+  const [darkMode, setDarkMode] = useState(false);
+  const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setDarkMode(document.documentElement.classList.contains('dark'));
+    }
+  }, []);
+
+  const toggleDarkMode = () => {
+    if (darkMode) {
+      document.documentElement.classList.remove('dark');
+      setDarkMode(false);
+    } else {
+      document.documentElement.classList.add('dark');
+      setDarkMode(true);
+    }
+  };
 
   // Zustand Store states
   const {
@@ -83,7 +109,6 @@ export function Topbar() {
 
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between h-16 px-6 bg-card border-b border-border select-none text-left shadow-sm">
-      
       {/* Left section: Top tabs & Project Switcher (Hidden on Super Admin pages) */}
       {!isAdminPage ? (
         <div className="flex items-center gap-6">
@@ -149,18 +174,21 @@ export function Topbar() {
         <div />
       )}
 
-      {/* Middle section: Global Search Bar - rounded-full design like SS */}
-      <div className="hidden lg:flex items-center w-full max-w-xs relative pl-4">
-        <Search className="absolute left-7 top-2.5 h-4 w-4 text-muted-foreground" />
+      {/* Middle section: Global Search Bar - Expanded Prominent Design */}
+      <div className={cn(
+        "hidden md:flex items-center w-full relative transition-all duration-200",
+        isAdminPage ? "max-w-xl lg:max-w-2xl mx-4" : "max-w-sm lg:max-w-md pl-4"
+      )}>
+        <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <input
           type="text"
-          placeholder="Search data..."
+          placeholder={isAdminPage ? "Search platform tenants, website CMS, demo schedules, user signups..." : "Search data..."}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-9 pr-4 py-2 text-xs rounded-full border border-border bg-[#EDF2F9]/50 dark:bg-background/50 text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:bg-background"
+          className="w-full pl-10 pr-4 py-2 text-xs rounded-full border border-border bg-[#EDF2F9]/60 dark:bg-background/60 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 focus:bg-background shadow-xs transition-all"
         />
         {searchQuery.trim() !== '' && (
-          <div className="absolute top-12 left-4 w-80 rounded-xl border border-border bg-card shadow-2xl z-50 p-2 text-xs text-foreground max-h-80 overflow-y-auto">
+          <div className="absolute top-12 left-0 w-full rounded-2xl border border-border bg-card shadow-2xl z-50 p-2 text-xs text-foreground max-h-80 overflow-y-auto">
             <div className="px-2 py-1 text-[9px] uppercase font-bold text-muted-foreground tracking-wider border-b border-border mb-1">Search Results</div>
             {(() => {
               const dataset = [
@@ -204,40 +232,6 @@ export function Topbar() {
 
       {/* Right section: Switchers, Alert Bell, Help, Settings, Profile */}
       <div className="flex items-center gap-3">
-        {/* Role Simulator */}
-        <div className="relative">
-          <button
-            onClick={() => setRoleOpen(!roleOpen)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 transition-all"
-          >
-            <ShieldCheck className="h-4 w-4 text-amber-500" />
-            <span className="hidden sm:inline">Simulate: </span>
-            <span className="max-w-[100px] truncate">{getRoleLabel(simulatedRole)}</span>
-            <ChevronDown className="h-3 w-3" />
-          </button>
-
-          {roleOpen && (
-            <div className="absolute right-0 mt-2 w-52 rounded-xl border border-border bg-card shadow-2xl z-30 p-1">
-              <div className="px-3 py-1 border-b border-border text-[9px] uppercase font-bold text-muted-foreground tracking-wider mb-1">
-                Select Clearance
-              </div>
-              {(['SUPER_ADMIN', 'OWNER', 'PM', 'SITE_ENG'] as const).map((r) => (
-                <button
-                  key={r}
-                  onClick={() => handleRoleSelect(r)}
-                  className={cn(
-                    "flex items-center justify-between w-full px-3 py-2 text-xs rounded-lg hover:bg-secondary text-left transition-all",
-                    simulatedRole === r ? "text-primary font-bold bg-primary/5" : "text-muted-foreground"
-                  )}
-                >
-                  <span>{getRoleLabel(r)}</span>
-                  {simulatedRole === r && <Check className="h-4 w-4 text-primary" />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
         {/* Notification Bell */}
         <div className="relative">
           <button
@@ -297,11 +291,30 @@ export function Topbar() {
           <Settings className="h-4 w-4" />
         </button>
 
+        {/* Light / Dark Mode Theme Switcher */}
+        <button
+          onClick={toggleDarkMode}
+          className="p-2 rounded-full border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+          title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        >
+          {darkMode ? (
+            <Sun className="h-4 w-4 text-amber-500" />
+          ) : (
+            <Moon className="h-4 w-4 text-muted-foreground" />
+          )}
+        </button>
+
         {/* AI copilot quick launcher */}
         <button
-          onClick={() => router.push(`/${slug}/ai-copilot`)}
-          className="p-2 rounded-full border border-primary/20 bg-primary/5 hover:bg-primary/15 text-primary transition-all animate-pulse"
-          title="AI Assistant"
+          onClick={() => {
+            if (isAdminPage) {
+              setIsAiDrawerOpen(true);
+            } else {
+              router.push(`/${slug}/ai-copilot`);
+            }
+          }}
+          className="p-2 rounded-full border border-primary/20 bg-primary/5 hover:bg-primary/15 text-primary transition-all animate-pulse cursor-pointer"
+          title="Super Admin AI Assistant"
         >
           <Sparkles className="h-4 w-4" />
         </button>
@@ -313,6 +326,12 @@ export function Topbar() {
           </div>
         </div>
       </div>
+
+      {/* Super Admin AI Assistant Slide-Over Drawer */}
+      <SuperAdminAiDrawer
+        isOpen={isAiDrawerOpen}
+        onClose={() => setIsAiDrawerOpen(false)}
+      />
     </header>
   );
 }

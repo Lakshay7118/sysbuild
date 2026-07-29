@@ -7,6 +7,8 @@ import { env } from '../../shared/config/env';
 import { CreateSubscriptionOrderInput, VerifySubscriptionPaymentInput } from './subscription.schema';
 import { PdfInvoiceService } from './pdf-invoice.service';
 
+import { BillingService } from '../billing/billing.service';
+
 // Lazily initialise Razorpay instance with real credentials
 const razorpay = new Razorpay({
   key_id: env.RAZORPAY_KEY_ID,
@@ -14,6 +16,16 @@ const razorpay = new Razorpay({
 });
 
 export class SubscriptionService {
+  /**
+   * Fetch active subscription plans for landing page
+   */
+  async getPublicPlans() {
+    await BillingService.ensureDefaultPlans();
+    return prisma.subscriptionPlan.findMany({
+      where: { status: 'ACTIVE' },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    });
+  }
   /**
    * Create Razorpay Subscription Order & Save Pending Payment Record
    */
@@ -75,6 +87,24 @@ export class SubscriptionService {
         idempotencyKey,
       },
     });
+
+    // Also record in unified PaymentTransaction for super-admin monitoring
+    await prisma.paymentTransaction.upsert({
+      where: { idempotencyKey },
+      update: { razorpayOrderId, amount, status: 'PENDING' },
+      create: {
+        tenantId: 'buildflow-infra',
+        razorpayOrderId,
+        customerName: fullName,
+        customerEmail: email,
+        customerPhone: phone || null,
+        billingCycle: 'MONTHLY',
+        amount,
+        currency: 'INR',
+        status: 'PENDING',
+        idempotencyKey,
+      },
+    }).catch(() => {});
 
     return {
       orderId: payment.razorpayOrderId,
@@ -257,7 +287,7 @@ export class SubscriptionService {
       pdfBuffer,
     });
 
-    // H. Update Payment Record
+    // H. Update Payment Record & Create Active Subscription & Invoice
     await prisma.subscriptionPayment.update({
       where: { id: payment.id },
       data: {
@@ -267,6 +297,121 @@ export class SubscriptionService {
         tenantId: tenant.id,
         userId: user.id,
       },
+    });
+
+    // Create or find matching SubscriptionPlan catalog entry
+    let plan = await prisma.subscriptionPlan.findFirst({
+      where: { OR: [{ slug: payment.planId.toLowerCase() }, { name: { contains: payment.planName, mode: 'insensitive' } }] }
+    });
+    if (!plan) {
+      plan = await prisma.subscriptionPlan.create({
+        data: {
+          name: payment.planName,
+          slug: payment.planId.toLowerCase(),
+          monthlyPrice: payment.amount,
+          yearlyPrice: payment.amount * 10,
+          trialDays: 14,
+          maxUsers: 25,
+          maxStorageGb: 50,
+          status: 'ACTIVE',
+        }
+      });
+    }
+
+    const now = new Date();
+    const periodEnd = new Date(now);
+    periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+
+    // Create Active TenantSubscription
+    const tenantSub = await prisma.tenantSubscription.create({
+      data: {
+        tenantId: tenant.id,
+        planId: plan.id,
+        billingCycle: 'YEARLY',
+        status: 'ACTIVE',
+        currentPeriodStart: now,
+        currentPeriodEnd: periodEnd,
+        renewalDate: periodEnd,
+        lastPaymentDate: now,
+        nextInvoiceDate: periodEnd,
+        autoRenew: true,
+      }
+    });
+
+    // Update Tenant with active subscription and mark trial converted
+    await prisma.tenant.update({
+      where: { id: tenant.id },
+      data: {
+        activeSubscriptionId: tenantSub.id,
+        trialConverted: true,
+        subscriptionTier: plan.slug,
+      }
+    });
+
+    // Create / Update PaymentTransaction
+    const txn = await prisma.paymentTransaction.upsert({
+      where: { idempotencyKey: payment.idempotencyKey },
+      update: {
+        tenantId: tenant.id,
+        subscriptionId: tenantSub.id,
+        planId: plan.id,
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature,
+        status: 'SUCCESS',
+        webhookVerified: true,
+      },
+      create: {
+        tenantId: tenant.id,
+        subscriptionId: tenantSub.id,
+        planId: plan.id,
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature,
+        customerName: payment.fullName,
+        customerEmail: payment.email,
+        customerPhone: payment.phone || null,
+        billingCycle: 'YEARLY',
+        amount: payment.amount,
+        currency: 'INR',
+        status: 'SUCCESS',
+        webhookVerified: true,
+        idempotencyKey: payment.idempotencyKey,
+      }
+    });
+
+    // Create SubscriptionInvoice
+    const gstAmount = parseFloat((payment.amount * 0.18).toFixed(2));
+    const totalAmount = parseFloat((payment.amount + gstAmount).toFixed(2));
+    await prisma.subscriptionInvoice.create({
+      data: {
+        invoiceNumber,
+        tenantId: tenant.id,
+        subscriptionId: tenantSub.id,
+        transactionId: txn.id,
+        customerName: payment.fullName,
+        customerEmail: payment.email,
+        planName: payment.planName,
+        billingCycle: 'YEARLY',
+        subtotal: payment.amount,
+        gstRate: 18,
+        gstAmount,
+        totalAmount,
+        currency: 'INR',
+        status: 'PAID',
+        paidAt: now,
+      }
+    });
+
+    // Create PaymentLog
+    await prisma.paymentLog.create({
+      data: {
+        tenantId: tenant.id,
+        event: 'PAYMENT_SUCCESS',
+        paymentId: razorpayPaymentId,
+        result: 'SUCCESS',
+        details: { invoiceNumber, razorpayOrderId, amount: payment.amount }
+      }
     });
 
     return {

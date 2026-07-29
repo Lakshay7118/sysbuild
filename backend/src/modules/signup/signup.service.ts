@@ -1,6 +1,9 @@
 import { prisma } from '../../shared/database/prisma';
 import { hashPassword, AppError } from '../../shared/utils';
 import { Prisma } from '@prisma/client';
+import { DemoScheduleService } from '../demo-schedule/demo-schedule.service';
+
+const demoScheduleService = new DemoScheduleService();
 
 export class SignupService {
   static async createVisitorSignup(
@@ -9,19 +12,16 @@ export class SignupService {
   ) {
     const { fullName, companyName, email, phone, password, demoDate, demoTime } = data;
 
-    // If demoDate and demoTime are provided, persist a DemoSchedule entry
+    // If demoDate and demoTime are provided, persist a DemoSchedule entry using reschedule rules
     if (demoDate && demoTime) {
-      await prisma.demoSchedule.create({
-        data: {
-          fullName,
-          companyName: companyName || null,
-          email,
-          phone: phone || null,
-          scheduledDate: demoDate,
-          scheduledTime: demoTime,
-          timezone: 'Sydney NSW (AEST)',
-          status: 'SCHEDULED',
-        },
+      await demoScheduleService.createDemoSchedule({
+        fullName,
+        companyName: companyName || null,
+        email,
+        phone: phone || null,
+        scheduledDate: demoDate,
+        scheduledTime: demoTime,
+        timezone: 'Sydney NSW (AEST)',
       });
     }
 
