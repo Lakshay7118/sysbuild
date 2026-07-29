@@ -83,7 +83,7 @@ export class ProjectsService {
           customer: true,
           milestones: true,
           tasks: true,
-          members: true,
+          members: { include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } } },
         }
       });
     }
@@ -325,6 +325,7 @@ export class ProjectsService {
 
   static async createBoq(tenantId: string, data: any) {
     const project = await this.getById(tenantId, data.projectId);
+    if (!project) throw AppError.notFound('Project');
     const total = this.calculateBoqTotal(data);
 
     return prisma.boqItem.create({
