@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Shield, Award, Zap, Sparkles, CreditCard, Lock, CheckCircle2, X, ArrowRight, FileText } from 'lucide-react';
 import Link from 'next/link';
+import { API_BASE_URL } from '@/config/api';
 
 const DYNAMIC_COMPARISON_ROWS = [
   { key: 'CRM', name: 'CRM & Leads' },
@@ -69,10 +70,8 @@ export default function PricingTable() {
     setIsProcessing(true);
 
     try {
-      const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
-
       // 1. Create real Razorpay Order via backend
-      const orderRes = await fetch(`${BACKEND_URL}/api/v1/public/subscriptions/create-order`, {
+      const orderRes = await fetch(`${API_BASE_URL}/public/subscriptions/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -129,7 +128,7 @@ export default function PricingTable() {
             try {
               setIsProcessing(true);
               // 4. Verify real payment signature & auto-provision ERP on backend
-              const verifyRes = await fetch(`${BACKEND_URL}/api/v1/public/subscriptions/verify-payment`, {
+              const verifyRes = await fetch(`${API_BASE_URL}/public/subscriptions/verify-payment`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

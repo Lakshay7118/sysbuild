@@ -1,3 +1,5 @@
+import { API_BASE_URL } from '@/config/api';
+
 export class ApiError extends Error {
   constructor(
     public code: string,
@@ -18,7 +20,7 @@ interface RequestOpts extends RequestInit {
 class ApiClient {
   private baseUrl: string;
 
-  constructor(baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1') {
+  constructor(baseUrl = API_BASE_URL) {
     this.baseUrl = baseUrl;
   }
 

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { API_BASE_URL } from '@/config/api';
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
     
-    const backendRes = await fetch(`${BACKEND_URL}/api/v1/super-admin/demos?${searchParams.toString()}`, {
+    const backendRes = await fetch(`${API_BASE_URL}/super-admin/demos?${searchParams.toString()}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
