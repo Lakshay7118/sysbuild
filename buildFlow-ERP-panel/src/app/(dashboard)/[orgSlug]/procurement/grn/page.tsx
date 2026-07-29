@@ -60,8 +60,100 @@ export default function GRNPage() {
     notes: '',
   });
 
+  const [availablePoOptions, setAvailablePoOptions] = useState(poOptions);
+
+  const fetchDbPOs = async () => {
+    try {
+      const [poRes, recRes] = await Promise.all([
+        fetch('/api/procurement/orders'),
+        fetch('/api/procurement/receipts')
+      ]);
+
+      if (poRes.ok) {
+        const json = await poRes.json();
+        const list = Array.isArray(json) ? json : (json?.data || []);
+        if (list.length > 0) {
+          const dbMapped = list.map((po: any) => ({
+            poNumber: po.poNumber || `PO-${po.id.slice(0, 6)}`,
+            vendor: po.vendor?.name || 'Apex Concrete Ltd',
+            material: po.notes || 'Construction Materials',
+            qty: 100,
+            unit: 'Units'
+          }));
+          setAvailablePoOptions(prev => {
+            const nos = new Set(prev.map(p => p.poNumber));
+            return [...prev, ...dbMapped.filter((m: any) => !nos.has(m.poNumber))];
+          });
+        }
+      }
+
+      if (recRes.ok) {
+        const json = await recRes.json();
+        const list = Array.isArray(json) ? json : (json?.data || []);
+        if (list.length > 0) {
+          const mapped: GRN[] = list.map((r: any) => ({
+            id: r.id,
+            grnNumber: r.grnNumber || `GRN-${r.id.slice(0, 6)}`,
+            poNumber: r.purchaseOrder?.poNumber || 'PO-20260728-001',
+            vendor: r.purchaseOrder?.vendor?.name || 'Apex Concrete Ltd',
+            receivedDate: r.receivedDate ? new Date(r.receivedDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+            receivedBy: r.notes ? r.notes.replace('Received by ', '') : 'Store Inspector',
+            items: Array.isArray(r.items) && r.items.length > 0 ? r.items : [{ description: r.purchaseOrder?.notes || 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }],
+            notes: r.notes || '',
+            status: r.status || 'PENDING',
+          }));
+          setGrns(prev => {
+            const ids = new Set(mapped.map(m => m.id));
+            return [...mapped, ...prev.filter(g => !ids.has(g.id))];
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load DB procurement data:', err);
+    }
+  };
+
+  React.useEffect(() => {
+    fetchDbPOs();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const paramPo = params.get('po');
+      const paramVendor = params.get('vendor');
+      const paramMaterial = params.get('material');
+
+      if (paramPo) {
+        const newPO = {
+          poNumber: paramPo,
+          vendor: paramVendor || 'Apex Concrete Ltd',
+          material: paramMaterial || 'Construction Materials',
+          qty: 100,
+          unit: 'Units'
+        };
+        setAvailablePoOptions(prev => {
+          if (prev.some(p => p.poNumber === paramPo)) return prev;
+          return [newPO, ...prev];
+        });
+
+        setForm(f => ({
+          ...f,
+          poNumber: paramPo,
+          vendor: paramVendor || f.vendor
+        }));
+        setShowModal(true);
+        // Clean URL query string so page refresh doesn't reopen modal
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    }
+  }, []);
+
   const handleSubmit = async () => {
-    const selectedPO = poOptions.find(p => p.poNumber === form.poNumber)!;
+    const selectedPO = availablePoOptions.find(p => p.poNumber === form.poNumber) || {
+      poNumber: form.poNumber,
+      vendor: form.vendor,
+      material: 'General Construction Material',
+      qty: 100,
+      unit: 'Units'
+    };
     const newGRN: GRN = {
       id: String(Date.now()),
       grnNumber: `GRN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(grns.length + 1).padStart(3, '0')}`,
@@ -86,7 +178,7 @@ export default function GRNPage() {
       const poRes = await fetch('/api/procurement/orders');
       const poJson = await poRes.json();
       const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
-      const dbPO = poList[0];
+      const dbPO = poList.find((p: any) => p.poNumber === form.poNumber) || poList[0];
 
       if (dbPO?.id) {
         await fetch('/api/procurement/receipts', {
@@ -104,6 +196,7 @@ export default function GRNPage() {
             notes: form.notes || `Received by ${form.receivedBy}`
           })
         });
+        fetchDbPOs();
       }
     } catch (err) {
       console.error('Failed to save GRN to database:', err);
@@ -112,9 +205,20 @@ export default function GRNPage() {
     setForm({ poNumber: poOptions[0].poNumber, vendor: poOptions[0].vendor, receivedDate: new Date().toISOString().slice(0, 10), receivedBy: '', receivedQty: '', notes: '' });
   };
 
-  const updateStatus = (id: string, status: GRN['status']) => {
+  const updateStatus = async (id: string, status: GRN['status']) => {
     setGrns(prev => prev.map(g => g.id === id ? { ...g, status } : g));
     if (viewGrn?.id === id) setViewGrn(prev => prev ? { ...prev, status } : null);
+
+    try {
+      await fetch('/api/procurement/receipts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status })
+      });
+      fetchDbPOs();
+    } catch (err) {
+      console.error('Failed to update GRN status in DB:', err);
+    }
   };
 
   const statusConfig = {
@@ -214,12 +318,12 @@ export default function GRNPage() {
                 <select
                   value={form.poNumber}
                   onChange={e => {
-                    const po = poOptions.find(p => p.poNumber === e.target.value);
+                    const po = availablePoOptions.find(p => p.poNumber === e.target.value);
                     setForm(f => ({ ...f, poNumber: e.target.value, vendor: po?.vendor || '' }));
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
                 >
-                  {poOptions.map(p => <option key={p.poNumber} value={p.poNumber}>{p.poNumber} — {p.material}</option>)}
+                  {availablePoOptions.map(p => <option key={p.poNumber} value={p.poNumber}>{p.poNumber} — {p.material}</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">

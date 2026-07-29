@@ -213,6 +213,21 @@ export class ProcurementService {
     });
   }
 
+  static async listAllGoodsReceipts(tenantId: string) {
+    return prisma.goodsReceipt.findMany({
+      where: { tenantId },
+      include: { purchaseOrder: { include: { vendor: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  static async updateGoodsReceiptStatus(tenantId: string, id: string, status: string) {
+    return prisma.goodsReceipt.updateMany({
+      where: { id, tenantId },
+      data: { status },
+    });
+  }
+
   static async createGoodsReceipt(tenantId: string, data: any) {
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const count = await prisma.goodsReceipt.count({

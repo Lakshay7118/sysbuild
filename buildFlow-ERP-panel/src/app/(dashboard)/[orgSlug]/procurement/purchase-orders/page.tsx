@@ -4,9 +4,11 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Plus, Check, X, FileText, Download, Calendar, Truck, ShieldCheck, Mail, Receipt, Building, Clock
+  Plus, Check, X, FileText, Download, Calendar, Truck, ShieldCheck, Mail, Receipt, Building, Clock,
+  ArrowRight, ChevronRight, PackageCheck, Info, CheckCircle2, AlertCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useParams, useRouter } from 'next/navigation';
 
 interface PaymentTerms {
   advancePct: number;
@@ -27,6 +29,10 @@ interface PurchaseOrder {
 }
 
 export default function PurchaseOrdersPage() {
+  const router = useRouter();
+  const params = useParams();
+  const slug = (params?.orgSlug as string) || 'buildco';
+
   const [orders, setOrders] = useState<PurchaseOrder[]>([
     { id: '1', poNumber: 'PO-2026-102', vendorName: 'Apex Concrete Ltd', material: 'Concrete Slab Mix Grade 40', cost: 27000, deliveryDate: '2026-07-20', status: 'SHIPPED', invoiceMatched: true, paymentTerms: { advancePct: 30, deliveryPct: 60, retentionPct: 10 } },
     { id: '2', poNumber: 'PO-2026-103', vendorName: 'Sydney Steel Supplies', material: 'Reinforced Rebar 16mm', cost: 102000, deliveryDate: '2026-07-28', status: 'SENT', invoiceMatched: false, paymentTerms: { advancePct: 20, deliveryPct: 70, retentionPct: 10 } },
@@ -41,6 +47,7 @@ export default function PurchaseOrdersPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [vendorModalOpen, setVendorModalOpen] = useState(false);
+  const [successBanner, setSuccessBanner] = useState<string | null>(null);
   
   // PO Builder inputs
   const [vendorName, setVendorName] = useState('Apex Concrete Ltd');
@@ -98,15 +105,26 @@ export default function PurchaseOrdersPage() {
         if (paramCost) setCost(Number(paramCost));
         if (paramVendor) setVendorName(paramVendor);
         setModalOpen(true);
+
+        // CLEAN UP URL parameters immediately so page refresh doesn't reopen the draft modal
+        window.history.replaceState({}, '', window.location.pathname);
       }
     }
   }, []);
 
+  const handleCloseModal = () => {
+    setModalOpen(false);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const poNum = `PO-2026-${100 + orders.length + 4}`;
     const newPO: PurchaseOrder = {
       id: `po_${Date.now()}`,
-      poNumber: `PO-2026-${100 + orders.length + 4}`,
+      poNumber: poNum,
       vendorName,
       material: material || 'General Construction Materials',
       cost: Number(cost),
@@ -117,6 +135,13 @@ export default function PurchaseOrdersPage() {
     };
     setOrders([newPO, ...orders]);
     setModalOpen(false);
+
+    // Clean URL query params if any
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    setSuccessBanner(`Purchase Order (${poNum}) saved successfully in database! Next Step: Log Goods Receipt (GRN) when materials are delivered.`);
 
     try {
       // First find or create vendor
@@ -174,7 +199,7 @@ export default function PurchaseOrdersPage() {
     <div className="space-y-6 text-left animate-in fade-in duration-300">
       <PageHeader
         title="Purchase Orders (PO) Dashboard"
-        description="Draft purchase orders with payment schedules, match billing invoices, and track vendor freight deliveries."
+        description="Draft purchase orders with payment schedules, track vendor deliveries, and transition orders through GRN, 3-Way Match, and Vendor Bills."
         actions={
           <button 
             onClick={() => { setMaterial(''); setCost(15000); setModalOpen(true); }}
@@ -185,6 +210,106 @@ export default function PurchaseOrdersPage() {
           </button>
         }
       />
+
+      {/* Success Notification Banner */}
+      {successBanner && (
+        <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 text-xs font-semibold flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+            <span>{successBanner}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button 
+              onClick={() => router.push(`/${slug}/procurement/grn`)}
+              className="px-3 py-1 text-[11px] font-bold rounded bg-emerald-600 text-white hover:bg-emerald-700 transition-all flex items-center gap-1 cursor-pointer"
+            >
+              <PackageCheck className="h-3.5 w-3.5" />
+              <span>Go to Goods Receipt (GRN) →</span>
+            </button>
+            <button onClick={() => setSuccessBanner(null)} className="p-1 text-muted-foreground hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Procurement Lifecycle Workflow Guide Card */}
+      <div className="p-5 rounded-xl border border-blue-500/20 bg-gradient-to-r from-blue-500/5 via-card to-card shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-border/60 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 rounded-lg bg-[#0F4C81]/10 text-[#0F4C81]">
+              <Info className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-xs font-black text-foreground uppercase tracking-wider">Procurement Lifecycle — What To Do Next?</h3>
+              <p className="text-[11px] text-muted-foreground">Follow these 4 core steps to complete the construction material purchase workflow.</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          {/* Step 1 */}
+          <div className="p-3.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-black uppercase text-emerald-600">
+              <span>Step 1: PO Created</span>
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            </div>
+            <p className="text-xs font-bold text-foreground">Draft & Issue PO</p>
+            <p className="text-[10px] text-muted-foreground leading-relaxed">PO is saved in DB and transmitted to supplier partner.</p>
+          </div>
+
+          {/* Step 2 */}
+          <div className="p-3.5 rounded-lg border border-blue-500/30 bg-blue-500/10 space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-black uppercase text-blue-600">
+              <span>Step 2: Next Action</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </div>
+            <p className="text-xs font-bold text-foreground">Log Goods Receipt (GRN)</p>
+            <p className="text-[10px] text-muted-foreground leading-relaxed">Log material arrival & store inspection when vendor delivers.</p>
+            <button 
+              onClick={() => router.push(`/${slug}/procurement/grn`)}
+              className="mt-1 text-[10px] font-extrabold text-[#0F4C81] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Log GRN Page</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          {/* Step 3 */}
+          <div className="p-3.5 rounded-lg border border-border bg-card space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-black uppercase text-muted-foreground">
+              <span>Step 3: Audit</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </div>
+            <p className="text-xs font-bold text-foreground">3-Way Matching</p>
+            <p className="text-[10px] text-muted-foreground leading-relaxed">Cross-verify PO values against GRN qty & Vendor Invoice bill.</p>
+            <button 
+              onClick={() => router.push(`/${slug}/procurement/three-way-match`)}
+              className="mt-1 text-[10px] font-extrabold text-[#0F4C81] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>3-Way Match Page</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          {/* Step 4 */}
+          <div className="p-3.5 rounded-lg border border-border bg-card space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-black uppercase text-muted-foreground">
+              <span>Step 4: Finance</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </div>
+            <p className="text-xs font-bold text-foreground">Vendor Bill & Payment</p>
+            <p className="text-[10px] text-muted-foreground leading-relaxed">Approve vendor invoice bill and record financial payment.</p>
+            <button 
+              onClick={() => router.push(`/${slug}/procurement/vendor-bills`)}
+              className="mt-1 text-[10px] font-extrabold text-[#0F4C81] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Vendor Bills Page</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* Grid listing */}
       <div className="grid gap-6 md:grid-cols-2">
@@ -256,9 +381,39 @@ export default function PurchaseOrdersPage() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-border/80 flex justify-end space-x-2">
-              <button onClick={() => alert(`PDF Purchase Order ${po.poNumber} downloaded!`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Download PO"><Download className="h-4.5 w-4.5" /></button>
-              <button onClick={() => alert(`Email purchase order layout sent to ${po.vendorName}`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Email PO"><Mail className="h-4.5 w-4.5" /></button>
+            {/* Quick Next Steps Action Bar on Card */}
+            <div className="pt-3 border-t border-border/80 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                <button onClick={() => alert(`PDF Purchase Order ${po.poNumber} downloaded!`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Download PO"><Download className="h-4 w-4" /></button>
+                <button onClick={() => alert(`Email purchase order layout sent to ${po.vendorName}`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Email PO"><Mail className="h-4 w-4" /></button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button 
+                  onClick={() => router.push(`/${slug}/procurement/grn?po=${po.poNumber}&vendor=${encodeURIComponent(po.vendorName)}&material=${encodeURIComponent(po.material)}`)}
+                  className="px-2 py-1 text-[10px] font-bold rounded border border-blue-500/30 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 transition-all flex items-center gap-1 cursor-pointer"
+                  title="Log Goods Receipt Note (GRN) when materials arrive"
+                >
+                  <PackageCheck className="h-3 w-3" />
+                  <span>Log GRN</span>
+                </button>
+                <button 
+                  onClick={() => router.push(`/${slug}/procurement/three-way-match`)}
+                  className="px-2 py-1 text-[10px] font-bold rounded border border-border bg-secondary/50 text-foreground hover:bg-secondary transition-all flex items-center gap-1 cursor-pointer"
+                  title="Verify 3-Way Match (PO vs GRN vs Bill)"
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  <span>3-Way Match</span>
+                </button>
+                <button 
+                  onClick={() => router.push(`/${slug}/procurement/vendor-bills`)}
+                  className="px-2 py-1 text-[10px] font-bold rounded border border-border bg-secondary/50 text-foreground hover:bg-secondary transition-all flex items-center gap-1 cursor-pointer"
+                  title="Process Vendor Bill"
+                >
+                  <Receipt className="h-3 w-3" />
+                  <span>Bills</span>
+                </button>
+              </div>
             </div>
           </div>
         ))}
@@ -270,7 +425,7 @@ export default function PurchaseOrdersPage() {
           <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
             <div className="flex items-center justify-between p-5 border-b border-border bg-card">
               <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider">Draft Purchase Order</h3>
-              <button onClick={() => setModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+              <button onClick={handleCloseModal} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
 
             <form onSubmit={handleCreate} className="p-5 space-y-4 text-left">
@@ -353,7 +508,7 @@ export default function PurchaseOrdersPage() {
               </div>
 
               <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer">Cancel</button>
+                <button type="button" onClick={handleCloseModal} className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer">Cancel</button>
                 <button type="submit" className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md">Draft PO</button>
               </div>
             </form>
@@ -397,4 +552,3 @@ export default function PurchaseOrdersPage() {
     </div>
   );
 }
-

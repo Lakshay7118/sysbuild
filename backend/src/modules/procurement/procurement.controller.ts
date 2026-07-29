@@ -173,8 +173,22 @@ export class ProcurementController {
   // Goods Receipts
   static async listGoodsReceipts(req: Request, res: Response, next: NextFunction) {
     try {
-      const receipts = await ProcurementService.listGoodsReceiptsByPo(req.tenantId!, req.params.poId as string);
+      if (req.params.poId) {
+        const receipts = await ProcurementService.listGoodsReceiptsByPo(req.tenantId!, req.params.poId as string);
+        return sendSuccess(res, receipts);
+      }
+      const receipts = await ProcurementService.listAllGoodsReceipts(req.tenantId!);
       return sendSuccess(res, receipts);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateGoodsReceiptStatus(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id, status } = req.body;
+      const result = await ProcurementService.updateGoodsReceiptStatus(req.tenantId!, id, status);
+      return sendSuccess(res, result);
     } catch (error) {
       next(error);
     }
