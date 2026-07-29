@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Building, User, Star, MapPin, Mail, Phone, ChevronRight, ShoppingBag, Receipt, DollarSign, Plus, X
+  Building, User, Star, MapPin, Mail, Phone, ChevronRight, ShoppingBag, Receipt, DollarSign, Plus, X, RefreshCw
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -66,6 +66,7 @@ export default function VendorsPage() {
   const [selectedVendor, setSelectedVendor] = useState<VendorProfile>(vendors[0]);
   const [activeTab, setActiveTab] = useState<'profile' | 'materials' | 'history' | 'payments'>('profile');
   const [modalOpen, setModalOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
   // Form fields for new Vendor
   const [newVendorName, setNewVendorName] = useState('');
@@ -74,7 +75,51 @@ export default function VendorsPage() {
   const [newPhone, setNewPhone] = useState('');
   const [newMaterials, setNewMaterials] = useState('');
 
-  const handleAddVendor = (e: React.FormEvent) => {
+  const fetchVendors = async () => {
+    try {
+      setIsLoading(true);
+      const res = await fetch('/api/procurement/vendors');
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (json?.data || []);
+        if (list.length > 0) {
+          const mapped: VendorProfile[] = list.map((v: any) => ({
+            id: v.id,
+            name: v.name,
+            rating: Number(v.rating) || 4.8,
+            manager: v.contactPerson || v.manager || 'Account Representative',
+            email: v.email || `${v.name.toLowerCase().replace(/[^a-z]/g, '')}@supplier.com`,
+            phone: v.phone || '+61-2-9021-3911',
+            materials: Array.isArray(v.materials) && v.materials.length > 0 ? v.materials : [v.category || 'General Construction Materials'],
+            purchases: Array.isArray(v.purchaseOrders) ? v.purchaseOrders.map((p: any) => ({
+              code: p.poNumber || `PO-${p.id.slice(0, 6)}`,
+              date: p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '2026-07-28',
+              value: Number(p.totalAmount) || 15000
+            })) : [],
+            payments: []
+          }));
+
+          setVendors(prev => {
+            const existingNames = new Set(mapped.map(m => m.name.toLowerCase()));
+            const filteredPrev = prev.filter(p => !existingNames.has(p.name.toLowerCase()));
+            const updatedList = [...mapped, ...filteredPrev];
+            if (updatedList.length > 0) setSelectedVendor(updatedList[0]);
+            return updatedList;
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch vendors from DB:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    fetchVendors();
+  }, []);
+
+  const handleAddVendor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newVendorName.trim()) return;
 
@@ -94,6 +139,23 @@ export default function VendorsPage() {
     setSelectedVendor(created);
     setModalOpen(false);
 
+    try {
+      await fetch('/api/procurement/vendors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: created.name,
+          category: created.materials[0] || 'General Supplier',
+          contactPerson: created.manager,
+          email: created.email,
+          phone: created.phone,
+        })
+      });
+      fetchVendors();
+    } catch (err) {
+      console.error('Failed to save vendor to DB:', err);
+    }
+
     // Reset form
     setNewVendorName('');
     setNewManager('');
@@ -108,13 +170,22 @@ export default function VendorsPage() {
         title="Vendors Registry & Evaluation Directory"
         description="Verify supplier profile coordinates, rating star checklists, supplied portfolios, and transaction payment histories."
         actions={
-          <button 
-            onClick={() => setModalOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Vendor</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button 
+              onClick={fetchVendors}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
+              <span>Sync DB</span>
+            </button>
+            <button 
+              onClick={() => setModalOpen(true)}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Vendor</span>
+            </button>
+          </div>
         }
       />
 

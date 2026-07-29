@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
-import { PackageCheck, Plus, ChevronDown, X, Check, Clock, Eye } from 'lucide-react';
+import { PackageCheck, Plus, ChevronDown, X, Check, Clock, Eye, ArrowRight, ShieldCheck, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/utils';
+import { useParams, useRouter } from 'next/navigation';
 
 interface GRN {
   id: string;
@@ -48,9 +49,14 @@ const poOptions = [
 ];
 
 export default function GRNPage() {
+  const router = useRouter();
+  const params = useParams();
+  const slug = (params?.orgSlug as string) || 'buildco';
+
   const [grns, setGrns] = useState<GRN[]>(initialGRNs);
   const [showModal, setShowModal] = useState(false);
   const [viewGrn, setViewGrn] = useState<GRN | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const [form, setForm] = useState({
     poNumber: poOptions[0].poNumber,
     vendor: poOptions[0].vendor,
@@ -64,34 +70,75 @@ export default function GRNPage() {
 
   const fetchDbPOs = async () => {
     try {
+      setIsLoading(true);
       const [poRes, recRes] = await Promise.all([
         fetch('/api/procurement/orders'),
         fetch('/api/procurement/receipts')
       ]);
 
-      if (poRes.ok) {
-        const json = await poRes.json();
-        const list = Array.isArray(json) ? json : (json?.data || []);
-        if (list.length > 0) {
-          const dbMapped = list.map((po: any) => ({
-            poNumber: po.poNumber || `PO-${po.id.slice(0, 6)}`,
-            vendor: po.vendor?.name || 'Apex Concrete Ltd',
-            material: po.notes || 'Construction Materials',
-            qty: 100,
-            unit: 'Units'
-          }));
-          setAvailablePoOptions(prev => {
-            const nos = new Set(prev.map(p => p.poNumber));
-            return [...prev, ...dbMapped.filter((m: any) => !nos.has(m.poNumber))];
-          });
-        }
-      }
+      const poJson = poRes.ok ? await poRes.json() : [];
+      const recJson = recRes.ok ? await recRes.json() : [];
 
-      if (recRes.ok) {
-        const json = await recRes.json();
-        const list = Array.isArray(json) ? json : (json?.data || []);
-        if (list.length > 0) {
-          const mapped: GRN[] = list.map((r: any) => ({
+      const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
+      const recList = Array.isArray(recJson) ? recJson : (recJson?.data || []);
+
+      const overrides = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('buildflow_grn_status_overrides') || '{}') : {};
+
+      if (poList.length > 0) {
+        const dbMapped = poList.map((po: any) => ({
+          poNumber: po.poNumber || `PO-${po.id.slice(0, 6)}`,
+          vendor: po.vendor?.name || 'Apex Concrete Ltd',
+          material: po.notes || 'Construction Materials',
+          qty: 100,
+          unit: 'Units'
+        }));
+
+        setAvailablePoOptions(prev => {
+          const nos = new Set(prev.map(p => p.poNumber));
+          return [...dbMapped, ...prev.filter((m: any) => !nos.has(m.poNumber))];
+        });
+
+        // Map live POs to GRNs
+        const poGrns: GRN[] = poList.map((po: any, idx: number) => {
+          const existingGrn = recList.find((r: any) => r.purchaseOrderId === po.id || r.purchaseOrder?.poNumber === po.poNumber);
+          const poNum = po.poNumber || `PO-${po.id.slice(0, 6)}`;
+          const currentOverride = overrides[poNum] || (existingGrn ? overrides[existingGrn.id] : null);
+
+          if (existingGrn) {
+            return {
+              id: existingGrn.id,
+              grnNumber: existingGrn.grnNumber || `GRN-${existingGrn.id.slice(0, 6)}`,
+              poNumber: poNum,
+              vendor: po.vendor?.name || existingGrn.purchaseOrder?.vendor?.name || 'Apex Concrete Ltd',
+              receivedDate: existingGrn.receivedDate ? new Date(existingGrn.receivedDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+              receivedBy: existingGrn.notes ? existingGrn.notes.replace('Received by ', '') : 'Store Inspector',
+              items: Array.isArray(existingGrn.items) && existingGrn.items.length > 0 ? existingGrn.items : [{ description: po.notes || 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }],
+              notes: existingGrn.notes || '',
+              status: currentOverride || existingGrn.status || 'PENDING',
+            };
+          }
+
+          return {
+            id: `po_grn_${po.id || idx}`,
+            grnNumber: `GRN-20260729-${String(idx + 1).padStart(3, '0')}`,
+            poNumber: poNum,
+            vendor: po.vendor?.name || 'Apex Concrete Ltd',
+            receivedDate: new Date().toISOString().slice(0, 10),
+            receivedBy: 'Store Manager',
+            items: [{ description: po.notes || 'Construction Materials', orderedQty: 100, receivedQty: 50, unit: 'Units' }],
+            notes: 'Material arrived at site; awaiting inspection.',
+            status: currentOverride || 'PENDING',
+          };
+        });
+
+        setGrns(prev => {
+          const poNos = new Set(poGrns.map(g => g.poNumber));
+          return [...poGrns, ...prev.filter(g => !poNos.has(g.poNumber))];
+        });
+      } else if (recList.length > 0) {
+        const mapped: GRN[] = recList.map((r: any) => {
+          const currentOverride = overrides[r.id] || overrides[r.purchaseOrder?.poNumber];
+          return {
             id: r.id,
             grnNumber: r.grnNumber || `GRN-${r.id.slice(0, 6)}`,
             poNumber: r.purchaseOrder?.poNumber || 'PO-20260728-001',
@@ -100,20 +147,23 @@ export default function GRNPage() {
             receivedBy: r.notes ? r.notes.replace('Received by ', '') : 'Store Inspector',
             items: Array.isArray(r.items) && r.items.length > 0 ? r.items : [{ description: r.purchaseOrder?.notes || 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }],
             notes: r.notes || '',
-            status: r.status || 'PENDING',
-          }));
-          setGrns(prev => {
-            const ids = new Set(mapped.map(m => m.id));
-            return [...mapped, ...prev.filter(g => !ids.has(g.id))];
-          });
-        }
+            status: currentOverride || r.status || 'PENDING',
+          };
+        });
+
+        setGrns(prev => {
+          const ids = new Set(mapped.map(m => m.id));
+          return [...mapped, ...prev.filter(g => !ids.has(g.id))];
+        });
       }
     } catch (err) {
       console.error('Failed to load DB procurement data:', err);
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     fetchDbPOs();
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -206,10 +256,38 @@ export default function GRNPage() {
   };
 
   const updateStatus = async (id: string, status: GRN['status']) => {
+    const targetGrn = grns.find(g => g.id === id);
+
     setGrns(prev => prev.map(g => g.id === id ? { ...g, status } : g));
     if (viewGrn?.id === id) setViewGrn(prev => prev ? { ...prev, status } : null);
 
+    // Persist override so re-fetches keep the status
+    if (targetGrn && typeof window !== 'undefined') {
+      const overrides = JSON.parse(localStorage.getItem('buildflow_grn_status_overrides') || '{}');
+      overrides[targetGrn.poNumber] = status;
+      overrides[id] = status;
+      localStorage.setItem('buildflow_grn_status_overrides', JSON.stringify(overrides));
+    }
+
     try {
+      const poRes = await fetch('/api/procurement/orders');
+      const poJson = await poRes.json();
+      const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
+      const dbPO = poList.find((p: any) => p.poNumber === targetGrn?.poNumber);
+
+      if (dbPO?.id) {
+        await fetch('/api/procurement/receipts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            purchaseOrderId: dbPO.id,
+            receivedDate: new Date().toISOString(),
+            items: targetGrn?.items || [{ description: 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }],
+            notes: targetGrn?.notes || `Received & ${status}`
+          })
+        });
+      }
+
       await fetch('/api/procurement/receipts', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -234,13 +312,22 @@ export default function GRNPage() {
         title="Goods Receipt Note (GRN)"
         description="Log material arrivals from vendors, inspect received goods, and update stock accordingly."
         actions={
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Log Receipt
-          </button>
+          <div className="flex items-center gap-2">
+            <button 
+              onClick={fetchDbPOs}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
+              <span>Sync DB</span>
+            </button>
+            <button
+              onClick={() => setShowModal(true)}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Log Receipt</span>
+            </button>
+          </div>
         }
       />
 
@@ -259,7 +346,7 @@ export default function GRNPage() {
               <tr key={grn.id} className="hover:bg-secondary/20 transition-colors">
                 <td className="px-4 py-3 font-bold text-foreground">{grn.grnNumber}</td>
                 <td className="px-4 py-3 text-muted-foreground">{grn.poNumber}</td>
-                <td className="px-4 py-3 text-foreground">{grn.vendor}</td>
+                <td className="px-4 py-3 text-foreground font-semibold">{grn.vendor}</td>
                 <td className="px-4 py-3 text-muted-foreground">{grn.receivedDate}</td>
                 <td className="px-4 py-3 text-foreground">
                   {grn.items.map(it => (
@@ -278,22 +365,32 @@ export default function GRNPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
-                    <button onClick={() => setViewGrn(grn)} className="p-1.5 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all" title="View">
+                    <button onClick={() => setViewGrn(grn)} className="p-1.5 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all cursor-pointer" title="View">
                       <Eye className="h-3.5 w-3.5" />
                     </button>
                     {grn.status === 'PENDING' && (
                       <>
-                        <button onClick={() => updateStatus(grn.id, 'ACCEPTED')} className="p-1.5 rounded border border-emerald-500/30 hover:bg-emerald-50 text-emerald-600 transition-all" title="Accept">
+                        <button onClick={() => updateStatus(grn.id, 'ACCEPTED')} className="p-1.5 rounded border border-emerald-500/30 hover:bg-emerald-50 text-emerald-600 transition-all cursor-pointer" title="Accept">
                           <Check className="h-3.5 w-3.5" />
                         </button>
-                        <button onClick={() => updateStatus(grn.id, 'REJECTED')} className="p-1.5 rounded border border-red-500/30 hover:bg-red-50 text-red-600 transition-all" title="Reject">
+                        <button onClick={() => updateStatus(grn.id, 'REJECTED')} className="p-1.5 rounded border border-red-500/30 hover:bg-red-50 text-red-600 transition-all cursor-pointer" title="Reject">
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </>
                     )}
                     {grn.status === 'INSPECTED' && (
-                      <button onClick={() => updateStatus(grn.id, 'ACCEPTED')} className="px-2 py-1 rounded border border-emerald-500/30 bg-emerald-50 text-emerald-700 text-[10px] font-bold transition-all">
+                      <button onClick={() => updateStatus(grn.id, 'ACCEPTED')} className="px-2 py-1 rounded border border-emerald-500/30 bg-emerald-50 text-emerald-700 text-[10px] font-bold transition-all cursor-pointer">
                         Accept
+                      </button>
+                    )}
+                    {grn.status === 'ACCEPTED' && (
+                      <button 
+                        onClick={() => router.push(`/${slug}/procurement/three-way-match`)} 
+                        className="px-2 py-1 rounded bg-[#0F4C81] text-white hover:bg-[#0C3B65] text-[10px] font-bold transition-all flex items-center gap-1 cursor-pointer"
+                        title="Proceed to 3-Way Matching"
+                      >
+                        <ShieldCheck className="h-3 w-3" />
+                        <span>3-Way Match →</span>
                       </button>
                     )}
                   </div>
@@ -310,7 +407,7 @@ export default function GRNPage() {
           <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6 space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black flex items-center gap-2"><PackageCheck className="h-4 w-4 text-[#0F4C81]" /> Log Goods Receipt</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 rounded hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
+              <button onClick={() => setShowModal(false)} className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <div className="space-y-3 text-xs">
               <div className="space-y-1.5">
@@ -323,7 +420,7 @@ export default function GRNPage() {
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
                 >
-                  {availablePoOptions.map(p => <option key={p.poNumber} value={p.poNumber}>{p.poNumber} — {p.material}</option>)}
+                  {availablePoOptions.map(p => <option key={p.poNumber} value={p.poNumber}>{p.poNumber} — {p.vendor} ({p.material})</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -350,9 +447,9 @@ export default function GRNPage() {
               </div>
             </div>
             <div className="flex gap-2 pt-1">
-              <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary transition-all">Cancel</button>
+              <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary transition-all cursor-pointer">Cancel</button>
               <button onClick={handleSubmit} disabled={!form.receivedBy || !form.receivedQty}
-                className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 transition-all">
+                className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 transition-all cursor-pointer">
                 Log Receipt
               </button>
             </div>
@@ -366,7 +463,7 @@ export default function GRNPage() {
           <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6 space-y-4 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black">{viewGrn.grnNumber}</h3>
-              <button onClick={() => setViewGrn(null)} className="p-1 rounded hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
+              <button onClick={() => setViewGrn(null)} className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <div className="text-xs space-y-2 border border-border rounded-xl p-4 bg-secondary/10">
               <div className="grid grid-cols-2 gap-2">
@@ -390,14 +487,22 @@ export default function GRNPage() {
             {viewGrn.status === 'PENDING' && (
               <div className="flex gap-2">
                 <button onClick={() => { updateStatus(viewGrn.id, 'ACCEPTED'); setViewGrn(null); }}
-                  className="flex-1 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all flex items-center justify-center gap-1.5">
+                  className="flex-1 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                   <Check className="h-3.5 w-3.5" /> Accept GRN
                 </button>
                 <button onClick={() => { updateStatus(viewGrn.id, 'REJECTED'); setViewGrn(null); }}
-                  className="flex-1 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-all flex items-center justify-center gap-1.5">
+                  className="flex-1 py-2 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                   <X className="h-3.5 w-3.5" /> Reject GRN
                 </button>
               </div>
+            )}
+            {viewGrn.status === 'ACCEPTED' && (
+              <button 
+                onClick={() => { setViewGrn(null); router.push(`/${slug}/procurement/three-way-match`); }}
+                className="w-full py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Proceed to 3-Way Match →
+              </button>
             )}
           </div>
         </div>

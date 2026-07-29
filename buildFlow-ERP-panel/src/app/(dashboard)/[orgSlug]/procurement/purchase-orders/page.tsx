@@ -91,9 +91,25 @@ export default function PurchaseOrdersPage() {
       console.error('Failed to fetch DB orders:', err);
     }
   };
+  const fetchVendorsFromDb = async () => {
+    try {
+      const res = await fetch('/api/procurement/vendors');
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (json?.data || []);
+        if (list.length > 0) {
+          const dbNames: string[] = list.map((v: any) => v.name).filter(Boolean);
+          setVendorOptions(prev => Array.from(new Set([...dbNames, ...prev])));
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch DB vendors for PO page:', err);
+    }
+  };
 
   useEffect(() => {
     fetchOrders();
+    fetchVendorsFromDb();
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const paramItem = params.get('item') || params.get('material');
@@ -103,7 +119,10 @@ export default function PurchaseOrdersPage() {
       if (paramItem || paramCost || paramVendor) {
         if (paramItem) setMaterial(paramItem);
         if (paramCost) setCost(Number(paramCost));
-        if (paramVendor) setVendorName(paramVendor);
+        if (paramVendor) {
+          setVendorName(paramVendor);
+          setVendorOptions(prev => Array.from(new Set([paramVendor, ...prev])));
+        }
         setModalOpen(true);
 
         // CLEAN UP URL parameters immediately so page refresh doesn't reopen the draft modal
