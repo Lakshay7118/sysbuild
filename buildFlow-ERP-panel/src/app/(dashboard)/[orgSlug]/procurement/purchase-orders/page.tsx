@@ -1,12 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Plus, Check, X, FileText, Download, Calendar, Truck, ShieldCheck, Mail, Receipt, Building
+  Plus, Check, X, FileText, Download, Calendar, Truck, ShieldCheck, Mail, Receipt, Building, Clock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+interface PaymentTerms {
+  advancePct: number;
+  deliveryPct: number;
+  retentionPct: number;
+}
 
 interface PurchaseOrder {
   id: string;
@@ -17,13 +23,14 @@ interface PurchaseOrder {
   deliveryDate: string;
   status: 'SENT' | 'SHIPPED' | 'DELIVERED';
   invoiceMatched: boolean;
+  paymentTerms: PaymentTerms;
 }
 
 export default function PurchaseOrdersPage() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([
-    { id: '1', poNumber: 'PO-2026-102', vendorName: 'Apex Concrete Ltd', material: 'Concrete Slab Mix Grade 40', cost: 27000, deliveryDate: '2026-07-20', status: 'SHIPPED', invoiceMatched: true },
-    { id: '2', poNumber: 'PO-2026-103', vendorName: 'Sydney Steel Supplies', material: 'Reinforced Rebar 16mm', cost: 102000, deliveryDate: '2026-07-28', status: 'SENT', invoiceMatched: false },
-    { id: '3', poNumber: 'PO-2026-106', vendorName: 'Apex Concrete Ltd', material: 'm30', cost: 15000, deliveryDate: '2026-07-25', status: 'SENT', invoiceMatched: false }
+    { id: '1', poNumber: 'PO-2026-102', vendorName: 'Apex Concrete Ltd', material: 'Concrete Slab Mix Grade 40', cost: 27000, deliveryDate: '2026-07-20', status: 'SHIPPED', invoiceMatched: true, paymentTerms: { advancePct: 30, deliveryPct: 60, retentionPct: 10 } },
+    { id: '2', poNumber: 'PO-2026-103', vendorName: 'Sydney Steel Supplies', material: 'Reinforced Rebar 16mm', cost: 102000, deliveryDate: '2026-07-28', status: 'SENT', invoiceMatched: false, paymentTerms: { advancePct: 20, deliveryPct: 70, retentionPct: 10 } },
+    { id: '3', poNumber: 'PO-2026-106', vendorName: 'Apex Concrete Ltd', material: 'Ready-mix Concrete G30', cost: 15000, deliveryDate: '2026-07-25', status: 'SENT', invoiceMatched: false, paymentTerms: { advancePct: 0, deliveryPct: 100, retentionPct: 0 } }
   ]);
 
   const [vendorOptions, setVendorOptions] = useState<string[]>([
@@ -41,11 +48,61 @@ export default function PurchaseOrdersPage() {
   const [cost, setCost] = useState(15000);
   const [deliveryDate, setDeliveryDate] = useState('2026-07-25');
   const [invoiceMatched, setInvoiceMatched] = useState(false);
+  const [advancePct, setAdvancePct] = useState(30);
+  const [deliveryPct, setDeliveryPct] = useState(60);
+  const [retentionPct, setRetentionPct] = useState(10);
 
   // New Vendor inputs
   const [newVendorName, setNewVendorName] = useState('');
 
-  const handleCreate = (e: React.FormEvent) => {
+  // Auto pre-fill from query params if converted from PR or Quotation
+  const fetchOrders = async () => {
+    try {
+      const res = await fetch('/api/procurement/orders');
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (json?.data || []);
+        if (list.length > 0) {
+          const mapped: PurchaseOrder[] = list.map((po: any) => ({
+            id: po.id,
+            poNumber: po.poNumber || `PO-${po.id.slice(0, 6)}`,
+            vendorName: po.vendor?.name || 'Apex Concrete Ltd',
+            material: po.notes || (Array.isArray(po.items) && po.items[0]?.material) || 'General Construction Materials',
+            cost: Number(po.totalAmount) || 0,
+            deliveryDate: po.createdAt ? new Date(po.createdAt).toISOString().slice(0, 10) : '2026-07-28',
+            status: po.status === 'DRAFT' ? 'SENT' : (po.status || 'SENT'),
+            invoiceMatched: false,
+            paymentTerms: { advancePct: 30, deliveryPct: 60, retentionPct: 10 }
+          }));
+          setOrders(prev => {
+            const dbNos = new Set(mapped.map(m => m.poNumber));
+            return [...mapped, ...prev.filter(p => !dbNos.has(p.poNumber))];
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch DB orders:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchOrders();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const paramItem = params.get('item') || params.get('material');
+      const paramCost = params.get('cost');
+      const paramVendor = params.get('vendor');
+
+      if (paramItem || paramCost || paramVendor) {
+        if (paramItem) setMaterial(paramItem);
+        if (paramCost) setCost(Number(paramCost));
+        if (paramVendor) setVendorName(paramVendor);
+        setModalOpen(true);
+      }
+    }
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const newPO: PurchaseOrder = {
       id: `po_${Date.now()}`,
@@ -55,10 +112,45 @@ export default function PurchaseOrdersPage() {
       cost: Number(cost),
       deliveryDate,
       status: 'SENT',
-      invoiceMatched
+      invoiceMatched,
+      paymentTerms: { advancePct, deliveryPct, retentionPct }
     };
     setOrders([newPO, ...orders]);
     setModalOpen(false);
+
+    try {
+      // First find or create vendor
+      const vRes = await fetch('/api/procurement/vendors');
+      const vJson = await vRes.json();
+      const vList = Array.isArray(vJson) ? vJson : (vJson?.data || []);
+      let targetVendor = vList.find((v: any) => v.name.toLowerCase() === vendorName.toLowerCase());
+
+      if (!targetVendor) {
+        const createVRes = await fetch('/api/procurement/vendors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: vendorName, category: 'General Supplier' })
+        });
+        const createVJson = await createVRes.json();
+        targetVendor = createVJson.data || createVJson;
+      }
+
+      if (targetVendor?.id) {
+        await fetch('/api/procurement/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vendorId: targetVendor.id,
+            totalAmount: Number(cost),
+            items: [{ material, cost: Number(cost) }],
+            notes: material
+          })
+        });
+        fetchOrders();
+      }
+    } catch (err) {
+      console.error('Failed to save PO to database:', err);
+    }
   };
 
   const handleQuickAddVendor = (e: React.FormEvent) => {
@@ -82,7 +174,7 @@ export default function PurchaseOrdersPage() {
     <div className="space-y-6 text-left animate-in fade-in duration-300">
       <PageHeader
         title="Purchase Orders (PO) Dashboard"
-        description="Draft purchase orders, match billing invoices, and track vendor freight deliveries."
+        description="Draft purchase orders with payment schedules, match billing invoices, and track vendor freight deliveries."
         actions={
           <button 
             onClick={() => { setMaterial(''); setCost(15000); setModalOpen(true); }}
@@ -124,6 +216,28 @@ export default function PurchaseOrdersPage() {
                 <span>Estimated Delivery:</span>
                 <span className="font-semibold text-foreground flex items-center gap-1"><Truck className="h-3.5 w-3.5" /> {po.deliveryDate}</span>
               </div>
+
+              {/* Payment Schedule breakdown */}
+              <div className="p-2.5 rounded-lg border border-border/60 bg-secondary/20 space-y-1">
+                <span className="text-[10px] font-bold text-muted-foreground uppercase block flex items-center gap-1">
+                  <Clock className="h-3 w-3" /> Payment Terms Schedule
+                </span>
+                <div className="grid grid-cols-3 gap-1 text-[10px] text-center pt-0.5">
+                  <div className="bg-card p-1 rounded border border-border/50">
+                    <span className="text-muted-foreground block">Advance</span>
+                    <span className="font-bold text-foreground">{po.paymentTerms.advancePct}%</span>
+                  </div>
+                  <div className="bg-card p-1 rounded border border-border/50">
+                    <span className="text-muted-foreground block">On Delivery</span>
+                    <span className="font-bold text-foreground">{po.paymentTerms.deliveryPct}%</span>
+                  </div>
+                  <div className="bg-card p-1 rounded border border-border/50">
+                    <span className="text-muted-foreground block">Retention</span>
+                    <span className="font-bold text-foreground">{po.paymentTerms.retentionPct}%</span>
+                  </div>
+                </div>
+              </div>
+
               <div className="flex justify-between items-center border-t border-border/80 pt-2.5">
                 <span>Invoice status:</span>
                 <div className="flex items-center gap-2">
@@ -143,8 +257,8 @@ export default function PurchaseOrdersPage() {
             </div>
 
             <div className="pt-3 border-t border-border/80 flex justify-end space-x-2">
-              <button onClick={() => alert(`PDF Purchase Order ${po.poNumber} layout downloaded successfully!`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Download PO"><Download className="h-4.5 w-4.5" /></button>
-              <button onClick={() => alert(`Email purchase order layout sent directly to contact desk of ${po.vendorName}`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Email PO"><Mail className="h-4.5 w-4.5" /></button>
+              <button onClick={() => alert(`PDF Purchase Order ${po.poNumber} downloaded!`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Download PO"><Download className="h-4.5 w-4.5" /></button>
+              <button onClick={() => alert(`Email purchase order layout sent to ${po.vendorName}`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Email PO"><Mail className="h-4.5 w-4.5" /></button>
             </div>
           </div>
         ))}
@@ -198,7 +312,7 @@ export default function PurchaseOrdersPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">PO Cost Value ($)</label>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">PO Cost Value (INR)</label>
                   <input 
                     type="number" 
                     value={cost} 
@@ -219,17 +333,23 @@ export default function PurchaseOrdersPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
-                <input 
-                  type="checkbox" 
-                  checked={invoiceMatched} 
-                  onChange={e => setInvoiceMatched(e.target.checked)} 
-                  className="rounded border-border text-primary focus:ring-primary cursor-pointer" 
-                  id="invoiceCheck" 
-                />
-                <label htmlFor="invoiceCheck" className="text-[10px] font-bold text-muted-foreground uppercase cursor-pointer">
-                  Auto Match Billing Invoice (MATCHED & CHECKED)
-                </label>
+              {/* Payment Schedule Inputs */}
+              <div className="space-y-1.5 border-t border-border pt-3">
+                <label className="text-[10px] font-bold text-muted-foreground uppercase block">Payment Schedule (%)</label>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <span className="text-[9px] text-muted-foreground block">Advance %</span>
+                    <input type="number" value={advancePct} onChange={e => setAdvancePct(Number(e.target.value))} className="w-full px-2 py-1.5 text-xs rounded border border-border bg-background" />
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-muted-foreground block">On Delivery %</span>
+                    <input type="number" value={deliveryPct} onChange={e => setDeliveryPct(Number(e.target.value))} className="w-full px-2 py-1.5 text-xs rounded border border-border bg-background" />
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-muted-foreground block">Retention %</span>
+                    <input type="number" value={retentionPct} onChange={e => setRetentionPct(Number(e.target.value))} className="w-full px-2 py-1.5 text-xs rounded border border-border bg-background" />
+                  </div>
+                </div>
               </div>
 
               <div className="flex justify-end gap-3 pt-2">
@@ -277,3 +397,4 @@ export default function PurchaseOrdersPage() {
     </div>
   );
 }
+

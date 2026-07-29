@@ -55,7 +55,12 @@ export async function PATCH(request: Request) {
     const { id, status } = body;
     const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
 
-    const endpoint = status === 'APPROVED' ? `${BACKEND_URL}/procurement/requests/${id}/approve` : `${BACKEND_URL}/procurement/requests/${id}/reject`;
+    let endpoint = `${BACKEND_URL}/procurement/requests/${id}/status`;
+    if (status === 'APPROVED') {
+      endpoint = `${BACKEND_URL}/procurement/requests/${id}/approve`;
+    } else if (status === 'REJECTED') {
+      endpoint = `${BACKEND_URL}/procurement/requests/${id}/reject`;
+    }
     const res = await fetch(endpoint, {
       method: 'PATCH',
       headers: {

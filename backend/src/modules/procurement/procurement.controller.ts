@@ -90,6 +90,16 @@ export class ProcurementController {
     }
   }
 
+  static async updatePurchaseRequestStatus(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { status } = req.body;
+      const request = await ProcurementService.updatePurchaseRequestStatus(req.tenantId!, req.params.id as string, status);
+      return sendSuccess(res, request);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async approvePurchaseRequest(req: Request, res: Response, next: NextFunction) {
     try {
       const request = await ProcurementService.approvePurchaseRequest(req.tenantId!, req.params.id as string);

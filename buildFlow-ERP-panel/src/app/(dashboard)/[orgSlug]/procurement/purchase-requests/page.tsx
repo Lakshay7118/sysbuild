@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+import { useParams, useRouter } from 'next/navigation';
+
 interface PurchaseRequest {
   id: string;
   item: string;
@@ -18,7 +20,7 @@ interface PurchaseRequest {
   project: string;
   boqItemId?: string;
   boqItemCode?: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'ORDERED';
 }
 
 interface ApprovedBoqOption {
@@ -33,6 +35,10 @@ interface ApprovedBoqOption {
 }
 
 export default function PurchaseRequestsPage() {
+  const router = useRouter();
+  const params = useParams();
+  const slug = (params?.orgSlug as string) || 'buildco';
+
   const [requests, setRequests] = useState<PurchaseRequest[]>([
     { id: '1', item: 'Structural Steel Columns', quantity: 24, unit: 'Pieces', cost: 12000, requestedBy: 'John Oakridge', project: 'Metro Tower Construction', boqItemId: 'boq_101', boqItemCode: 'BOQ-STEEL-01', status: 'PENDING' },
     { id: '2', item: 'Ready-mix Concrete (Grade 40)', quantity: 180, unit: 'm3', cost: 27000, requestedBy: 'Dave Miller', project: 'Metro Tower Construction', boqItemId: 'boq_102', boqItemCode: 'BOQ-CONC-02', status: 'APPROVED' },
@@ -80,7 +86,7 @@ export default function PurchaseRequestsPage() {
           project: r.project?.name || 'Metro Tower Construction',
           boqItemId: r.boqItemId || undefined,
           boqItemCode: r.boqItem?.code || (r.boqItemId ? 'BOQ-LINKED' : undefined),
-          status: r.status || 'PENDING'
+          status: (r.status === 'PENDING_APPROVAL' || !r.status) ? 'PENDING' : r.status
         }));
         setRequests(activeRequests);
       }
@@ -218,6 +224,57 @@ export default function PurchaseRequestsPage() {
       fetchAllData();
     } catch (err) {
       console.error('Failed to update request status in DB:', err);
+    }
+  };
+
+  const handleConvertToPo = async (req: PurchaseRequest) => {
+    try {
+      setIsLoading(true);
+
+      // Find or create default vendor in DB
+      const vRes = await fetch('/api/procurement/vendors');
+      const vJson = await vRes.json();
+      const vList = Array.isArray(vJson) ? vJson : (vJson?.data || []);
+      let targetVendor = vList[0];
+
+      if (!targetVendor) {
+        const createVRes = await fetch('/api/procurement/vendors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Apex Concrete Ltd', category: 'General Supplier' })
+        });
+        const createVJson = await createVRes.json();
+        targetVendor = createVJson.data || createVJson;
+      }
+
+      if (targetVendor?.id) {
+        // Auto-create Purchase Order in DB
+        await fetch('/api/procurement/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vendorId: targetVendor.id,
+            totalAmount: Number(req.cost),
+            items: [{ material: req.item, quantity: req.quantity, unit: req.unit, cost: req.cost }],
+            notes: req.item
+          })
+        });
+      }
+
+      // Update PR status in DB and UI
+      await fetch('/api/procurement', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: req.id, status: 'ORDERED' })
+      });
+      setRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'ORDERED' as any } : r));
+
+      // Navigate to PO page
+      router.push(`/${slug}/procurement/purchase-orders?item=${encodeURIComponent(req.item)}&cost=${req.cost}&vendor=${encodeURIComponent(targetVendor?.name || 'Apex Concrete Ltd')}`);
+    } catch (err) {
+      console.error('Failed to convert PR to PO:', err);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -385,8 +442,18 @@ export default function PurchaseRequestsPage() {
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </>
+                    ) : r.status === 'APPROVED' ? (
+                      <button
+                        onClick={() => handleConvertToPo(r)}
+                        className="px-2.5 py-1 rounded bg-[#0F4C81] text-white hover:bg-[#0C3B65] text-[10px] font-bold transition-all inline-flex items-center gap-1 shadow-xs cursor-pointer"
+                      >
+                        <ShoppingCart className="h-3 w-3" />
+                        <span>Convert to PO →</span>
+                      </button>
+                    ) : r.status === 'ORDERED' ? (
+                      <span className="text-[10px] text-emerald-600 font-bold italic">Converted to PO</span>
                     ) : (
-                      <span className="text-[10px] text-muted-foreground font-bold italic">Audit Finished</span>
+                      <span className="text-[10px] text-muted-foreground font-bold italic">Rejected</span>
                     )}
                   </td>
                 </tr>

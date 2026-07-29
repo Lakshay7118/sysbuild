@@ -26,26 +26,26 @@ export const createPurchaseRequestSchema = z.object({
 export const updatePurchaseRequestSchema = createPurchaseRequestSchema.partial();
 
 export const createPurchaseOrderSchema = z.object({
-  vendorId: z.string().uuid('Vendor ID is required'),
+  vendorId: z.string().min(1, 'Vendor ID is required'),
   totalAmount: z.number().nonnegative('Total amount must be non-negative'),
   tax: z.number().nonnegative().optional(),
-  items: z.array(z.any()),
+  items: z.array(z.any()).optional(),
   notes: z.string().optional(),
 });
 
 export const updatePurchaseOrderSchema = createPurchaseOrderSchema.partial();
 
 export const createGoodsReceiptSchema = z.object({
-  purchaseOrderId: z.string().uuid('Purchase Order ID is required'),
-  receivedDate: z.string().datetime(),
-  items: z.array(z.any()),
+  purchaseOrderId: z.string().min(1, 'Purchase Order ID is required'),
+  receivedDate: z.string().optional(),
+  items: z.array(z.any()).optional(),
   notes: z.string().optional(),
 });
 
 export const createVendorBillSchema = z.object({
-  vendorId: z.string().uuid('Vendor ID is required'),
-  purchaseOrderId: z.string().uuid().optional(),
+  vendorId: z.string().min(1, 'Vendor ID is required'),
+  purchaseOrderId: z.string().optional(),
   amount: z.number().nonnegative(),
   tax: z.number().nonnegative().optional(),
-  dueDate: z.string().datetime(),
+  dueDate: z.string().optional(),
 });

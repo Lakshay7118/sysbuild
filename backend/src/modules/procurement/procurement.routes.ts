@@ -60,6 +60,12 @@ router.post(
   ProcurementController.createPurchaseRequest
 );
 router.patch(
+  '/requests/:id/status',
+  requirePermission(PERMISSIONS.PROCUREMENT_APPROVE),
+  auditLog('PurchaseRequest'),
+  ProcurementController.updatePurchaseRequestStatus
+);
+router.patch(
   '/requests/:id/approve',
   requirePermission(PERMISSIONS.PROCUREMENT_APPROVE),
   auditLog('PurchaseRequest'),
