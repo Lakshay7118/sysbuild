@@ -221,10 +221,16 @@ export class ProcurementService {
     });
   }
 
-  static async updateGoodsReceiptStatus(tenantId: string, id: string, status: string) {
+  static async updateGoodsReceiptStatus(tenantId: string, id: string, status?: string, extraData?: any) {
+    const updateData: any = {};
+    if (status) updateData.status = status;
+    if (extraData?.notes) updateData.notes = extraData.notes;
+    if (extraData?.receivedDate) updateData.receivedDate = new Date(extraData.receivedDate);
+    if (extraData?.items) updateData.items = extraData.items;
+
     return prisma.goodsReceipt.updateMany({
       where: { id, tenantId },
-      data: { status },
+      data: updateData,
     });
   }
 

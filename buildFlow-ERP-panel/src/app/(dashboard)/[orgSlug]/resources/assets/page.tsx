@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { apiClient } from '@/lib/api-client';
 import { 
-  Plus, Check, X, ShieldAlert, Calendar, ClipboardList, Wrench, ShieldCheck
+  Plus, Check, X, ShieldAlert, Calendar, ClipboardList, Wrench, ShieldCheck, Loader2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -24,6 +25,7 @@ export default function AssetsPage() {
     { id: '2', name: 'Commercial Concrete Mixer 300L', serial: 'CMX-1120-X', purchaseDate: '2024-06-15', cost: 18500, warrantyMonths: 12, depreciationRate: 15 },
     { id: '3', name: 'Digital Total Station Surveyor', serial: 'SUR-0045-D', purchaseDate: '2025-03-20', cost: 9500, warrantyMonths: 36, depreciationRate: 20 }
   ]);
+  const [loading, setLoading] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState('');
@@ -33,7 +35,40 @@ export default function AssetsPage() {
   const [warrantyMonths, setWarrantyMonths] = useState(24);
   const [depreciationRate, setDepreciationRate] = useState(15);
 
-  const handleCreate = (e: React.FormEvent) => {
+  const fetchAssets = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/resources/assets').catch(() => null);
+      if (res && res.ok) {
+        const json = await res.json();
+        const data = json.data || json;
+        if (Array.isArray(data)) {
+          const mapped: CorporateAsset[] = data.map((item: any) => ({
+            id: item.id,
+            name: item.name,
+            serial: item.serialNumber,
+            purchaseDate: new Date(item.purchaseDate).toISOString().split('T')[0],
+            cost: Number(item.acquisitionCost),
+            warrantyMonths: item.warrantyMonths,
+            depreciationRate: Number(item.depreciationRate),
+          }));
+          if (mapped.length > 0) {
+            setAssets(mapped);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('API Offline or loading initial defaults:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAssets();
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const newAsset: CorporateAsset = {
       id: `asset_${Date.now()}`,
@@ -44,7 +79,34 @@ export default function AssetsPage() {
       warrantyMonths,
       depreciationRate
     };
-    setAssets([newAsset, ...assets]);
+
+    try {
+      const res = await fetch('/api/resources/assets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          serialNumber: serial,
+          category: 'ASSET',
+          purchaseDate,
+          acquisitionCost: cost,
+          warrantyMonths,
+          depreciationRate,
+        }),
+      });
+
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        if (res.status === 409 || json?.error?.code === 'P2002') {
+          alert(`Serial Code "${serial}" already exists in the database. Please enter a unique serial code.`);
+          return;
+        }
+      }
+
+      fetchAssets();
+    } catch (err) {
+      setAssets([newAsset, ...assets]);
+    }
     setModalOpen(false);
   };
 

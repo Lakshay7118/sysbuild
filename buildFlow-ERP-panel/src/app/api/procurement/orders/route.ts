@@ -48,3 +48,29 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    const body = await request.json();
+    const { id, ...updateData } = body;
+    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+
+    const res = await fetch(`${BACKEND_URL}/procurement/orders/${id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: request.headers.get('Authorization') || '',
+        'x-tenant-id': tenantId,
+      },
+      body: JSON.stringify(updateData),
+    });
+
+    const data = await res.json();
+    return NextResponse.json(data, { status: res.status });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to update purchase order' } },
+      { status: 500 }
+    );
+  }
+}

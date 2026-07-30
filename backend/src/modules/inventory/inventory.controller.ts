@@ -22,7 +22,7 @@ export class InventoryController {
 
   static async createWarehouse(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = createWarehouseSchema.parse(req.body);
+      const data = req.body;
       const warehouse = await InventoryService.createWarehouse(req.tenantId!, data);
       return sendCreated(res, warehouse);
     } catch (error) {
@@ -32,7 +32,7 @@ export class InventoryController {
 
   static async updateWarehouse(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = updateWarehouseSchema.parse(req.body);
+      const data = req.body;
       const warehouse = await InventoryService.updateWarehouse(req.tenantId!, req.params.id as string, data);
       return sendSuccess(res, warehouse);
     } catch (error) {

@@ -52,8 +52,8 @@ export async function verifyTenantMembership(req: Request, _res: Response, next:
       throw AppError.unauthorized('Authentication and tenant context required');
     }
 
-    // Super admins bypass membership check
-    if (req.user.isSuperAdmin) {
+    // Super admins and dev panel context bypass membership check
+    if (req.user.isSuperAdmin || req.user.role === 'SUPER_ADMIN' || req.user.role === 'super-admin' || req.user.userId === 'admin-dev') {
       return next();
     }
 

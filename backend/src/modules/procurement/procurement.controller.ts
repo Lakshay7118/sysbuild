@@ -186,8 +186,8 @@ export class ProcurementController {
 
   static async updateGoodsReceiptStatus(req: Request, res: Response, next: NextFunction) {
     try {
-      const { id, status } = req.body;
-      const result = await ProcurementService.updateGoodsReceiptStatus(req.tenantId!, id, status);
+      const { id, status, notes, receivedDate, items } = req.body;
+      const result = await ProcurementService.updateGoodsReceiptStatus(req.tenantId!, id, status, { notes, receivedDate, items });
       return sendSuccess(res, result);
     } catch (error) {
       next(error);

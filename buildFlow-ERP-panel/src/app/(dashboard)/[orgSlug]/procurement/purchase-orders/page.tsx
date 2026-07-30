@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
   Plus, Check, X, FileText, Download, Calendar, Truck, ShieldCheck, Mail, Receipt, Building, Clock,
-  ArrowRight, ChevronRight, PackageCheck, Info, CheckCircle2, AlertCircle
+  ArrowRight, ChevronRight, PackageCheck, Info, CheckCircle2, AlertCircle, Pencil
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
@@ -61,6 +61,67 @@ export default function PurchaseOrdersPage() {
 
   // New Vendor inputs
   const [newVendorName, setNewVendorName] = useState('');
+
+  // Edit PO State
+  const [editPoModalOpen, setEditPoModalOpen] = useState(false);
+  const [editingPo, setEditingPo] = useState<PurchaseOrder | null>(null);
+  const [editPoForm, setEditPoForm] = useState({
+    poNumber: '',
+    vendorName: '',
+    material: '',
+    cost: 15000,
+    deliveryDate: '2026-07-25',
+    status: 'SENT' as 'SENT' | 'SHIPPED' | 'DELIVERED'
+  });
+
+  const handleOpenEditPo = (po: PurchaseOrder) => {
+    setEditingPo(po);
+    setEditPoForm({
+      poNumber: po.poNumber,
+      vendorName: po.vendorName,
+      material: po.material,
+      cost: po.cost,
+      deliveryDate: po.deliveryDate,
+      status: po.status
+    });
+    setEditPoModalOpen(true);
+  };
+
+  const handleSaveEditPo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPo) return;
+
+    setOrders(prev => prev.map(o => {
+      if (o.id !== editingPo.id) return o;
+      return {
+        ...o,
+        poNumber: editPoForm.poNumber,
+        vendorName: editPoForm.vendorName,
+        material: editPoForm.material,
+        cost: Number(editPoForm.cost) || 0,
+        deliveryDate: editPoForm.deliveryDate,
+        status: editPoForm.status
+      };
+    }));
+
+    try {
+      await fetch('/api/procurement/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingPo.id,
+          poNumber: editPoForm.poNumber,
+          totalAmount: Number(editPoForm.cost) || 0,
+          status: editPoForm.status
+        })
+      });
+      fetchOrders();
+    } catch (err) {
+      console.error('Failed to update PO in DB:', err);
+    }
+
+    setEditPoModalOpen(false);
+  };
 
   // Auto pre-fill from query params if converted from PR or Quotation
   const fetchOrders = async () => {
@@ -403,6 +464,7 @@ export default function PurchaseOrdersPage() {
             {/* Quick Next Steps Action Bar on Card */}
             <div className="pt-3 border-t border-border/80 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1">
+                <button onClick={() => handleOpenEditPo(po)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Edit Purchase Order"><Pencil className="h-4 w-4" /></button>
                 <button onClick={() => alert(`PDF Purchase Order ${po.poNumber} downloaded!`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Download PO"><Download className="h-4 w-4" /></button>
                 <button onClick={() => alert(`Email purchase order layout sent to ${po.vendorName}`)} className="p-1.5 border border-border rounded-lg text-muted-foreground hover:text-foreground cursor-pointer" title="Email PO"><Mail className="h-4 w-4" /></button>
               </div>
@@ -563,6 +625,97 @@ export default function PurchaseOrdersPage() {
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setVendorModalOpen(false)} className="px-3 py-1.5 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer">Cancel</button>
                 <button type="submit" className="px-3 py-1.5 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer">Add Vendor</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Edit Purchase Order Modal */}
+      {editPoModalOpen && editingPo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
+            <div className="flex items-center justify-between p-5 border-b border-border bg-card">
+              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider flex items-center gap-2">
+                <Pencil className="h-4 w-4 text-[#0F4C81]" />
+                Edit Purchase Order ({editingPo.poNumber})
+              </h3>
+              <button onClick={() => setEditPoModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+
+            <form onSubmit={handleSaveEditPo} className="p-5 space-y-4 text-left">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">PO Number</label>
+                  <input 
+                    type="text" 
+                    value={editPoForm.poNumber} 
+                    onChange={e => setEditPoForm(f => ({ ...f, poNumber: e.target.value }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Vendor Name</label>
+                  <select 
+                    value={editPoForm.vendorName} 
+                    onChange={e => setEditPoForm(f => ({ ...f, vendorName: e.target.value }))}
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none"
+                  >
+                    {vendorOptions.map(v => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase">Material Description</label>
+                <input 
+                  type="text" 
+                  value={editPoForm.material} 
+                  onChange={e => setEditPoForm(f => ({ ...f, material: e.target.value }))} 
+                  required 
+                  className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">PO Total Cost (with Tax)</label>
+                  <input 
+                    type="number" 
+                    value={editPoForm.cost} 
+                    onChange={e => setEditPoForm(f => ({ ...f, cost: Number(e.target.value) }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Status</label>
+                  <select 
+                    value={editPoForm.status} 
+                    onChange={e => setEditPoForm(f => ({ ...f, status: e.target.value as any }))}
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none"
+                  >
+                    <option value="SENT">SENT</option>
+                    <option value="SHIPPED">SHIPPED</option>
+                    <option value="DELIVERED">DELIVERED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button 
+                  type="button" 
+                  onClick={() => setEditPoModalOpen(false)} 
+                  className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit" 
+                  className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md shadow-blue-900/20"
+                >
+                  Update Purchase Order
+                </button>
               </div>
             </form>
           </div>

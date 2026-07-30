@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Plus, Check, X, ClipboardList, AlertCircle, ShoppingCart, User, Archive, Layers, ShieldCheck, RefreshCw, Search, Filter
+  Plus, Check, X, ClipboardList, AlertCircle, ShoppingCart, User, Archive, Layers, ShieldCheck, RefreshCw, Search, Filter, Pencil
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -60,6 +60,65 @@ export default function PurchaseRequestsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
   const [boqFilter, setBoqFilter] = useState<'ALL' | 'LINKED' | 'UNLINKED'>('ALL');
+
+  // Edit PR State
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingPr, setEditingPr] = useState<PurchaseRequest | null>(null);
+  const [editForm, setEditForm] = useState({
+    item: '',
+    quantity: 10,
+    unit: 'Bags',
+    cost: 150,
+    project: 'Metro Tower Construction'
+  });
+
+  const handleOpenEdit = (r: PurchaseRequest) => {
+    setEditingPr(r);
+    setEditForm({
+      item: r.item,
+      quantity: r.quantity,
+      unit: r.unit,
+      cost: r.cost,
+      project: r.project
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPr) return;
+
+    setRequests(prev => prev.map(r => {
+      if (r.id !== editingPr.id) return r;
+      return {
+        ...r,
+        item: editForm.item,
+        quantity: editForm.quantity,
+        unit: editForm.unit,
+        cost: editForm.cost,
+        project: editForm.project
+      };
+    }));
+
+    try {
+      await fetch('/api/procurement', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingPr.id,
+          itemName: editForm.item,
+          quantity: editForm.quantity,
+          estimatedCost: editForm.cost,
+          unit: editForm.unit
+        })
+      });
+      fetchAllData();
+    } catch (err) {
+      console.error('Failed to update PR in DB:', err);
+    }
+
+    setEditModalOpen(false);
+  };
 
   // Load live DB data for Requests and Approved BOQ items
   const fetchAllData = async () => {
@@ -425,6 +484,13 @@ export default function PurchaseRequestsPage() {
                     )}>{r.status}</span>
                   </td>
                   <td className="p-4 text-right space-x-1.5">
+                    <button
+                      onClick={() => handleOpenEdit(r)}
+                      className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-all border border-border inline-flex items-center gap-0.5 cursor-pointer"
+                      title="Edit Request"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
                     {r.status === 'PENDING' ? (
                       <>
                         <button 
@@ -598,6 +664,96 @@ export default function PurchaseRequestsPage() {
                   className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md shadow-blue-900/20"
                 >
                   Submit Request
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Edit Purchase Request Modal */}
+      {editModalOpen && editingPr && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
+            <div className="flex items-center justify-between p-5 border-b border-border bg-card">
+              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider flex items-center gap-2">
+                <Pencil className="h-4 w-4 text-[#0F4C81]" />
+                Edit Purchase Request
+              </h3>
+              <button onClick={() => setEditModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="p-5 space-y-4 text-left">
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase">Material Item Name</label>
+                <input 
+                  type="text" 
+                  value={editForm.item} 
+                  onChange={e => setEditForm(f => ({ ...f, item: e.target.value }))} 
+                  required 
+                  className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Requisition Quantity</label>
+                  <input 
+                    type="number" 
+                    min="1"
+                    value={editForm.quantity} 
+                    onChange={e => setEditForm(f => ({ ...f, quantity: Number(e.target.value) }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Unit</label>
+                  <input 
+                    type="text" 
+                    value={editForm.unit} 
+                    onChange={e => setEditForm(f => ({ ...f, unit: e.target.value }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Estimated Total Cost</label>
+                  <input 
+                    type="number" 
+                    value={editForm.cost} 
+                    onChange={e => setEditForm(f => ({ ...f, cost: Number(e.target.value) }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Project</label>
+                  <input 
+                    type="text" 
+                    value={editForm.project} 
+                    onChange={e => setEditForm(f => ({ ...f, project: e.target.value }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button 
+                  type="button" 
+                  onClick={() => setEditModalOpen(false)} 
+                  className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit" 
+                  className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md shadow-blue-900/20"
+                >
+                  Update Request
                 </button>
               </div>
             </form>

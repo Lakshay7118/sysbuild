@@ -180,7 +180,10 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       submodules: [
         { name: 'Assets', slug: 'assets' },
         { name: 'Machinery', slug: 'machinery' },
-        { name: 'Fleet', slug: 'fleet' }
+        { name: 'Fleet', slug: 'fleet' },
+        { name: 'Scheduling', slug: 'allocations' },
+        { name: 'Fuel Logs', slug: 'fuel-logs' },
+        { name: 'Work Orders', slug: 'work-orders' }
       ]
     },
     {

@@ -85,6 +85,13 @@ export const PERMISSIONS = {
   ADMIN_MANAGE_USERS: 'admin:manage-users',
   ADMIN_VIEW_AUDIT: 'admin:view-audit',
   ADMIN_SETTINGS: 'admin:settings',
+
+  // Resources
+  RESOURCES_READ: 'resources:read',
+  RESOURCES_CREATE: 'resources:create',
+  RESOURCES_UPDATE: 'resources:update',
+  RESOURCES_DELETE: 'resources:delete',
+  RESOURCES_WRITE: 'resources:update',
 } as const;
 
 // Default role permission mappings

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
-import { PackageCheck, Plus, ChevronDown, X, Check, Clock, Eye, ArrowRight, ShieldCheck, RefreshCw } from 'lucide-react';
+import { PackageCheck, Plus, ChevronDown, X, Check, Clock, Eye, ArrowRight, ShieldCheck, RefreshCw, Pencil } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
@@ -68,6 +68,80 @@ export default function GRNPage() {
 
   const [availablePoOptions, setAvailablePoOptions] = useState(poOptions);
 
+  // Edit GRN State
+  const [editGrnModalOpen, setEditGrnModalOpen] = useState(false);
+  const [editingGrn, setEditingGrn] = useState<GRN | null>(null);
+  const [editGrnForm, setEditGrnForm] = useState({
+    receivedDate: '',
+    receivedBy: '',
+    receivedQty: 100,
+    notes: '',
+    status: 'PENDING' as GRN['status']
+  });
+
+  const handleOpenEditGrn = (grn: GRN) => {
+    setEditingGrn(grn);
+    setEditGrnForm({
+      receivedDate: grn.receivedDate,
+      receivedBy: grn.receivedBy,
+      receivedQty: grn.items[0]?.receivedQty || 100,
+      notes: grn.notes,
+      status: grn.status
+    });
+    setEditGrnModalOpen(true);
+  };
+
+  const handleSaveEditGrn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingGrn) return;
+
+    const newQty = Number(editGrnForm.receivedQty) || 100;
+    const updatedItems = editingGrn.items.map(it => ({
+      ...it,
+      receivedQty: newQty
+    }));
+
+    setGrns(prev => prev.map(g => {
+      if (g.id !== editingGrn.id) return g;
+      return {
+        ...g,
+        receivedDate: editGrnForm.receivedDate,
+        receivedBy: editGrnForm.receivedBy,
+        notes: editGrnForm.notes,
+        status: editGrnForm.status,
+        items: updatedItems
+      };
+    }));
+
+    if (typeof window !== 'undefined') {
+      const overrides = JSON.parse(localStorage.getItem('buildflow_grn_status_overrides') || '{}');
+      overrides[editingGrn.poNumber] = editGrnForm.status;
+      overrides[editingGrn.id] = editGrnForm.status;
+      overrides[`qty_${editingGrn.id}`] = newQty;
+      overrides[`qty_${editingGrn.poNumber}`] = newQty;
+      localStorage.setItem('buildflow_grn_status_overrides', JSON.stringify(overrides));
+    }
+
+    try {
+      await fetch('/api/procurement/receipts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingGrn.id,
+          status: editGrnForm.status,
+          notes: editGrnForm.notes,
+          receivedDate: editGrnForm.receivedDate,
+          items: updatedItems
+        })
+      });
+      fetchDbPOs();
+    } catch (err) {
+      console.error('Failed to update GRN in DB:', err);
+    }
+
+    setEditGrnModalOpen(false);
+  };
+
   const fetchDbPOs = async () => {
     try {
       setIsLoading(true);
@@ -103,8 +177,15 @@ export default function GRNPage() {
           const existingGrn = recList.find((r: any) => r.purchaseOrderId === po.id || r.purchaseOrder?.poNumber === po.poNumber);
           const poNum = po.poNumber || `PO-${po.id.slice(0, 6)}`;
           const currentOverride = overrides[poNum] || (existingGrn ? overrides[existingGrn.id] : null);
+          const savedQty = overrides[`qty_${existingGrn?.id}`] || overrides[`qty_${poNum}`];
 
           if (existingGrn) {
+            const rawItems = Array.isArray(existingGrn.items) && existingGrn.items.length > 0 ? existingGrn.items : [{ description: po.notes || 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }];
+            const items = rawItems.map((it: any) => ({
+              ...it,
+              receivedQty: savedQty !== undefined ? Number(savedQty) : (it.receivedQty !== undefined ? Number(it.receivedQty) : 100)
+            }));
+
             return {
               id: existingGrn.id,
               grnNumber: existingGrn.grnNumber || `GRN-${existingGrn.id.slice(0, 6)}`,
@@ -112,12 +193,13 @@ export default function GRNPage() {
               vendor: po.vendor?.name || existingGrn.purchaseOrder?.vendor?.name || 'Apex Concrete Ltd',
               receivedDate: existingGrn.receivedDate ? new Date(existingGrn.receivedDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
               receivedBy: existingGrn.notes ? existingGrn.notes.replace('Received by ', '') : 'Store Inspector',
-              items: Array.isArray(existingGrn.items) && existingGrn.items.length > 0 ? existingGrn.items : [{ description: po.notes || 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }],
+              items,
               notes: existingGrn.notes || '',
               status: currentOverride || existingGrn.status || 'PENDING',
             };
           }
 
+          const defaultQty = savedQty !== undefined ? Number(savedQty) : 100;
           return {
             id: `po_grn_${po.id || idx}`,
             grnNumber: `GRN-20260729-${String(idx + 1).padStart(3, '0')}`,
@@ -125,7 +207,7 @@ export default function GRNPage() {
             vendor: po.vendor?.name || 'Apex Concrete Ltd',
             receivedDate: new Date().toISOString().slice(0, 10),
             receivedBy: 'Store Manager',
-            items: [{ description: po.notes || 'Construction Materials', orderedQty: 100, receivedQty: 50, unit: 'Units' }],
+            items: [{ description: po.notes || 'Construction Materials', orderedQty: 100, receivedQty: defaultQty, unit: 'Units' }],
             notes: 'Material arrived at site; awaiting inspection.',
             status: currentOverride || 'PENDING',
           };
@@ -365,6 +447,9 @@ export default function GRNPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
+                    <button onClick={() => handleOpenEditGrn(grn)} className="p-1.5 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all cursor-pointer" title="Edit GRN">
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
                     <button onClick={() => setViewGrn(grn)} className="p-1.5 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all cursor-pointer" title="View">
                       <Eye className="h-3.5 w-3.5" />
                     </button>
@@ -501,9 +586,110 @@ export default function GRNPage() {
                 onClick={() => { setViewGrn(null); router.push(`/${slug}/procurement/three-way-match`); }}
                 className="w-full py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <ShieldCheck className="h-3.5 w-3.5" /> Proceed to 3-Way Match →
               </button>
             )}
+          </div>
+        </div>
+      )}
+      {/* Edit GRN Modal */}
+      {editGrnModalOpen && editingGrn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
+            <div className="flex items-center justify-between p-5 border-b border-border bg-card">
+              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider flex items-center gap-2">
+                <Pencil className="h-4 w-4 text-[#0F4C81]" />
+                Edit Goods Receipt Note ({editingGrn.grnNumber})
+              </h3>
+              <button onClick={() => setEditGrnModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+
+            <form onSubmit={handleSaveEditGrn} className="p-5 space-y-4 text-left">
+              <div className="grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">PO Number</label>
+                  <input type="text" value={editingGrn.poNumber} disabled className="w-full px-3 py-2 mt-1.5 rounded-md border border-border bg-secondary/30 text-muted-foreground" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Vendor</label>
+                  <input type="text" value={editingGrn.vendor} disabled className="w-full px-3 py-2 mt-1.5 rounded-md border border-border bg-secondary/30 text-muted-foreground" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Received Date</label>
+                  <input 
+                    type="date" 
+                    value={editGrnForm.receivedDate} 
+                    onChange={e => setEditGrnForm(f => ({ ...f, receivedDate: e.target.value }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Received Quantity</label>
+                  <input 
+                    type="number" 
+                    value={editGrnForm.receivedQty} 
+                    onChange={e => setEditGrnForm(f => ({ ...f, receivedQty: Number(e.target.value) }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Received By (Inspector)</label>
+                  <input 
+                    type="text" 
+                    value={editGrnForm.receivedBy} 
+                    onChange={e => setEditGrnForm(f => ({ ...f, receivedBy: e.target.value }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Inspection Status</label>
+                  <select 
+                    value={editGrnForm.status} 
+                    onChange={e => setEditGrnForm(f => ({ ...f, status: e.target.value as any }))}
+                    className="w-full px-3 py-2 mt-1.5 rounded-md border border-border bg-background focus:outline-none"
+                  >
+                    <option value="PENDING">PENDING</option>
+                    <option value="INSPECTED">INSPECTED</option>
+                    <option value="ACCEPTED">ACCEPTED</option>
+                    <option value="REJECTED">REJECTED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="text-xs space-y-1">
+                <label className="text-[10px] font-bold text-muted-foreground uppercase">Inspection Notes</label>
+                <textarea 
+                  value={editGrnForm.notes} 
+                  onChange={e => setEditGrnForm(f => ({ ...f, notes: e.target.value }))} 
+                  rows={3} 
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button 
+                  type="button" 
+                  onClick={() => setEditGrnModalOpen(false)} 
+                  className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit" 
+                  className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-[#FFFFFF] hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md"
+                >
+                  Update GRN
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
