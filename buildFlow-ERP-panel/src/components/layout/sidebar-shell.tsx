@@ -41,7 +41,7 @@ interface AccordionModule {
   name: string;
   slug: string; // e.g. 'business-sales'
   icon: React.ComponentType<{ className?: string }>;
-  submodules: SubmoduleItem[];
+  submodules?: SubmoduleItem[];
 }
 
 export function SidebarShell({ children }: { children: React.ReactNode }) {
@@ -110,9 +110,13 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       return nextState;
     });
 
-    // Only route to the first submodule if we are opening it
-    if (!isCurrentlyOpen && mod.submodules && mod.submodules.length > 0) {
-      router.push(`/${slug}/${mod.slug}/${mod.submodules[0].slug}`);
+    // Route to first submodule if present, else route directly to module slug
+    if (!isCurrentlyOpen) {
+      if (mod.submodules && mod.submodules.length > 0) {
+        router.push(`/${slug}/${mod.slug}/${mod.submodules[0].slug}`);
+      } else {
+        router.push(`/${slug}/${mod.slug}`);
+      }
     }
   };
 
@@ -188,11 +192,11 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       slug: 'hr',
       icon: Users2,
       submodules: [
-        { name: 'Users & Roles', slug: 'users' },
-        { name: 'Employees', slug: 'employees' },
-        { name: 'Attendance', slug: 'attendance' },
-        { name: 'Payroll', slug: 'payroll' },
-        { name: 'Leave', slug: 'leave' }
+        { name: 'Overview', slug: 'overview' },
+        { name: 'Users & Roles', slug: 'users-roles' },
+        { name: 'Staff & Payroll', slug: 'staff-payroll' },
+        { name: 'Departments', slug: 'departments' },
+        { name: 'Banks & Advances', slug: 'banks-advances' }
       ]
     },
     {
@@ -297,13 +301,13 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
                     <Icon className="h-4.5 w-4.5 shrink-0" />
                     {!sidebarCollapsed && <span className="truncate">{mod.name}</span>}
                   </div>
-                  {!sidebarCollapsed && (
+                  {!sidebarCollapsed && mod.submodules && mod.submodules.length > 0 && (
                     isOpen ? <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   )}
                 </button>
 
                 {/* Submodules lists accordion */}
-                {isOpen && !sidebarCollapsed && (
+                {isOpen && !sidebarCollapsed && mod.submodules && mod.submodules.length > 0 && (
                   <div className="pl-9 space-y-1 animate-submodule-slide text-[11px] font-medium border-l border-border/80 ml-5">
                     {mod.submodules.map((sub) => {
                       const subPath = `/${slug}/${mod.slug}/${sub.slug}`;
@@ -384,23 +388,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
               {!sidebarCollapsed && <span>Support</span>}
             </button>
 
-            {/* Dark Mode switch */}
-            <button
-              onClick={toggleDarkMode}
-              className="flex items-center gap-3 w-full px-3 py-1.5 text-muted-foreground hover:text-foreground text-[11px] font-semibold text-left rounded"
-            >
-              {darkMode ? (
-                <>
-                  <Sun className="h-4.5 w-4.5 text-amber-500 shrink-0" />
-                  {!sidebarCollapsed && <span>Light Mode</span>}
-                </>
-              ) : (
-                <>
-                  <Moon className="h-4.5 w-4.5 text-muted-foreground shrink-0" />
-                  {!sidebarCollapsed && <span>Dark Mode</span>}
-                </>
-              )}
-            </button>
+
           </div>
 
           {/* Manual Toggle sidebar collapsed state */}

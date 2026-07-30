@@ -189,11 +189,8 @@ export default function UsersPage() {
           { label: 'All Users', key: 'ALL' },
           { label: 'Project Managers (PM)', key: 'PROJECT_MANAGER' },
           { label: 'Site Engineers', key: 'SITE_ENGINEER' },
-          { label: 'Vendors', key: 'VENDOR' },
           { label: 'Subcontractors', key: 'SUBCONTRACTOR' },
-          { label: 'Finance & Billing', key: 'FINANCE' },
-          { label: 'HR', key: 'HR' },
-          { label: 'Super Admins', key: 'SUPER_ADMIN' }
+          { label: 'Finance & Billing', key: 'FINANCE' }
         ].map((tab) => {
           const count = users.filter(u => tab.key === 'ALL' || u.role === tab.key).length;
           return (
