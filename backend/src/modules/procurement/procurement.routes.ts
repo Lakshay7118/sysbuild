@@ -103,7 +103,9 @@ router.post(
 );
 
 // Goods Receipts
+router.get('/receipts', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.listGoodsReceipts);
 router.get('/orders/:poId/receipts', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.listGoodsReceipts);
+router.patch('/receipts/status', requirePermission(PERMISSIONS.PROCUREMENT_WRITE), ProcurementController.updateGoodsReceiptStatus);
 router.post(
   '/receipts',
   requirePermission(PERMISSIONS.PROCUREMENT_WRITE),

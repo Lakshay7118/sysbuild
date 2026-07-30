@@ -9,6 +9,7 @@ datasource db {
 }
 
 model Tenant {
+<<<<<<< HEAD
   id                   String                 @id @default(cuid())
   name                 String
   slug                 String                 @unique
@@ -26,12 +27,35 @@ model Tenant {
   trialEndDate         DateTime?              @map("trial_end_date")
   trialExtensions      Json                   @default("[]") @map("trial_extensions")
   trialStartDate       DateTime?              @map("trial_start_date")
+=======
+  id                   String               @id @default(cuid())
+  name                 String
+  slug                 String               @unique
+  domain               String?              @unique
+  logo                 String?
+  subscriptionTier     String               @default("free") @map("subscription_tier")
+  settings             Json                 @default("{}")
+  branding             Json                 @default("{}")
+  isActive             Boolean              @default(true) @map("is_active")
+  createdAt            DateTime             @default(now()) @map("created_at")
+  updatedAt            DateTime             @updatedAt @map("updated_at")
+  deletedAt            DateTime?            @map("deleted_at")
+  activeSubscriptionId String?              @map("active_subscription_id")
+  trialConverted       Boolean              @default(false) @map("trial_converted")
+  trialEndDate         DateTime?            @map("trial_end_date")
+  trialExtensions      Json                 @default("[]") @map("trial_extensions")
+  trialStartDate       DateTime?            @map("trial_start_date")
+>>>>>>> origin/lm
   accounts             Account[]
   attendances          Attendance[]
   auditLogs            AuditLog[]
   boqItems             BoqItem[]
   contracts            Contract[]
+<<<<<<< HEAD
   corporate_assets     corporate_assets[]
+=======
+  corporateAssets      CorporateAsset[]
+>>>>>>> origin/lm
   crmActivities        CrmActivity[]
   crmContacts          CrmContact[]
   crmCustomers         CrmCustomer[]
@@ -43,10 +67,15 @@ model Tenant {
   documents            Document[]
   employees            Employee[]
   expenses             Expense[]
+<<<<<<< HEAD
   fuel_logs            fuel_logs[]
   goodsReceipts        GoodsReceipt[]
   hrBankAccounts       HrBankAccount[]
   hrBankTransactions   HrBankTransaction[]
+=======
+  fuelLogs             FuelLog[]
+  goodsReceipts        GoodsReceipt[]
+>>>>>>> origin/lm
   inspections          Inspection[]
   inventoryItems       InventoryItem[]
   invoicePayments      InvoicePayment[]
@@ -64,7 +93,11 @@ model Tenant {
   purchaseOrders       PurchaseOrder[]
   purchaseRequests     PurchaseRequest[]
   quotations           Quotation[]
+<<<<<<< HEAD
   resource_allocations resource_allocations[]
+=======
+  resourceAllocations  ResourceAllocation[]
+>>>>>>> origin/lm
   roles                Role[]
   salesOrders          SalesOrder[]
   scheduleTasks        ScheduleTask[]
@@ -76,7 +109,11 @@ model Tenant {
   vendorBills          VendorBill[]
   vendors              Vendor[]
   warehouses           Warehouse[]
+<<<<<<< HEAD
   work_orders          work_orders[]
+=======
+  workOrders           WorkOrder[]
+>>>>>>> origin/lm
 
   @@map("tenants")
 }
@@ -90,14 +127,18 @@ model User {
   avatar              String?
   phone               String?
   isEmailVerified     Boolean           @default(false) @map("is_email_verified")
+<<<<<<< HEAD
   emailVerified       Boolean           @default(false) @map("email_verified")
   emailVerifiedAt     DateTime?         @map("email_verified_at")
+=======
+>>>>>>> origin/lm
   isSuperAdmin        Boolean           @default(false) @map("is_super_admin")
   twoFactorEnabled    Boolean           @default(false) @map("two_factor_enabled")
   twoFactorSecret     String?           @map("two_factor_secret")
   status              String            @default("active")
   lastLoginAt         DateTime?         @map("last_login_at")
   lastLoginIp         String?           @map("last_login_ip")
+<<<<<<< HEAD
   passwordChangedAt   DateTime?         @map("password_changed_at")
   failedLoginAttempts Int               @default(0) @map("failed_login_attempts")
   lockedUntil         DateTime?         @map("locked_until")
@@ -107,6 +148,19 @@ model User {
   createdAt           DateTime          @default(now()) @map("created_at")
   updatedAt           DateTime          @updatedAt @map("updated_at")
   deletedAt           DateTime?         @map("deleted_at")
+=======
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  deletedAt           DateTime?         @map("deleted_at")
+  createdBy           String?           @map("created_by")
+  emailVerified       Boolean           @default(false) @map("email_verified")
+  emailVerifiedAt     DateTime?         @map("email_verified_at")
+  failedLoginAttempts Int               @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?         @map("locked_until")
+  passwordChangedAt   DateTime?         @map("password_changed_at")
+  refreshTokenVersion Int               @default(1) @map("refresh_token_version")
+  updatedBy           String?           @map("updated_by")
+>>>>>>> origin/lm
   auditLogs           AuditLog[]
   crmActivities       CrmActivity[]
   ownedLeads          CrmLead[]         @relation("LeadOwner")
@@ -159,7 +213,10 @@ model Role {
   isSystem    Boolean      @default(false) @map("is_system")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
+<<<<<<< HEAD
   employees   Employee[]
+=======
+>>>>>>> origin/lm
   tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantUsers TenantUser[]
 
@@ -440,6 +497,7 @@ model Contract {
 }
 
 model Project {
+<<<<<<< HEAD
   id                   String                 @id @default(cuid())
   tenantId             String                 @map("tenant_id")
   customerId           String?                @map("customer_id")
@@ -478,6 +536,46 @@ model Project {
   resource_allocations resource_allocations[]
   scheduleTasks        ScheduleTask[]
   siteLogs             SiteLog[]
+=======
+  id                  String               @id @default(cuid())
+  tenantId            String               @map("tenant_id")
+  customerId          String?              @map("customer_id")
+  code                String
+  name                String
+  description         String?
+  clientName          String?              @map("client_name")
+  location            String?
+  budget              Decimal              @default(0) @db.Decimal(15, 2)
+  estimatedCost       Decimal              @default(0) @map("estimated_cost") @db.Decimal(15, 2)
+  actualCost          Decimal              @default(0) @map("actual_cost") @db.Decimal(15, 2)
+  managerId           String?              @map("manager_id")
+  status              String               @default("PLANNING")
+  progress            Int                  @default(0)
+  priority            String               @default("MEDIUM")
+  risk                String               @default("LOW")
+  startDate           DateTime             @map("start_date")
+  endDate             DateTime?            @map("end_date")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  deletedAt           DateTime?            @map("deleted_at")
+  boqItems            BoqItem[]
+  contracts           Contract[]
+  documents           Document[]
+  expenses            Expense[]
+  fuelLogs            FuelLog[]
+  inspections         Inspection[]
+  invoices            Invoice[]
+  issueTickets        IssueTicket[]
+  members             ProjectMember[]
+  milestones          ProjectMilestone[]
+  tasks               ProjectTask[]
+  customer            CrmCustomer?         @relation(fields: [customerId], references: [id])
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  purchaseRequests    PurchaseRequest[]
+  resourceAllocations ResourceAllocation[]
+  scheduleTasks       ScheduleTask[]
+  siteLogs            SiteLog[]
+>>>>>>> origin/lm
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -576,6 +674,7 @@ model BoqItem {
 }
 
 model Department {
+<<<<<<< HEAD
   id                  String        @id @default(cuid())
   tenantId            String        @map("tenant_id")
   name                String
@@ -591,6 +690,18 @@ model Department {
   designations        Designation[]
   employees           Employee[]
   tenantUsers         TenantUser[]
+=======
+  id           String        @id @default(cuid())
+  tenantId     String        @map("tenant_id")
+  name         String
+  code         String
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  designations Designation[]
+  employees    Employee[]
+  tenantUsers  TenantUser[]
+>>>>>>> origin/lm
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -615,6 +726,7 @@ model Designation {
 }
 
 model Employee {
+<<<<<<< HEAD
   id               String              @id @default(cuid())
   tenantId         String              @map("tenant_id")
   userId           String?             @unique @map("user_id")
@@ -653,6 +765,31 @@ model Employee {
   leaves           LeaveRequest[]
   payrolls         Payroll[]
   bankTransactions HrBankTransaction[]
+=======
+  id            String         @id @default(cuid())
+  tenantId      String         @map("tenant_id")
+  userId        String?        @unique @map("user_id")
+  employeeCode  String         @map("employee_code")
+  name          String
+  email         String
+  phone         String?
+  departmentId  String         @map("department_id")
+  designationId String?        @map("designation_id")
+  salary        Decimal        @default(0) @db.Decimal(15, 2)
+  joiningDate   DateTime       @map("joining_date")
+  exitDate      DateTime?      @map("exit_date")
+  status        String         @default("ACTIVE")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  deletedAt     DateTime?      @map("deleted_at")
+  attendances   Attendance[]
+  department    Department     @relation(fields: [departmentId], references: [id])
+  designation   Designation?   @relation(fields: [designationId], references: [id])
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user          User?          @relation(fields: [userId], references: [id])
+  leaves        LeaveRequest[]
+  payrolls      Payroll[]
+>>>>>>> origin/lm
 
   @@unique([tenantId, employeeCode])
   @@index([tenantId])
@@ -661,6 +798,7 @@ model Employee {
 }
 
 model Attendance {
+<<<<<<< HEAD
   id             String    @id @default(cuid())
   tenantId       String    @map("tenant_id")
   employeeId     String    @map("employee_id")
@@ -677,6 +815,21 @@ model Attendance {
   fineAmount     Decimal   @default(0) @map("fine_amount") @db.Decimal(15, 2)
   employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+=======
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  employeeId  String    @map("employee_id")
+  date        DateTime  @db.Date
+  checkIn     DateTime? @map("check_in")
+  checkOut    DateTime? @map("check_out")
+  status      String    @default("PRESENT")
+  hoursWorked Decimal?  @map("hours_worked") @db.Decimal(5, 2)
+  notes       String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+>>>>>>> origin/lm
 
   @@unique([employeeId, date])
   @@index([tenantId])
@@ -708,6 +861,7 @@ model LeaveRequest {
 }
 
 model Payroll {
+<<<<<<< HEAD
   id                  String              @id @default(cuid())
   tenantId            String              @map("tenant_id")
   employeeId          String              @map("employee_id")
@@ -735,12 +889,30 @@ model Payroll {
   employee            Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant              Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bankTransactions    HrBankTransaction[]
+=======
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  employeeId  String    @map("employee_id")
+  month       Int
+  year        Int
+  basicSalary Decimal   @map("basic_salary") @db.Decimal(15, 2)
+  allowances  Decimal   @default(0) @db.Decimal(15, 2)
+  deductions  Decimal   @default(0) @db.Decimal(15, 2)
+  netSalary   Decimal   @map("net_salary") @db.Decimal(15, 2)
+  status      String    @default("PENDING")
+  paidAt      DateTime? @map("paid_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+>>>>>>> origin/lm
 
   @@unique([employeeId, month, year])
   @@index([tenantId])
   @@map("payrolls")
 }
 
+<<<<<<< HEAD
 model HrBankAccount {
   id            String              @id @default(cuid())
   tenantId      String              @map("tenant_id")
@@ -787,6 +959,8 @@ model HrBankTransaction {
   @@map("hr_bank_transactions")
 }
 
+=======
+>>>>>>> origin/lm
 model Account {
   id        String   @id @default(cuid())
   tenantId  String   @map("tenant_id")
@@ -1586,6 +1760,7 @@ model BillingSetting {
   @@map("billing_settings")
 }
 
+<<<<<<< HEAD
 model corporate_assets {
   id                   String                 @id
   tenant_id            String
@@ -1720,6 +1895,141 @@ enum AllocationStatus {
   ACTIVE
   COMPLETED
   CANCELLED
+=======
+model CorporateAsset {
+  id               String               @id @default(cuid())
+  tenantId         String               @map("tenant_id")
+  name             String
+  serialNumber     String               @map("serial_number")
+  category         ResourceCategory     @default(ASSET)
+  purchaseDate     DateTime             @map("purchase_date")
+  acquisitionCost  Decimal              @map("acquisition_cost") @db.Decimal(12, 2)
+  warrantyMonths   Int                  @default(12) @map("warranty_months")
+  depreciationRate Decimal              @default(10) @map("depreciation_rate") @db.Decimal(5, 2)
+  status           ResourceStatus       @default(AVAILABLE)
+  notes            String?
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fleetVehicle     FleetVehicle?
+  fuelLogs         FuelLog[]
+  heavyMachinery   HeavyMachinery?
+  allocations      ResourceAllocation[]
+  workOrders       WorkOrder[]
+
+  @@unique([tenantId, serialNumber])
+  @@index([tenantId])
+  @@index([category])
+  @@index([status])
+  @@map("corporate_assets")
+}
+
+model FleetVehicle {
+  id              String         @id @default(cuid())
+  tenantId        String         @map("tenant_id")
+  assetId         String         @unique @map("asset_id")
+  licensePlate    String         @map("license_plate")
+  gpsCoordinates  String?        @map("gps_coordinates")
+  driverName      String?        @map("driver_name")
+  insurancePolicy String?        @map("insurance_policy")
+  insuranceExpiry DateTime?      @map("insurance_expiry")
+  odometerKm      Int            @default(0) @map("odometer_km")
+  nextServiceKm   Int            @default(10000) @map("next_service_km")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  asset           CorporateAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("fleet_vehicles")
+}
+
+model HeavyMachinery {
+  id               String         @id @default(cuid())
+  tenantId         String         @map("tenant_id")
+  assetId          String         @unique @map("asset_id")
+  operatorName     String?        @map("operator_name")
+  runningHours     Int            @default(0) @map("running_hours")
+  fuelLevelPercent Int            @default(100) @map("fuel_level_percent")
+  lastServiceDate  DateTime?      @map("last_service_date")
+  nextServiceDate  DateTime?      @map("next_service_date")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  asset            CorporateAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("heavy_machineries")
+}
+
+model ResourceAllocation {
+  id          String           @id @default(cuid())
+  tenantId    String           @map("tenant_id")
+  assetId     String           @map("asset_id")
+  projectId   String?          @map("project_id")
+  allocatedBy String?          @map("allocated_by")
+  startDate   DateTime         @map("start_date")
+  endDate     DateTime?        @map("end_date")
+  status      AllocationStatus @default(ACTIVE)
+  notes       String?
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  asset       CorporateAsset   @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  project     Project?         @relation(fields: [projectId], references: [id])
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([assetId])
+  @@index([projectId])
+  @@map("resource_allocations")
+}
+
+model FuelLog {
+  id              String         @id @default(cuid())
+  tenantId        String         @map("tenant_id")
+  assetId         String         @map("asset_id")
+  projectId       String?        @map("project_id")
+  loggedBy        String?        @map("logged_by")
+  logDate         DateTime       @default(now()) @map("log_date")
+  fuelLiters      Decimal        @map("fuel_liters") @db.Decimal(10, 2)
+  costPerLiter    Decimal        @map("cost_per_liter") @db.Decimal(10, 2)
+  totalCost       Decimal        @map("total_cost") @db.Decimal(12, 2)
+  odometerOrHours Int?           @map("odometer_or_hours")
+  notes           String?
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  asset           CorporateAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  project         Project?       @relation(fields: [projectId], references: [id])
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([assetId])
+  @@map("fuel_logs")
+}
+
+model WorkOrder {
+  id              String          @id @default(cuid())
+  tenantId        String          @map("tenant_id")
+  assetId         String          @map("asset_id")
+  workOrderNumber String          @map("work_order_number")
+  title           String
+  description     String?
+  serviceType     String          @default("PREVENTIVE") @map("service_type")
+  priority        String          @default("MEDIUM")
+  status          WorkOrderStatus @default(PENDING)
+  cost            Decimal         @default(0) @db.Decimal(12, 2)
+  scheduledDate   DateTime        @map("scheduled_date")
+  completedDate   DateTime?       @map("completed_date")
+  assignedTo      String?         @map("assigned_to")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  asset           CorporateAsset  @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, workOrderNumber])
+  @@index([tenantId])
+  @@index([assetId])
+  @@index([status])
+  @@map("work_orders")
+>>>>>>> origin/lm
 }
 
 enum ResourceCategory {
@@ -1735,6 +2045,16 @@ enum ResourceStatus {
   DISPOSED
 }
 
+<<<<<<< HEAD
+=======
+enum AllocationStatus {
+  SCHEDULED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+>>>>>>> origin/lm
 enum WorkOrderStatus {
   PENDING
   IN_PROGRESS

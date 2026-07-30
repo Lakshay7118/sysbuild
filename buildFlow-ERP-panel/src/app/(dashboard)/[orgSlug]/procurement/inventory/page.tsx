@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Building, User, Layers, ShieldAlert, ArrowDown, ArrowUp, RefreshCw, Clock
+  Building, User, Layers, ShieldAlert, ArrowDown, ArrowUp, RefreshCw, Clock, Plus, X, ShoppingCart, PackagePlus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useParams, useRouter } from 'next/navigation';
 
 interface InventoryItem {
   id: string;
@@ -18,23 +19,215 @@ interface InventoryItem {
   safetyLimit: number; // Trigger low stock alert if currentStock <= safetyLimit
 }
 
+const initialItems: InventoryItem[] = [
+  { id: '1', name: 'Portland Cement Bags', currentStock: 8000, reservedStock: 4500, unit: 'Bags', warehouse: 'Sydney North Yard', safetyLimit: 2000 },
+  { id: '2', name: 'Deformed Steel Rebar 12mm', currentStock: 120, reservedStock: 95, unit: 'Tons', warehouse: 'Sydney North Yard', safetyLimit: 150 },
+  { id: '3', name: 'Granular Sand Fill', currentStock: 400, reservedStock: 300, unit: 'm3', safetyLimit: 500, warehouse: 'Westside Depot' }
+];
+
+const initialMovements = [
+  { time: 'Today, 11:30 AM', item: 'Portland Cement Bags', quantity: 250, type: 'INBOUND', operator: 'Sarah Connor' },
+  { time: 'Yesterday, 3:00 PM', item: 'Steel Rebar 12mm', quantity: 15, type: 'OUTBOUND', operator: 'Dave Miller' }
+];
+
 export default function InventoryPage() {
-  const [items] = useState<InventoryItem[]>([
-    { id: '1', name: 'Portland Cement Bags', currentStock: 8000, reservedStock: 4500, unit: 'Bags', warehouse: 'Sydney North Yard', safetyLimit: 2000 },
-    { id: '2', name: 'Deformed Steel Rebar 12mm', currentStock: 120, reservedStock: 95, unit: 'Tons', warehouse: 'Sydney North Yard', safetyLimit: 150 },
-    { id: '3', name: 'Granular Sand Fill', currentStock: 400, reservedStock: 300, unit: 'm3', safetyLimit: 500, warehouse: 'Westside Depot' }
+  const router = useRouter();
+  const params = useParams();
+  const slug = (params?.orgSlug as string) || 'buildco';
+
+  const [items, setItems] = useState<InventoryItem[]>(initialItems);
+  const [movements, setMovements] = useState(initialMovements);
+  const [isLoading, setIsLoading] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [showAddItemModal, setShowAddItemModal] = useState(false);
+
+  const [depotOptions, setDepotOptions] = useState<string[]>([
+    'Sydney North Yard',
+    'Westside Depot',
+    'Metro Tower Site Depot'
   ]);
 
-  const [movements] = useState([
-    { time: 'Today, 11:30 AM', item: 'Portland Cement Bags', quantity: 250, type: 'INBOUND', operator: 'Sarah Connor' },
-    { time: 'Yesterday, 3:00 PM', item: 'Steel Rebar 12mm', quantity: 15, type: 'OUTBOUND', operator: 'Dave Miller' }
-  ]);
+  // Adjustment Form
+  const [form, setForm] = useState({
+    itemId: '1',
+    type: 'INBOUND' as 'INBOUND' | 'OUTBOUND',
+    quantity: '100',
+    operator: 'Site Store Keeper'
+  });
+
+  // New Material Form
+  const [newItemForm, setNewItemForm] = useState({
+    name: '',
+    currentStock: '1000',
+    reservedStock: '200',
+    unit: 'Bags',
+    warehouse: 'Sydney North Yard',
+    safetyLimit: '300'
+  });
+
+  const fetchWarehousesFromDb = async () => {
+    try {
+      const res = await fetch('/api/procurement/warehouses');
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (json?.data || []);
+        if (list.length > 0) {
+          const dbNames: string[] = list.map((w: any) => w.name).filter(Boolean);
+          setDepotOptions(prev => Array.from(new Set([...dbNames, ...prev])));
+          setNewItemForm(f => ({ ...f, warehouse: dbNames[0] || f.warehouse }));
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch DB warehouses for inventory:', err);
+    }
+  };
+
+  const fetchDbReceipts = async () => {
+    try {
+      setIsLoading(true);
+      const res = await fetch('/api/procurement/receipts');
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (json?.data || []);
+        const accepted = list.filter((r: any) => r.status === 'ACCEPTED');
+
+        if (accepted.length > 0) {
+          const addedLogs = accepted.map((r: any) => ({
+            time: r.receivedDate ? new Date(r.receivedDate).toLocaleDateString() : 'Recent',
+            item: r.purchaseOrder?.notes || 'Construction Materials',
+            quantity: 100,
+            type: 'INBOUND' as const,
+            operator: r.notes ? r.notes.replace('Received by ', '') : 'Store Inspector'
+          }));
+
+          setMovements(prev => {
+            const times = new Set(prev.map(m => m.time + m.item));
+            return [...addedLogs.filter((m: any) => !times.has(m.time + m.item)), ...prev];
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch DB receipts for inventory:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDbReceipts();
+    fetchWarehousesFromDb();
+    if (typeof window !== 'undefined') {
+      const savedItems = localStorage.getItem('buildflow_inventory_items');
+      const savedW = localStorage.getItem('buildflow_warehouses');
+      if (savedItems) {
+        try {
+          const parsed = JSON.parse(savedItems);
+          if (Array.isArray(parsed) && parsed.length > 0) setItems(parsed);
+        } catch (e) {
+          console.error('Error parsing stored inventory items:', e);
+        }
+      }
+      if (savedW) {
+        try {
+          const parsedW = JSON.parse(savedW);
+          if (Array.isArray(parsedW) && parsedW.length > 0) {
+            const localNames: string[] = parsedW.map((w: any) => w.name).filter(Boolean);
+            setDepotOptions(prev => Array.from(new Set([...localNames, ...prev])));
+          }
+        } catch (e) {
+          console.error('Error parsing stored warehouses:', e);
+        }
+      }
+    }
+  }, []);
+
+  const handleAddAdjustment = () => {
+    const qty = Number(form.quantity) || 0;
+    const targetItem = items.find(i => i.id === form.itemId);
+    if (!targetItem) return;
+
+    const updatedItems = items.map(i => {
+      if (i.id !== form.itemId) return i;
+      const newStock = form.type === 'INBOUND' ? i.currentStock + qty : Math.max(0, i.currentStock - qty);
+      return { ...i, currentStock: newStock };
+    });
+
+    setItems(updatedItems);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('buildflow_inventory_items', JSON.stringify(updatedItems));
+    }
+
+    const newMove = {
+      time: 'Just now',
+      item: targetItem.name,
+      quantity: qty,
+      type: form.type,
+      operator: form.operator
+    };
+    setMovements([newMove, ...movements]);
+    setShowModal(false);
+  };
+
+  const handleCreateNewItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newItemForm.name.trim()) return;
+
+    const created: InventoryItem = {
+      id: String(Date.now()),
+      name: newItemForm.name.trim(),
+      currentStock: Number(newItemForm.currentStock) || 0,
+      reservedStock: Number(newItemForm.reservedStock) || 0,
+      unit: newItemForm.unit.trim() || 'Units',
+      warehouse: newItemForm.warehouse,
+      safetyLimit: Number(newItemForm.safetyLimit) || 100
+    };
+
+    const updatedItems = [created, ...items];
+    setItems(updatedItems);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('buildflow_inventory_items', JSON.stringify(updatedItems));
+    }
+
+    // Add initial log
+    setMovements([
+      { time: 'Just now', item: created.name, quantity: created.currentStock, type: 'INBOUND', operator: 'Admin System' },
+      ...movements
+    ]);
+
+    setShowAddItemModal(false);
+    setNewItemForm({ name: '', currentStock: '1000', reservedStock: '200', unit: 'Bags', warehouse: 'Sydney North Yard', safetyLimit: '300' });
+  };
 
   return (
     <div className="space-y-6 text-left animate-in fade-in duration-300">
       <PageHeader
         title="Inventory Stock Ledger"
         description="Verify stock current/reserved margins, audit depot warehousing, and check low stock flags."
+        actions={
+          <div className="flex items-center gap-2">
+            <button
+              onClick={fetchDbReceipts}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
+              <span>Sync DB</span>
+            </button>
+            <button
+              onClick={() => setShowModal(true)}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>Stock Adjustment</span>
+            </button>
+            <button
+              onClick={() => setShowAddItemModal(true)}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Material Item</span>
+            </button>
+          </div>
+        }
       />
 
       {/* Stock indicators */}
@@ -60,7 +253,7 @@ export default function InventoryPage() {
               <div className="grid grid-cols-3 gap-2.5 text-xs text-center border-t border-border/80 pt-3">
                 <div className="p-2 rounded bg-secondary/15">
                   <span className="text-[9px] text-muted-foreground block font-bold uppercase">Current</span>
-                  <span className="font-black text-foreground block mt-0.5">{i.currentStock.toLocaleString()}</span>
+                  <span className="font-black text-foreground block mt-0.5">{i.currentStock.toLocaleString()} {i.unit}</span>
                 </div>
                 <div className="p-2 rounded bg-secondary/15">
                   <span className="text-[9px] text-muted-foreground block font-bold uppercase">Reserved</span>
@@ -71,6 +264,16 @@ export default function InventoryPage() {
                   <span className="font-black text-primary block mt-0.5">{available.toLocaleString()}</span>
                 </div>
               </div>
+
+              {lowStock && (
+                <button
+                  onClick={() => router.push(`/${slug}/procurement/purchase-requests?item=${encodeURIComponent(i.name)}`)}
+                  className="w-full py-1.5 rounded bg-red-600 text-white text-[10px] font-bold hover:bg-red-700 transition-all flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <ShoppingCart className="h-3 w-3" />
+                  <span>Raise Material Request (PR) →</span>
+                </button>
+              )}
             </div>
           );
         })}
@@ -95,16 +298,103 @@ export default function InventoryPage() {
                   </span>
                   <span className="font-bold text-foreground">{move.item}</span>
                 </div>
-                <span className="text-[9px] text-muted-foreground block font-bold flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {move.time}</span>
+                <span className="text-[9px] text-muted-foreground font-bold flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {move.time}</span>
               </div>
               <div className="text-right text-xs">
-                <span className="font-black text-foreground block">{move.quantity > 0 ? `+${move.quantity}` : move.quantity} Units</span>
+                <span className="font-black text-foreground block">{move.type === 'INBOUND' ? `+${move.quantity}` : `-${move.quantity}`} Units</span>
                 <span className="text-[9px] text-muted-foreground block">Operator: {move.operator}</span>
               </div>
             </div>
           ))}
         </div>
       </div>
+
+      {/* Add Material Item Modal */}
+      {showAddItemModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6 space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black flex items-center gap-2"><PackagePlus className="h-4 w-4 text-[#0F4C81]" /> Add New Material to Inventory</h3>
+              <button onClick={() => setShowAddItemModal(false)} className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+            <form onSubmit={handleCreateNewItem} className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="font-bold text-muted-foreground uppercase text-[10px]">Material Name & Grade</label>
+                <input value={newItemForm.name} onChange={e => setNewItemForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Portland Cement 50kg Bags, Rebar 16mm" className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Initial Current Stock</label>
+                  <input type="number" value={newItemForm.currentStock} onChange={e => setNewItemForm(f => ({ ...f, currentStock: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Unit of Measurement</label>
+                  <input value={newItemForm.unit} onChange={e => setNewItemForm(f => ({ ...f, unit: e.target.value }))} placeholder="e.g. Bags, Tons, m3, Sheets" className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Assigned Warehouse Depot</label>
+                  <select value={newItemForm.warehouse} onChange={e => setNewItemForm(f => ({ ...f, warehouse: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
+                    {depotOptions.map(depot => (
+                      <option key={`depot_${depot}`} value={depot}>{depot}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Safety Limit (Low Stock Alert)</label>
+                  <input type="number" value={newItemForm.safetyLimit} onChange={e => setNewItemForm(f => ({ ...f, safetyLimit: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
+                </div>
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button type="button" onClick={() => setShowAddItemModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
+                <button type="submit" disabled={!newItemForm.name} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Save Material</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Stock Adjustment Modal */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black flex items-center gap-2"><Layers className="h-4 w-4 text-[#0F4C81]" /> Log Stock Adjustment</h3>
+              <button onClick={() => setShowModal(false)} className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="font-bold text-muted-foreground uppercase text-[10px]">Select Material</label>
+                <select value={form.itemId} onChange={e => setForm(f => ({ ...f, itemId: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
+                  {items.map(i => <option key={i.id} value={i.id}>{i.name} ({i.warehouse})</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Movement Type</label>
+                  <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as any }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
+                    <option value="INBOUND">INBOUND (Stock In)</option>
+                    <option value="OUTBOUND">OUTBOUND (Stock Out)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Quantity</label>
+                  <input type="number" value={form.quantity} onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="font-bold text-muted-foreground uppercase text-[10px]">Operator Name</label>
+                <input value={form.operator} onChange={e => setForm(f => ({ ...f, operator: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
+              </div>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
+              <button onClick={handleAddAdjustment} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] cursor-pointer">Save Adjustment</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

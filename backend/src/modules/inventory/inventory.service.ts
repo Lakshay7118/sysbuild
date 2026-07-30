@@ -4,16 +4,29 @@ import { Prisma } from '@prisma/client';
 
 export class InventoryService {
   // --- Warehouse ---
-  static async listWarehouses(tenantId: string) {
+  static async listWarehouses(tenantId?: string) {
+    const where: any = { isActive: true };
+    if (tenantId) where.tenantId = tenantId;
     return prisma.warehouse.findMany({
-      where: { tenantId, isActive: true },
+      where,
       orderBy: { name: 'asc' },
     });
   }
 
-  static async createWarehouse(tenantId: string, data: any) {
+  static async createWarehouse(tenantId: string | undefined, data: any) {
+    let activeTenantId = tenantId;
+    if (!activeTenantId) {
+      const firstTenant = await prisma.tenant.findFirst();
+      activeTenantId = firstTenant?.id || 'cms069w7q000lm0xcl3io4cgg';
+    }
+
     return prisma.warehouse.create({
-      data: { ...data, tenantId },
+      data: {
+        code: data.code || `WH-${Date.now()}`,
+        name: data.name,
+        location: data.location || null,
+        tenantId: activeTenantId,
+      },
     });
   }
 

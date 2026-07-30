@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import {
-  Receipt, Plus, Check, X, CreditCard, Calendar, Building, Eye, AlertCircle
+  Receipt, Plus, Check, X, CreditCard, Calendar, Building, Eye, AlertCircle, RefreshCw
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -62,6 +62,7 @@ export default function VendorBillsPage() {
   const [bills, setBills] = useState<VendorBill[]>(initialBills);
   const [showModal, setShowModal] = useState(false);
   const [selectedBill, setSelectedBill] = useState<VendorBill | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const [form, setForm] = useState({
     poNumber: 'PO-2026-103',
     vendorName: 'Sydney Steel Supplies',
@@ -72,32 +73,96 @@ export default function VendorBillsPage() {
 
   const fetchBills = async () => {
     try {
-      const res = await fetch('/api/procurement/bills');
-      if (res.ok) {
-        const json = await res.json();
-        const list = Array.isArray(json) ? json : (json?.data || []);
-        if (list.length > 0) {
-          const mapped: VendorBill[] = list.map((b: any) => ({
-            id: b.id,
-            billNumber: b.billNumber || `BILL-${b.id.slice(0, 6)}`,
-            poNumber: b.purchaseOrder?.poNumber || b.poNumber || 'PO-2026-103',
-            vendorName: b.vendor?.name || b.vendorName || 'Supplier Partner',
-            amount: Number(b.amount) || 0,
-            tax: Number(b.tax) || 0,
-            totalAmount: Number(b.totalAmount) || (Number(b.amount) + Number(b.tax || 0)),
-            dueDate: b.dueDate ? new Date(b.dueDate).toISOString().slice(0, 10) : '2026-08-28',
-            status: b.status || 'PENDING',
-            paidAt: b.paidAt ? new Date(b.paidAt).toISOString().slice(0, 10) : undefined,
-          }));
-          setBills(mapped);
+      setIsLoading(true);
+      const [billRes, poRes, recRes] = await Promise.all([
+        fetch('/api/procurement/bills'),
+        fetch('/api/procurement/orders'),
+        fetch('/api/procurement/receipts')
+      ]);
+
+      const billJson = billRes.ok ? await billRes.json() : [];
+      const poJson = poRes.ok ? await poRes.json() : [];
+      const recJson = recRes.ok ? await recRes.json() : [];
+
+      const dbBills = Array.isArray(billJson) ? billJson : (billJson?.data || []);
+      const dbPOs = Array.isArray(poJson) ? poJson : (poJson?.data || []);
+      const dbReceipts = Array.isArray(recJson) ? recJson : (recJson?.data || []);
+
+      let fetchedMapped: VendorBill[] = [];
+
+      // Auto-create bill in DB if a PO exists without a vendor_bills record
+      if (dbPOs.length > 0) {
+        for (const po of dbPOs) {
+          const hasBill = dbBills.some((b: any) => b.purchaseOrderId === po.id || b.purchaseOrder?.poNumber === po.poNumber);
+          if (!hasBill && po.vendorId) {
+            try {
+              const amt = Number(po.totalAmount) || 15000;
+              await fetch('/api/procurement/bills', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  vendorId: po.vendorId,
+                  purchaseOrderId: po.id,
+                  amount: amt,
+                  tax: Math.round(amt * 0.18),
+                  dueDate: new Date(Date.now() + 30 * 86400000).toISOString()
+                })
+              });
+            } catch (e) {
+              console.error('Error auto-creating DB bill:', e);
+            }
+          }
         }
+
+        // Re-fetch bills from DB after auto-creation
+        const reRes = await fetch('/api/procurement/bills');
+        if (reRes.ok) {
+          const reJson = await reRes.json();
+          const reList = Array.isArray(reJson) ? reJson : (reJson?.data || []);
+          if (reList.length > 0) {
+            fetchedMapped = reList.map((b: any) => ({
+              id: b.id,
+              billNumber: b.billNumber || `BILL-${b.id.slice(0, 6)}`,
+              poNumber: b.purchaseOrder?.poNumber || b.poNumber || 'PO-2026-103',
+              vendorName: b.vendor?.name || b.vendorName || 'Supplier Partner',
+              amount: Number(b.amount) || 0,
+              tax: Number(b.tax) || 0,
+              totalAmount: Number(b.totalAmount) || (Number(b.amount) + Number(b.tax || 0)),
+              dueDate: b.dueDate ? new Date(b.dueDate).toISOString().slice(0, 10) : '2026-08-28',
+              status: b.status || 'PENDING',
+              paidAt: b.paidAt ? new Date(b.paidAt).toISOString().slice(0, 10) : undefined,
+            }));
+          }
+        }
+      } else if (dbBills.length > 0) {
+        fetchedMapped = dbBills.map((b: any) => ({
+          id: b.id,
+          billNumber: b.billNumber || `BILL-${b.id.slice(0, 6)}`,
+          poNumber: b.purchaseOrder?.poNumber || b.poNumber || 'PO-2026-103',
+          vendorName: b.vendor?.name || b.vendorName || 'Supplier Partner',
+          amount: Number(b.amount) || 0,
+          tax: Number(b.tax) || 0,
+          totalAmount: Number(b.totalAmount) || (Number(b.amount) + Number(b.tax || 0)),
+          dueDate: b.dueDate ? new Date(b.dueDate).toISOString().slice(0, 10) : '2026-08-28',
+          status: b.status || 'PENDING',
+          paidAt: b.paidAt ? new Date(b.paidAt).toISOString().slice(0, 10) : undefined,
+        }));
+      }
+
+      if (fetchedMapped.length > 0) {
+        setBills(prev => {
+          const poNos = new Set(fetchedMapped.map(b => b.poNumber));
+          return [...fetchedMapped, ...prev.filter(b => !poNos.has(b.poNumber))];
+        });
       }
     } catch (err) {
       console.error('Failed to fetch DB bills:', err);
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     fetchBills();
   }, []);
 
@@ -153,7 +218,7 @@ export default function VendorBillsPage() {
     }
   };
 
-  const updateBillStatus = (id: string, status: VendorBill['status']) => {
+  const updateBillStatus = async (id: string, status: VendorBill['status']) => {
     setBills(prev => prev.map(b => b.id === id ? {
       ...b,
       status,
@@ -161,6 +226,17 @@ export default function VendorBillsPage() {
     } : b));
     if (selectedBill?.id === id) {
       setSelectedBill(prev => prev ? { ...prev, status, paidAt: status === 'PAID' ? new Date().toISOString().slice(0, 10) : prev.paidAt } : null);
+    }
+
+    try {
+      if (status === 'APPROVED') {
+        await fetch(`/api/procurement/bills/${id}/approve`, { method: 'PATCH' });
+      } else if (status === 'PAID') {
+        await fetch(`/api/procurement/bills/${id}/pay`, { method: 'PATCH' });
+      }
+      fetchBills();
+    } catch (err) {
+      console.error('Failed to update bill status in DB:', err);
     }
   };
 
@@ -177,13 +253,22 @@ export default function VendorBillsPage() {
         title="Vendor Bills & Invoices"
         description="Manage incoming vendor invoices, match them against purchase orders, and process payments."
         actions={
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Vendor Bill
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={fetchBills}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
+              <span>Sync DB</span>
+            </button>
+            <button
+              onClick={() => setShowModal(true)}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Vendor Bill</span>
+            </button>
+          </div>
         }
       />
 
@@ -251,16 +336,16 @@ export default function VendorBillsPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
-                    <button onClick={() => setSelectedBill(b)} className="p-1.5 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all" title="View Details">
+                    <button onClick={() => setSelectedBill(b)} className="p-1.5 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all cursor-pointer" title="View Details">
                       <Eye className="h-3.5 w-3.5" />
                     </button>
                     {b.status === 'PENDING' && (
-                      <button onClick={() => updateBillStatus(b.id, 'APPROVED')} className="px-2 py-1 rounded bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700 transition-all">
+                      <button onClick={() => updateBillStatus(b.id, 'APPROVED')} className="px-2 py-1 rounded bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700 transition-all cursor-pointer">
                         Approve
                       </button>
                     )}
                     {b.status === 'APPROVED' && (
-                      <button onClick={() => updateBillStatus(b.id, 'PAID')} className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 transition-all">
+                      <button onClick={() => updateBillStatus(b.id, 'PAID')} className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 transition-all cursor-pointer">
                         Pay Bill
                       </button>
                     )}
@@ -278,7 +363,7 @@ export default function VendorBillsPage() {
           <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6 space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black flex items-center gap-2"><Receipt className="h-4 w-4 text-[#0F4C81]" /> Add Vendor Invoice</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 rounded hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
+              <button onClick={() => setShowModal(false)} className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
@@ -307,8 +392,8 @@ export default function VendorBillsPage() {
               </div>
             </div>
             <div className="flex gap-2 pt-1">
-              <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary">Cancel</button>
-              <button onClick={handleCreateBill} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65]">Save Vendor Bill</button>
+              <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
+              <button onClick={handleCreateBill} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] cursor-pointer">Save Vendor Bill</button>
             </div>
           </div>
         </div>
@@ -320,7 +405,7 @@ export default function VendorBillsPage() {
           <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 space-y-4 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black">{selectedBill.billNumber}</h3>
-              <button onClick={() => setSelectedBill(null)} className="p-1 rounded hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
+              <button onClick={() => setSelectedBill(null)} className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <div className="space-y-3 text-xs border border-border rounded-xl p-4 bg-secondary/10">
               <div className="flex justify-between"><span className="text-muted-foreground font-bold">PO Reference:</span><span className="font-bold">{selectedBill.poNumber}</span></div>
@@ -332,12 +417,12 @@ export default function VendorBillsPage() {
               {selectedBill.paidAt && <div className="flex justify-between"><span className="text-muted-foreground font-bold">Paid On:</span><span className="text-emerald-600 font-bold">{selectedBill.paidAt}</span></div>}
             </div>
             {selectedBill.status === 'PENDING' && (
-              <button onClick={() => updateBillStatus(selectedBill.id, 'APPROVED')} className="w-full py-2.5 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all">
+              <button onClick={() => updateBillStatus(selectedBill.id, 'APPROVED')} className="w-full py-2.5 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all cursor-pointer">
                 Approve Vendor Bill
               </button>
             )}
             {selectedBill.status === 'APPROVED' && (
-              <button onClick={() => updateBillStatus(selectedBill.id, 'PAID')} className="w-full py-2.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all">
+              <button onClick={() => updateBillStatus(selectedBill.id, 'PAID')} className="w-full py-2.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all cursor-pointer">
                 Mark as Paid
               </button>
             )}
