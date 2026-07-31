@@ -100,8 +100,6 @@ export function Topbar() {
       await fetch('/api/auth/logout', { method: 'POST' });
     } finally {
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
         localStorage.removeItem('active_tenant_id');
         localStorage.removeItem('active_tenant_slug');
         localStorage.removeItem('buildflow_user');

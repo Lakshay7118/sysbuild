@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
+import { authFetch } from '@/lib/auth-fetch';
 
 interface InventoryItem {
   id: string;
@@ -59,7 +60,7 @@ export default function InventoryPage() {
 
   const fetchWarehousesFromDb = async () => {
     try {
-      const res = await fetch('/api/procurement/warehouses');
+      const res = await authFetch('/api/procurement/warehouses');
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);
@@ -77,7 +78,7 @@ export default function InventoryPage() {
   const fetchDbReceipts = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/procurement/receipts');
+      const res = await authFetch('/api/procurement/receipts');
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);

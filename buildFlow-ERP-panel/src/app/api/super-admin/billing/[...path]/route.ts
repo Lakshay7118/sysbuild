@@ -26,16 +26,7 @@ async function proxy(req: NextRequest, pathSegments: string[], method: string) {
     const subPath = pathSegments.join('/');
     const searchParams = req.nextUrl.searchParams.toString();
     const url = `${BACKEND_URL}/super-admin/billing/${subPath}${searchParams ? `?${searchParams}` : ''}`;
-
-    const authHeader = req.headers.get('authorization');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (authHeader) headers['Authorization'] = authHeader;
-
-    // Forward cookie-based token if present
-    const cookieToken = req.cookies.get('access_token')?.value;
-    if (cookieToken && !authHeader) {
-      headers['Authorization'] = `Bearer ${cookieToken}`;
-    }
 
     let body: string | undefined;
     if (method !== 'GET' && method !== 'DELETE') {

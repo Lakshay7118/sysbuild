@@ -5,7 +5,6 @@ const DEFAULT_TENANT_ID = 'cms069w7q000lm0xcl3io4cgg';
 
 function tenantHeaders(request: Request, includeJsonContentType = true) {
   const headers: Record<string, string> = {
-    Authorization: request.headers.get('Authorization') || '',
     'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
   };
 

@@ -5,8 +5,8 @@ import { logger } from '../utils/logger';
 import { isAuthDisabled } from './auth.middleware';
 
 /**
- * Tenant resolution middleware - extracts tenantId from JWT or header,
- * verifies membership, and attaches a scoped Prisma client.
+ * Tenant resolution middleware - extracts tenantId from the request context
+ * and attaches a scoped Prisma client.
  */
 export async function resolveTenant(req: Request, _res: Response, next: NextFunction) {
   try {
@@ -31,13 +31,20 @@ export async function resolveTenant(req: Request, _res: Response, next: NextFunc
       throw AppError.badRequest('Tenant context is required.');
     }
 
-    const activeTenant = await prisma.tenant.findFirst({
+    let activeTenant = await prisma.tenant.findFirst({
       where: {
         OR: [{ id: tenantLookup }, { slug: tenantLookup }],
         isActive: true,
         deletedAt: null,
       }
     });
+
+    if (!activeTenant && isAuthDisabled()) {
+      activeTenant = await prisma.tenant.findFirst({
+        where: { isActive: true, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+      });
+    }
 
     const tenantId = activeTenant?.id;
 

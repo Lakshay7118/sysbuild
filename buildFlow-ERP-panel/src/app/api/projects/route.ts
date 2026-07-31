@@ -12,7 +12,6 @@ export async function GET(request: Request) {
     const res = await fetch(targetUrl, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': tenantId,
       },
       cache: 'no-store',
@@ -47,7 +46,6 @@ export async function POST(request: Request) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': tenantId,
       },
       body: JSON.stringify(body),
@@ -79,7 +77,6 @@ export async function PATCH(request: Request) {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': tenantId,
       },
       body: JSON.stringify(updateData),
@@ -120,7 +117,6 @@ export async function DELETE(request: Request) {
       method: 'DELETE',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': tenantId,
       },
     });

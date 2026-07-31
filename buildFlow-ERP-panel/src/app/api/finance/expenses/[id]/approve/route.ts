@@ -11,7 +11,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': tenantId,
       },
     });

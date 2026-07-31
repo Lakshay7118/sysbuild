@@ -10,7 +10,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
       },
     });

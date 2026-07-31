@@ -10,14 +10,11 @@ export async function POST(
     const { id } = await params;
     const body = await request.json(); // { action: 'APPROVE' | 'DECLINE', adminNote?: string }
     const targetUrl = `${BACKEND_URL}/sales/quotations/${id}/approve`;
-    const authHeader = request.headers.get('Authorization') || request.headers.get('authorization') || '';
-    const cookieToken = request.cookies.get('access_token')?.value;
 
     const res = await fetch(targetUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: authHeader || (cookieToken ? `Bearer ${cookieToken}` : ''),
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
       },
       body: JSON.stringify(body),

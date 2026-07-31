@@ -1,25 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { proxyBackend } from '../_proxy';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
-
-export async function GET(request: Request) {
-  try {
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
-    const res = await fetch(`${BACKEND_URL}/procurement/dashboard`, {
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
-        'x-tenant-id': tenantId,
-      },
-      cache: 'no-store',
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      return NextResponse.json(data);
-    }
-    return NextResponse.json({ success: true, data: {} });
-  } catch (err: any) {
-    return NextResponse.json({ success: true, data: {} });
-  }
+export async function GET(request: NextRequest) {
+  return proxyBackend(request, 'procurement/dashboard');
 }

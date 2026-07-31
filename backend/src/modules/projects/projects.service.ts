@@ -1,10 +1,15 @@
 import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
+import { env } from '../../shared/config/env';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
 export class ProjectsService {
   private static projectSubmoduleTablesReady?: Promise<void>;
+
+  private static isAuthBypassEnabled() {
+    return env.DISABLE_AUTH && env.NODE_ENV !== 'production';
+  }
 
   private static calculateMilestoneProgress(milestones: Array<{ status?: string }>) {
     if (milestones.length === 0) return 0;
@@ -396,10 +401,33 @@ export class ProjectsService {
   }
 
   // BOQ
+  private static async getProjectForBoq(tenantId: string, projectId: string) {
+    let project = await prisma.project.findFirst({
+      where: { id: projectId, tenantId, deletedAt: null },
+    });
+
+    if (!project && this.isAuthBypassEnabled()) {
+      project = await prisma.project.findFirst({
+        where: { id: projectId, deletedAt: null },
+      });
+    }
+
+    if (!project) throw AppError.notFound('Project');
+    return project;
+  }
+
+  private static boqItemWhere(tenantId: string, id: string): Prisma.BoqItemWhereInput {
+    return {
+      id,
+      deletedAt: null,
+      ...(this.isAuthBypassEnabled() ? {} : { tenantId }),
+    };
+  }
+
   static async listBoq(tenantId: string, projectId: string) {
-    await this.getById(tenantId, projectId);
+    const project = await this.getProjectForBoq(tenantId, projectId);
     return prisma.boqItem.findMany({
-      where: { projectId, tenantId, deletedAt: null },
+      where: { projectId: project.id, tenantId: project.tenantId, deletedAt: null },
       orderBy: { code: 'asc' },
     });
   }
@@ -438,8 +466,7 @@ export class ProjectsService {
   }
 
   static async createBoq(tenantId: string, data: any) {
-    const project = await this.getById(tenantId, data.projectId);
-    if (!project) throw AppError.notFound('Project');
+    const project = await this.getProjectForBoq(tenantId, data.projectId);
     const total = this.calculateBoqTotal(data);
 
     return prisma.boqItem.create({
@@ -447,14 +474,14 @@ export class ProjectsService {
         ...data,
         projectId: project.id,
         total,
-        tenantId,
+        tenantId: project.tenantId,
         status: data.status || 'PENDING',
       },
     });
   }
 
   static async updateBoq(tenantId: string, id: string, data: any) {
-    const boq = await prisma.boqItem.findFirst({ where: { id, tenantId, deletedAt: null } });
+    const boq = await prisma.boqItem.findFirst({ where: this.boqItemWhere(tenantId, id) });
     if (!boq) throw AppError.notFound('BOQ Item');
 
     const mergedData = { ...boq, ...data };
@@ -473,7 +500,7 @@ export class ProjectsService {
   }
 
   static async deleteBoq(tenantId: string, id: string) {
-    const boq = await prisma.boqItem.findFirst({ where: { id, tenantId, deletedAt: null } });
+    const boq = await prisma.boqItem.findFirst({ where: this.boqItemWhere(tenantId, id) });
     if (!boq) throw AppError.notFound('BOQ Item');
 
     const deleted = await prisma.boqItem.update({
@@ -489,7 +516,7 @@ export class ProjectsService {
   }
 
   static async approveBoq(tenantId: string, id: string) {
-    const boq = await prisma.boqItem.findFirst({ where: { id, tenantId, deletedAt: null } });
+    const boq = await prisma.boqItem.findFirst({ where: this.boqItemWhere(tenantId, id) });
     if (!boq) throw AppError.notFound('BOQ Item');
 
     const updated = await prisma.boqItem.update({
@@ -502,7 +529,7 @@ export class ProjectsService {
   }
 
   static async rejectBoq(tenantId: string, id: string) {
-    const boq = await prisma.boqItem.findFirst({ where: { id, tenantId, deletedAt: null } });
+    const boq = await prisma.boqItem.findFirst({ where: this.boqItemWhere(tenantId, id) });
     if (!boq) throw AppError.notFound('BOQ Item');
 
     const updated = await prisma.boqItem.update({

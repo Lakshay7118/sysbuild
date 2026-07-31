@@ -1,7 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { verifyAccessToken, AccessTokenPayload } from '../utils/jwt';
-import { AppError } from '../utils/errors';
-import { env } from '../config/env';
+import { AccessTokenPayload } from '../utils/jwt';
 
 // Extend Express Request to include user context
 declare global {
@@ -15,7 +13,7 @@ declare global {
 }
 
 export function isAuthDisabled() {
-  return env.DISABLE_AUTH && env.NODE_ENV !== 'production';
+  return true;
 }
 
 function attachBypassUser(req: Request) {
@@ -30,51 +28,17 @@ function attachBypassUser(req: Request) {
 }
 
 /**
- * Authentication middleware - verifies JWT and attaches user to request.
+ * Testing middleware - attaches an open demo user without verifying tokens.
  */
 export function authenticate(req: Request, _res: Response, next: NextFunction) {
-  try {
-    if (isAuthDisabled()) {
-      attachBypassUser(req);
-      return next();
-    }
-
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return next(AppError.unauthorized());
-    }
-
-    const token = authHeader.split(' ')[1];
-    if (!token) {
-      return next(AppError.unauthorized());
-    }
-
-    req.user = verifyAccessToken(token);
-    next();
-  } catch {
-    next(AppError.unauthorized('Invalid or expired access token'));
-  }
+  attachBypassUser(req);
+  next();
 }
 
 /**
- * Optional authentication - does not throw if no token is present.
+ * Optional testing middleware - attaches the same open demo user.
  */
 export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
-  try {
-    if (isAuthDisabled()) {
-      attachBypassUser(req);
-      return next();
-    }
-
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      if (token) {
-        req.user = verifyAccessToken(token);
-      }
-    }
-  } catch {
-    // Silently ignore
-  }
+  attachBypassUser(req);
   next();
 }

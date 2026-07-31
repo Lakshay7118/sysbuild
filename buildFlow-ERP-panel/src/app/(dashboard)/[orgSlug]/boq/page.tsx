@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useErpStore } from '@/store/useErpStore';
 import { useParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -47,17 +48,17 @@ export default function BoqPage() {
     boqItems,
     activeProjectId,
     simulatedRole,
-    addBoqItem,
-    deleteBoqItem,
-    approveBoqItem,
-    updateBoqItem
   } = useErpStore();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [dbProjectId, setDbProjectId] = useState('');
+  const [liveBoqs, setLiveBoqs] = useState<any[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const currentProject = projects.find((p) => p.id === activeProjectId);
-  const projectBoqs = boqItems.filter((b) => b.projectId === activeProjectId);
+  const storeProjectBoqs = boqItems.filter((b) => b.projectId === activeProjectId);
+  const projectBoqs = liveBoqs.length > 0 || dbProjectId ? liveBoqs : storeProjectBoqs;
 
   const {
     register,
@@ -69,11 +70,73 @@ export default function BoqPage() {
     defaultValues: { code: '', description: '', unit: 'cum', quantity: 10, rate: 100, materialCost: 500, laborCost: 300, equipmentCost: 100, subcontractCost: 0, taxes: 100 }
   });
 
-  const onSubmit = (data: BoqFormValues) => {
-    addBoqItem({
+  const extractList = (payload: any) => {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.data?.data)) return payload.data.data;
+    return [];
+  };
+
+  const resolveDbProjectId = async () => {
+    const res = await authFetch('/api/projects?limit=100');
+    const payload = await res.json();
+    const dbProjects = extractList(payload);
+    const matched = dbProjects.find((project: any) =>
+      project.id === activeProjectId ||
+      (currentProject?.code && project.code === currentProject.code) ||
+      (currentProject?.name && project.name === currentProject.name)
+    );
+    return matched?.id || '';
+  };
+
+  const fetchBoqs = async () => {
+    setIsSyncing(true);
+    try {
+      const projectId = dbProjectId || await resolveDbProjectId();
+      setDbProjectId(projectId);
+      if (!projectId) {
+        setLiveBoqs([]);
+        return;
+      }
+
+      const res = await authFetch(`/api/boq?projectId=${projectId}`);
+      const payload = await res.json();
+      setLiveBoqs(extractList(payload));
+    } catch (error) {
+      console.error('Failed to sync BOQ from database:', error);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBoqs();
+  }, [activeProjectId]);
+
+  const onSubmit = async (data: BoqFormValues) => {
+    const projectId = dbProjectId || await resolveDbProjectId();
+    if (!projectId) {
+      alert('No database project found for the selected project. Create/sync the project first.');
+      return;
+    }
+
+    const res = await authFetch('/api/boq', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
       ...data,
-      projectId: activeProjectId,
+      projectId,
+      }),
     });
+
+    if (!res.ok) {
+      const payload = await res.json().catch(() => null);
+      alert(payload?.error?.message || 'Failed to save BOQ item in database');
+      return;
+    }
+
+    setDbProjectId(projectId);
+    await fetchBoqs();
     setModalOpen(false);
     reset();
   };
@@ -82,10 +145,18 @@ export default function BoqPage() {
     alert(`BOQ Excel Export Successful!\nDownloaded spreadsheet: BOQ_${currentProject?.code || 'EXPORT'}_v${projectBoqs.length}.xlsx`);
   };
 
-  const handleImport = () => {
-    // Inject a simulated excel sheet import
-    addBoqItem({
-      projectId: activeProjectId,
+  const handleImport = async () => {
+    const projectId = dbProjectId || await resolveDbProjectId();
+    if (!projectId) {
+      alert('No database project found for the selected project. Create/sync the project first.');
+      return;
+    }
+
+    await authFetch('/api/boq', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+      projectId,
       code: `EX-${Math.floor(Math.random() * 90) + 10}`,
       description: 'Imported Excel civil scope line items',
       unit: 'sqm',
@@ -96,8 +167,35 @@ export default function BoqPage() {
       equipmentCost: 1000,
       subcontractCost: 0,
       taxes: 250,
+      }),
     });
-    alert('Simulated Excel import complete! Appended new Civil excavation line item.');
+    setDbProjectId(projectId);
+    await fetchBoqs();
+    alert('Simulated Excel import complete. Appended new BOQ item in database.');
+  };
+
+  const handleApproveBoq = async (id: string) => {
+    const res = await authFetch('/api/boq', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status: 'APPROVED' }),
+    });
+    if (!res.ok) {
+      const payload = await res.json().catch(() => null);
+      alert(payload?.error?.message || 'Failed to approve BOQ item');
+      return;
+    }
+    await fetchBoqs();
+  };
+
+  const handleDeleteBoq = async (id: string) => {
+    const res = await authFetch(`/api/boq?id=${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const payload = await res.json().catch(() => null);
+      alert(payload?.error?.message || 'Failed to delete BOQ item');
+      return;
+    }
+    await fetchBoqs();
   };
 
   // Calculations
@@ -120,6 +218,14 @@ export default function BoqPage() {
             >
               <FileUp className="h-4 w-4" />
               <span className="hidden sm:inline">Import</span>
+            </button>
+            <button
+              onClick={fetchBoqs}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all"
+              title="Sync BOQ from database"
+            >
+              <ArrowRight className={cn("h-4 w-4", isSyncing && "animate-pulse")} />
+              <span className="hidden sm:inline">Sync DB</span>
             </button>
             <button
               onClick={handleExport}
@@ -248,7 +354,7 @@ export default function BoqPage() {
                       <div className="flex items-center justify-center gap-1.5">
                         {boq.status === 'PENDING' && canApprove && (
                           <button
-                            onClick={() => approveBoqItem(boq.id)}
+                            onClick={() => handleApproveBoq(boq.id)}
                             className="p-1 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 hover:bg-emerald-500/20 transition-all"
                             title="Approve Line Item"
                           >
@@ -256,7 +362,7 @@ export default function BoqPage() {
                           </button>
                         )}
                         <button
-                          onClick={() => deleteBoqItem(boq.id)}
+                          onClick={() => handleDeleteBoq(boq.id)}
                           className="p-1 rounded bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-all"
                           title="Remove Line Item"
                         >

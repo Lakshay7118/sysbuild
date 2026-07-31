@@ -4,14 +4,10 @@ const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/ap
 
 function getCleanHeaders(request: Request) {
   const tenantId = request.headers.get('x-tenant-id') || request.headers.get('x-org-id') || 'cms069w7q000lm0xcl3io4cgg';
-  const rawAuth = request.headers.get('Authorization') || '';
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'x-tenant-id': tenantId,
   };
-  if (rawAuth && !rawAuth.includes('undefined') && !rawAuth.includes('null')) {
-    headers['Authorization'] = rawAuth;
-  }
   return headers;
 }
 

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import {
   RotateCcw, Plus, Check, X, AlertTriangle, FileText, Building, Calendar, Eye, RefreshCw
 } from 'lucide-react';
@@ -46,8 +47,8 @@ export default function ReturnsPage() {
     try {
       setIsLoading(true);
       const [poRes, recRes] = await Promise.all([
-        fetch('/api/procurement/orders'),
-        fetch('/api/procurement/receipts')
+        authFetch('/api/procurement/orders'),
+        authFetch('/api/procurement/receipts')
       ]);
 
       const poJson = poRes.ok ? await poRes.json() : [];

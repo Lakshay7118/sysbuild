@@ -10,14 +10,11 @@ async function proxyHr(request: NextRequest, pathSegments: string[] = []) {
   const targetUrl = `${BACKEND_URL}/hr/${path}${query ? `?${query}` : ''}`;
   const method = request.method;
   const hasBody = !['GET', 'HEAD'].includes(method);
-  const authHeader = request.headers.get('Authorization') || request.headers.get('authorization') || '';
-  const cookieToken = request.cookies.get('access_token')?.value;
 
   const response = await fetch(targetUrl, {
     method,
     headers: {
       'Content-Type': request.headers.get('Content-Type') || 'application/json',
-      Authorization: authHeader || (cookieToken ? `Bearer ${cookieToken}` : ''),
       'x-tenant-id': request.headers.get('x-tenant-id') || '',
     },
     body: hasBody ? await request.text() : undefined,

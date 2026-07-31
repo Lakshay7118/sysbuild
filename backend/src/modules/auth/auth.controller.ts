@@ -4,7 +4,6 @@ import { sendSuccess, sendCreated } from '../../shared/utils/response';
 import {
   signupSchema,
   loginSchema,
-  refreshTokenSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   inviteUserSchema,
@@ -32,20 +31,9 @@ export class AuthController {
     }
   }
 
-  static async refreshToken(req: Request, res: Response, next: NextFunction) {
-    try {
-      const { refreshToken } = refreshTokenSchema.parse(req.body);
-      const result = await AuthService.refreshToken(refreshToken);
-      return sendSuccess(res, result);
-    } catch (error) {
-      next(error);
-    }
-  }
-
   static async logout(req: Request, res: Response, next: NextFunction) {
     try {
-      const { refreshToken } = req.body;
-      const result = await AuthService.logout(refreshToken);
+      const result = await AuthService.logout();
       return sendSuccess(res, result);
     } catch (error) {
       next(error);

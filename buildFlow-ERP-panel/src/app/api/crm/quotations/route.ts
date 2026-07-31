@@ -9,13 +9,10 @@ async function proxySalesQuotation(request: NextRequest, path = 'sales/quotation
     const method = request.method;
     const targetPath = method === 'DELETE' && id ? `sales/quotations/${id}` : path;
     const shouldForwardQuery = query && path === 'sales/quotations' && method !== 'DELETE';
-    const authHeader = request.headers.get('Authorization') || request.headers.get('authorization') || '';
-    const cookieToken = request.cookies.get('access_token')?.value;
     const response = await fetch(`${BACKEND_URL}/${targetPath}${shouldForwardQuery ? `?${query}` : ''}`, {
       method,
       headers: {
         'Content-Type': request.headers.get('Content-Type') || 'application/json',
-        Authorization: authHeader || (cookieToken ? `Bearer ${cookieToken}` : ''),
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
       },
       body: ['GET', 'HEAD', 'DELETE'].includes(method) ? undefined : await request.text(),

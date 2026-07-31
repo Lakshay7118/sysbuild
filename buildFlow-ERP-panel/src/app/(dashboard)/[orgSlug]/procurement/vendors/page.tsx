@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   Building, User, Star, MapPin, Mail, Phone, ChevronRight, ShoppingBag, Receipt, DollarSign, Plus, X, RefreshCw, Pencil
 } from 'lucide-react';
@@ -86,7 +87,7 @@ export default function VendorsPage() {
     if (cur) setSelectedVendor(cur);
 
     try {
-      await fetch('/api/procurement/vendors', {
+      await authFetch('/api/procurement/vendors', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -109,7 +110,7 @@ export default function VendorsPage() {
   const fetchVendors = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/procurement/vendors');
+      const res = await authFetch('/api/procurement/vendors');
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);
@@ -169,7 +170,7 @@ export default function VendorsPage() {
     setModalOpen(false);
 
     try {
-      await fetch('/api/procurement/vendors', {
+      await authFetch('/api/procurement/vendors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -6,6 +6,7 @@ import { PackageCheck, Plus, ChevronDown, X, Check, Clock, Eye, ArrowRight, Shie
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
+import { authFetch } from '@/lib/auth-fetch';
 
 interface GRN {
   id: string;
@@ -85,7 +86,7 @@ export default function GRNPage() {
     }));
 
     try {
-      await fetch('/api/procurement/receipts', {
+      await authFetch('/api/procurement/receipts', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -108,8 +109,8 @@ export default function GRNPage() {
     try {
       setIsLoading(true);
       const [poRes, recRes] = await Promise.all([
-        fetch('/api/procurement/orders'),
-        fetch('/api/procurement/receipts')
+        authFetch('/api/procurement/orders'),
+        authFetch('/api/procurement/receipts')
       ]);
 
       const poJson = poRes.ok ? await poRes.json() : [];
@@ -199,13 +200,13 @@ export default function GRNPage() {
 
     try {
       // Find PO from DB
-      const poRes = await fetch('/api/procurement/orders');
+      const poRes = await authFetch('/api/procurement/orders');
       const poJson = await poRes.json();
       const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
       const dbPO = poList.find((p: any) => p.poNumber === form.poNumber);
 
       if (dbPO?.id) {
-        await fetch('/api/procurement/receipts', {
+        await authFetch('/api/procurement/receipts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -234,7 +235,7 @@ export default function GRNPage() {
     if (viewGrn?.id === id) setViewGrn(prev => prev ? { ...prev, status } : null);
 
     try {
-      await fetch('/api/procurement/receipts', {
+      await authFetch('/api/procurement/receipts', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, status })
