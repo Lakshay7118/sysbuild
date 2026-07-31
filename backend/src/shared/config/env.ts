@@ -5,7 +5,7 @@ dotenv.config();
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.coerce.number().default(4000),
+  PORT: z.coerce.number().default(5001),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
 
@@ -35,7 +35,7 @@ const envSchema = z.object({
   CLOUDINARY_FOLDER: z.string().default('buildflow-erp/documents'),
 
   APP_NAME: z.string().default('BuildFlow ERP'),
-  APP_URL: z.string().default('http://localhost:4000'),
+  APP_URL: z.string().default('http://localhost:5001'),
   FRONTEND_URL: z.string().default('http://localhost:3001'),
   LANDING_PAGE_URL: z.string().default('http://localhost:3000'),
 
