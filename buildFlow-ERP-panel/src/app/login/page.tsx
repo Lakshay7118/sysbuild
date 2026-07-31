@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { API_BASE_URL } from '@/config/api';
 
 function storeSession(session: any) {
   if (typeof window === 'undefined') return;
@@ -23,7 +24,7 @@ function storeSession(session: any) {
   }));
 }
 
-export default function ErpLoginPage() {
+function LoginContent() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -75,9 +76,10 @@ export default function ErpLoginPage() {
     setIsSubmitting(true);
 
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ email, password }),
       });
 
@@ -87,6 +89,16 @@ export default function ErpLoginPage() {
       }
 
       const session = json.data;
+      const sessionRes = await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(session),
+      });
+
+      if (!sessionRes.ok) {
+        throw new Error('Login succeeded, but the ERP session could not be saved');
+      }
+
       storeSession(session);
 
       const requestedNext = searchParams.get('next');
@@ -239,5 +251,13 @@ export default function ErpLoginPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+export default function ErpLoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginContent />
+    </Suspense>
   );
 }

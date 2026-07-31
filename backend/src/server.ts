@@ -3,17 +3,30 @@ import { env } from './shared/config/env';
 import { logger } from './shared/utils/logger';
 import { prisma } from './shared/database/prisma';
 
+const HOST = '0.0.0.0';
+
 async function bootstrap() {
   try {
+    logger.info('Connecting to database...');
     await prisma.$connect();
     logger.info('Database connected');
 
-    const server = app.listen(env.PORT, () => {
-      logger.info(`BuildFlow ERP API running on http://localhost:${env.PORT}`);
-      logger.info(`Health check: http://localhost:${env.PORT}/api/v1/health`);
-      logger.info(`Environment: ${env.NODE_ENV}`);
-      logger.info('Application ready');
-    });
+console.log("PORT:", env.PORT);
+console.log("HOST:", HOST);
+
+    const server = app.listen(Number(env.PORT), HOST);
+
+console.log("SERVER =", server);
+console.log("ADDRESS =", server.address());
+
+server.on("listening", () => {
+  console.log("Listening Event Fired");
+  console.log("ADDRESS AFTER LISTEN =", server.address());
+});
+
+server.on("error", (err) => {
+  console.error("SERVER ERROR:", err);
+});
 
     const shutdown = async (signal: string) => {
       logger.info(`${signal} received. Shutting down gracefully...`);
