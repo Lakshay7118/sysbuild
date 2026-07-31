@@ -24,57 +24,22 @@ interface MaterialReturn {
   status: 'RAISED' | 'PICKED_UP' | 'CREDIT_NOTE_ISSUED' | 'CLOSED';
 }
 
-const initialReturns: MaterialReturn[] = [
-  {
-    id: '1',
-    returnNumber: 'RET-20260728-001',
-    poNumber: 'PO-2026-102',
-    grnNumber: 'GRN-20260725-001',
-    vendorName: 'Apex Concrete Ltd',
-    itemDescription: 'Concrete Slab Mix Grade 40',
-    quantityReturned: 2,
-    unit: 'Cu.m',
-    reason: 'EXCESS_DELIVERY',
-    creditNoteNumber: 'CN-APEX-9921',
-    creditAmount: 1800,
-    returnDate: '2026-07-28',
-    status: 'CREDIT_NOTE_ISSUED',
-  },
-  {
-    id: '2',
-    returnNumber: 'RET-20260726-002',
-    poNumber: 'PO-2026-103',
-    grnNumber: 'GRN-20260728-002',
-    vendorName: 'Sydney Steel Supplies',
-    quantityReturned: 5,
-    itemDescription: 'Reinforced Rebar 16mm',
-    unit: 'Tons',
-    reason: 'DAMAGED',
-    returnDate: '2026-07-26',
-    creditAmount: 6000,
-    status: 'RAISED',
-  },
-];
-
 export default function ReturnsPage() {
-  const [returnsList, setReturnsList] = useState<MaterialReturn[]>(initialReturns);
+  const [returnsList, setReturnsList] = useState<MaterialReturn[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [selectedReturn, setSelectedReturn] = useState<MaterialReturn | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [poGrnOptions, setPoGrnOptions] = useState<Array<{ poNumber: string; grnNumber: string; vendor: string; material: string }>>([
-    { poNumber: 'PO-2026-102', grnNumber: 'GRN-20260725-001', vendor: 'Apex Concrete Ltd', material: 'Concrete Slab Mix Grade 40' },
-    { poNumber: 'PO-2026-103', grnNumber: 'GRN-20260728-002', vendor: 'Sydney Steel Supplies', material: 'Reinforced Rebar 16mm' },
-  ]);
+  const [poGrnOptions, setPoGrnOptions] = useState<Array<{ poNumber: string; grnNumber: string; vendor: string; material: string; unit: string }>>([]);
 
   const [form, setForm] = useState({
-    poNumber: 'PO-2026-103',
-    grnNumber: 'GRN-20260728-002',
-    vendorName: 'Sydney Steel Supplies',
-    itemDescription: 'Reinforced Rebar 16mm',
-    quantityReturned: '5',
-    unit: 'Tons',
+    poNumber: '',
+    grnNumber: '',
+    vendorName: '',
+    itemDescription: '',
+    quantityReturned: '',
+    unit: '',
     reason: 'DAMAGED' as MaterialReturn['reason'],
-    creditAmount: '6000',
+    creditAmount: '',
   });
 
   const fetchDbPOsAndGRNs = async () => {
@@ -85,34 +50,37 @@ export default function ReturnsPage() {
         fetch('/api/procurement/receipts')
       ]);
 
-      const poList = poRes.ok ? (Array.isArray(await poRes.clone().json()) ? await poRes.json() : (await poRes.json())?.data || []) : [];
-      const recList = recRes.ok ? (Array.isArray(await recRes.clone().json()) ? await recRes.json() : (await recRes.json())?.data || []) : [];
+      const poJson = poRes.ok ? await poRes.json() : [];
+      const recJson = recRes.ok ? await recRes.json() : [];
+      const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
+      const recList = recRes.ok ? (Array.isArray(recJson) ? recJson : (recJson?.data || [])) : [];
 
-      if (poList.length > 0) {
-        const mappedOptions = poList.map((po: any, idx: number) => {
-          const rec = recList.find((r: any) => r.purchaseOrderId === po.id || r.purchaseOrder?.poNumber === po.poNumber);
+      const mappedOptions = recList
+        .filter((receipt: any) => ['ACCEPTED', 'REJECTED'].includes(receipt.status))
+        .map((receipt: any) => {
+          const po = receipt.purchaseOrder || poList.find((order: any) => order.id === receipt.purchaseOrderId);
+          const firstItem = Array.isArray(receipt.items) ? receipt.items[0] : null;
           return {
-            poNumber: po.poNumber || `PO-${po.id.slice(0, 6)}`,
-            grnNumber: rec?.grnNumber || `GRN-20260729-${String(idx + 1).padStart(3, '0')}`,
-            vendor: po.vendor?.name || 'Apex Concrete Ltd',
-            material: po.notes || 'Construction Materials'
+            poNumber: po?.poNumber || '',
+            grnNumber: receipt.grnNumber || '',
+            vendor: po?.vendor?.name || '',
+            material: firstItem?.description || firstItem?.material || po?.notes || '',
+            unit: firstItem?.unit || '',
           };
-        });
+        })
+        .filter((option: any) => option.poNumber && option.grnNumber);
 
-        setPoGrnOptions(prev => {
-          const nos = new Set(prev.map(p => p.poNumber));
-          return [...mappedOptions, ...prev.filter(p => !nos.has(p.poNumber))];
-        });
+      setPoGrnOptions(mappedOptions);
 
-        if (mappedOptions.length > 0) {
-          setForm(f => ({
-            ...f,
-            poNumber: mappedOptions[0].poNumber,
-            grnNumber: mappedOptions[0].grnNumber,
-            vendorName: mappedOptions[0].vendor,
-            itemDescription: mappedOptions[0].material
-          }));
-        }
+      if (mappedOptions.length > 0) {
+        setForm(f => ({
+          ...f,
+          poNumber: f.poNumber || mappedOptions[0].poNumber,
+          grnNumber: f.grnNumber || mappedOptions[0].grnNumber,
+          vendorName: f.vendorName || mappedOptions[0].vendor,
+          itemDescription: f.itemDescription || mappedOptions[0].material,
+          unit: f.unit || mappedOptions[0].unit,
+        }));
       }
     } catch (err) {
       console.error('Failed to fetch DB orders/receipts for returns:', err);
@@ -123,24 +91,10 @@ export default function ReturnsPage() {
 
   useEffect(() => {
     fetchDbPOsAndGRNs();
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('buildflow_material_returns');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) setReturnsList(parsed);
-        } catch (e) {
-          console.error('Error parsing stored returns:', e);
-        }
-      }
-    }
   }, []);
 
   const saveReturnsToStorage = (updated: MaterialReturn[]) => {
     setReturnsList(updated);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('buildflow_material_returns', JSON.stringify(updated));
-    }
   };
 
   const handleCreateReturn = () => {
@@ -301,6 +255,13 @@ export default function ReturnsPage() {
                 </td>
               </tr>
             ))}
+            {returnsList.length === 0 && (
+              <tr>
+                <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground font-semibold">
+                  No material returns found. Raise a return after a GRN is accepted or rejected.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -326,12 +287,14 @@ export default function ReturnsPage() {
                         poNumber: opt.poNumber,
                         grnNumber: opt.grnNumber,
                         vendorName: opt.vendor,
-                        itemDescription: opt.material
+                        itemDescription: opt.material,
+                        unit: opt.unit
                       }));
                     }
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
                 >
+                  <option value="">Select PO and GRN</option>
                   {poGrnOptions.map(p => (
                     <option key={p.poNumber} value={p.poNumber}>{p.poNumber} ({p.grnNumber}) — {p.vendor}</option>
                   ))}
@@ -373,7 +336,7 @@ export default function ReturnsPage() {
             </div>
             <div className="flex gap-2 pt-2">
               <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
-              <button onClick={handleCreateReturn} disabled={!form.itemDescription || !form.quantityReturned} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Save Return Note</button>
+              <button onClick={handleCreateReturn} disabled={!form.poNumber || !form.grnNumber || !form.itemDescription || !form.quantityReturned} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Save Return Note</button>
             </div>
           </div>
         </div>

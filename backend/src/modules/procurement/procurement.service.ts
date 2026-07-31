@@ -20,6 +20,17 @@ export class ProcurementService {
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
+        include: {
+          purchaseOrders: {
+            where: { deletedAt: null },
+            orderBy: { createdAt: 'desc' },
+            take: 20,
+          },
+          vendorBills: {
+            orderBy: { createdAt: 'desc' },
+            take: 20,
+          },
+        },
       }),
       prisma.vendor.count({ where }),
     ]);
@@ -305,8 +316,8 @@ export class ProcurementService {
   // Dashboard
   static async getDashboardStats(tenantId: string) {
     const [pendingRequests, activePOs, vendorCount, pendingBills] = await Promise.all([
-      prisma.purchaseRequest.count({ where: { tenantId, status: 'PENDING_APPROVAL' } }),
-      prisma.purchaseOrder.count({ where: { tenantId, status: { in: ['SENT', 'CONFIRMED', 'PARTIALLY_RECEIVED'] } } }),
+      prisma.purchaseRequest.count({ where: { tenantId, status: { in: ['PENDING', 'PENDING_APPROVAL'] } } }),
+      prisma.purchaseOrder.count({ where: { tenantId, status: { in: ['SENT', 'SHIPPED', 'CONFIRMED', 'PARTIALLY_RECEIVED'] } } }),
       prisma.vendor.count({ where: { tenantId, deletedAt: null } }),
       prisma.vendorBill.count({ where: { tenantId, status: 'PENDING' } }),
     ]);

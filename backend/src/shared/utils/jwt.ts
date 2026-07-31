@@ -16,9 +16,20 @@ export interface RefreshTokenPayload {
   tokenId: string;
 }
 
+function normalizeJwtExpiry(value: string | undefined, fallback: string): string | number {
+  const raw = (value || fallback).trim().replace(/^["']|["']$/g, '');
+  const timespan = raw.match(/^(\d+)([smhd])\b/);
+  if (timespan) return `${timespan[1]}${timespan[2]}`;
+
+  const seconds = raw.match(/^\d+\b/);
+  if (seconds) return Number(seconds[0]);
+
+  return fallback;
+}
+
 export function generateAccessToken(payload: AccessTokenPayload): string {
   return jwt.sign(payload, env.JWT_SECRET, {
-    expiresIn: env.JWT_ACCESS_EXPIRY as any,
+    expiresIn: normalizeJwtExpiry(env.JWT_ACCESS_EXPIRY, '15m') as any,
     issuer: 'buildflow-erp',
     audience: 'buildflow-client',
   });
@@ -26,7 +37,7 @@ export function generateAccessToken(payload: AccessTokenPayload): string {
 
 export function generateRefreshToken(payload: RefreshTokenPayload): string {
   return jwt.sign(payload, env.JWT_REFRESH_SECRET, {
-    expiresIn: env.JWT_REFRESH_EXPIRY as any,
+    expiresIn: normalizeJwtExpiry(env.JWT_REFRESH_EXPIRY, '7d') as any,
     issuer: 'buildflow-erp',
   });
 }

@@ -27,6 +27,12 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('./uploads'),
   MAX_FILE_SIZE: z.coerce.number().default(10485760), // 10MB
 
+  CLOUDINARY_CLOUD_NAME: z.string().default(''),
+  CLOUDINARY_API_KEY: z.string().default(''),
+  CLOUDINARY_API_SECRET: z.string().default(''),
+  CLOUDINARY_URL: z.string().default(''),
+  CLOUDINARY_FOLDER: z.string().default('buildflow-erp/documents'),
+
   APP_NAME: z.string().default('BuildFlow ERP'),
   APP_URL: z.string().default('http://localhost:4000'),
   FRONTEND_URL: z.string().default('http://localhost:3001'),

@@ -7,6 +7,7 @@ import {
   FileText, Calendar, DollarSign, Download, Eye, ShieldCheck, CheckCircle2, Plus, Building, Star, Trophy, X, ChevronRight
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { fetchProjectOptions, persistSelectedProjectId, resolveSelectedProjectId, type ProjectOption } from '@/lib/project-flow';
 
 interface BidOption {
   vendorId: string;
@@ -28,75 +29,25 @@ interface TenderScope {
   bids: BidOption[];
 }
 
-interface ProjectOption {
-  id: string;
-  name: string;
-  code?: string;
-}
-
 export default function TenderPage() {
   const [projectsList, setProjectsList] = useState<ProjectOption[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [isLoading, setIsLoading] = useState(false);
+
 
   useEffect(() => {
-    const stored = localStorage.getItem('buildflow_all_projects');
-    let list: ProjectOption[] = [];
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        list = parsed.map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          code: p.code || p.id
-        }));
-      } catch {}
-    }
-    if (list.length === 0) {
-      list = [
-        { id: 'proj-1', name: 'Metro Tower Construction', code: 'PRJ-801' },
-        { id: 'proj-2', name: 'Skyline Commercial Hub', code: 'PRJ-802' },
-        { id: 'proj-3', name: 'Riverside Residency — Tower A', code: 'PRJ-803' }
-      ];
-    }
-    setProjectsList(list);
-
-    const activeId = localStorage.getItem('buildflow_selected_project_id') || list[0]?.id || '';
-    setSelectedProjectId(activeId);
+    fetchProjectOptions().then((list) => {
+      setProjectsList(list);
+      setSelectedProjectId(resolveSelectedProjectId(list));
+    });
   }, []);
 
   const handleSelectProject = (id: string) => {
     setSelectedProjectId(id);
-    localStorage.setItem('buildflow_selected_project_id', id);
+    persistSelectedProjectId(id);
   };
 
-  const [tenders, setTenders] = useState<TenderScope[]>([
-    {
-      id: 'tnd_1',
-      reference: 'TND-2026-STEEL-01',
-      title: 'Structural Steel Rebar & Column Framing Scope',
-      boqCategory: 'Structural Steel',
-      closingDate: '2026-08-05',
-      estimatedBudget: 120000,
-      status: 'EVALUATING',
-      bids: [
-        { vendorId: 'v1', vendorName: 'Sydney Steel Supplies', bidRate: 102000, completionDays: 14, qualityRating: 4.8, status: 'PENDING' },
-        { vendorId: 'v2', vendorName: 'Vanguard Metal Works', bidRate: 115000, completionDays: 10, qualityRating: 4.2, status: 'PENDING' },
-        { vendorId: 'v3', vendorName: 'Apex Heavy Framing Ltd', bidRate: 125000, completionDays: 12, qualityRating: 4.5, status: 'PENDING' }
-      ]
-    },
-    {
-      id: 'tnd_2',
-      reference: 'TND-2026-CONC-02',
-      title: 'Ready-mix Concrete Pouring Grade G40',
-      boqCategory: 'Concrete & Masonry',
-      closingDate: '2026-08-12',
-      estimatedBudget: 85000,
-      status: 'OPEN',
-      bids: [
-        { vendorId: 'v4', vendorName: 'Pacific Pre-Mix Group', bidRate: 79000, completionDays: 7, qualityRating: 4.9, status: 'PENDING' }
-      ]
-    }
-  ]);
+  const [tenders, setTenders] = useState<TenderScope[]>([]);
 
   const [modalOpen, setModalOpen] = useState(false);
   
@@ -105,43 +56,97 @@ export default function TenderPage() {
   const [formReference, setFormReference] = useState('');
   const [formCategory, setFormCategory] = useState('Civil Structural');
   const [formBudget, setFormBudget] = useState(100000);
-  const [formClosingDate, setFormClosingDate] = useState('2026-08-15');
+  const [formClosingDate, setFormClosingDate] = useState(new Date().toISOString().split('T')[0]);
 
-  const handleCreateTender = (e: React.FormEvent) => {
+  const fetchTenders = async () => {
+    try {
+      setIsLoading(true);
+      if (!selectedProjectId) {
+        setTenders([]);
+        return;
+      }
+
+      const res = await fetch(`/api/tenders?projectId=${encodeURIComponent(selectedProjectId)}`);
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.data)) {
+        setTenders(json.data.map((t: any) => ({
+          id: t.id,
+          reference: t.reference,
+          title: t.title,
+          boqCategory: t.boqCategory || 'General Scope',
+          closingDate: t.closingDate ? new Date(t.closingDate).toISOString().split('T')[0] : '',
+          estimatedBudget: Number(t.estimatedBudget || 0),
+          status: t.status || 'OPEN',
+          bids: Array.isArray(t.bids) ? t.bids : []
+        })));
+      } else {
+        setTenders([]);
+      }
+    } catch (err) {
+      console.error('Failed to fetch tenders:', err);
+      setTenders([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTenders();
+  }, [selectedProjectId]);
+
+  const handleCreateTender = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) return;
 
-    const created: TenderScope = {
-      id: `tnd_${Date.now()}`,
-      reference: formReference || `TND-2026-${Math.floor(100 + Math.random() * 900)}`,
-      title: formTitle,
-      boqCategory: formCategory,
-      closingDate: formClosingDate,
-      estimatedBudget: Number(formBudget),
-      status: 'OPEN',
-      bids: []
+    try {
+      const res = await fetch('/api/tenders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: selectedProjectId,
+          reference: formReference,
+          title: formTitle,
+          boqCategory: formCategory,
+          closingDate: formClosingDate,
+          estimatedBudget: Number(formBudget),
+          status: 'OPEN',
+          bids: []
+        })
+      });
+      if (!res.ok) throw new Error('Failed to create tender');
+      setModalOpen(false);
+      fetchTenders();
+    } catch (err) {
+      console.error('Failed to create tender:', err);
+    }
+  };
+
+  const handleAwardTender = async (tenderId: string, vendorName: string, bidRate: number) => {
+    const tender = tenders.find((t) => t.id === tenderId);
+    if (!tender) return;
+
+    const updatedTender = {
+      ...tender,
+      status: 'AWARDED' as const,
+      bids: tender.bids.map((b) => ({
+        ...b,
+        status: b.vendorName === vendorName ? 'AWARDED' as const : 'REJECTED' as const
+      }))
     };
 
-    setTenders([created, ...tenders]);
-    setModalOpen(false);
+    try {
+      const res = await fetch('/api/tenders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedTender)
+      });
+      if (!res.ok) throw new Error('Failed to award tender');
+      setTenders(prev => prev.map(t => t.id === tenderId ? updatedTender : t));
+      alert(`Tender awarded to "${vendorName}" at ${formatCurrency(bidRate)}. Draft Purchase Order can now be generated under Procurement.`);
+    } catch (err) {
+      console.error('Failed to award tender:', err);
+    }
   };
-
-  const handleAwardTender = (tenderId: string, vendorName: string, bidRate: number) => {
-    setTenders(prev => prev.map(t => {
-      if (t.id !== tenderId) return t;
-      return {
-        ...t,
-        status: 'AWARDED',
-        bids: t.bids.map(b => ({
-          ...b,
-          status: b.vendorName === vendorName ? 'AWARDED' : 'REJECTED'
-        }))
-      };
-    }));
-
-    alert(`🎉 Tender awarded to "${vendorName}" at ${formatCurrency(bidRate)}!\nDraft Purchase Order automatically generated under Procurement Module.`);
-  };
-
   return (
     <div className="space-y-6 text-left animate-in fade-in duration-300">
       <PageHeader
@@ -171,7 +176,7 @@ export default function TenderPage() {
                 setFormReference(`TND-2026-${Math.floor(100 + Math.random() * 900)}`);
                 setFormCategory('Civil Structural');
                 setFormBudget(100000);
-                setFormClosingDate('2026-08-15');
+                setFormClosingDate(new Date().toISOString().split('T')[0]);
                 setModalOpen(true);
               }}
               className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md cursor-pointer"

@@ -8,16 +8,53 @@ import {
 import { cn } from '@/lib/utils';
 
 export function SiteOpsProjectSelector() {
-  const { selectedProjectId, setSelectedProjectId, projects, getSelectedProject } = useSiteOpsProjectStore();
+  const { selectedProjectId, setSelectedProjectId, setProjects, projects, getSelectedProject } = useSiteOpsProjectStore();
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const currentProject = getSelectedProject();
   const isAllProjects = selectedProjectId === 'ALL';
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProjects() {
+      try {
+        setIsLoadingProjects(true);
+        const res = await fetch('/api/projects', { cache: 'no-store' });
+        const json = await res.json();
+        const rows = Array.isArray(json?.data?.data)
+          ? json.data.data
+          : Array.isArray(json?.data)
+            ? json.data
+            : [];
+
+        if (!cancelled) {
+          setProjects(rows.map((project: any) => ({
+            id: project.id,
+            name: project.name || 'Untitled Project',
+            code: project.code || 'PRJ',
+            location: project.location || 'Site location not set',
+            status: project.status || 'ACTIVE',
+          })));
+        }
+      } catch (error) {
+        console.error('Failed to load site operations projects', error);
+      } finally {
+        if (!cancelled) setIsLoadingProjects(false);
+      }
+    }
+
+    loadProjects();
+    return () => {
+      cancelled = true;
+    };
+  }, [setProjects]);
 
   const filteredProjects = projects.filter((p) =>
     p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -149,7 +186,7 @@ export function SiteOpsProjectSelector() {
           <div className="max-h-60 overflow-y-auto p-1.5 space-y-1">
             {filteredProjects.length === 0 ? (
               <div className="p-4 text-center text-xs text-muted-foreground italic">
-                No matching projects found
+                {isLoadingProjects ? 'Loading projects...' : 'No matching projects found'}
               </div>
             ) : (
               filteredProjects.map((p, idx) => {

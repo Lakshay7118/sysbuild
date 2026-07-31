@@ -157,7 +157,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
 export function requirePermission(...requiredPermissions: string[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!req.user) {
-      return next(); // Allow request in panel / dev mode
+      return next(AppError.unauthorized());
     }
 
     // Super admins bypass all permission checks
@@ -183,6 +183,18 @@ export function requirePermission(...requiredPermissions: string[]) {
 
     next();
   };
+}
+
+export function requireSuperAdmin(req: Request, _res: Response, next: NextFunction) {
+  if (!req.user) {
+    return next(AppError.unauthorized());
+  }
+
+  if (!req.user.isSuperAdmin) {
+    return next(AppError.forbidden('Super Admin access required'));
+  }
+
+  next();
 }
 
 /**

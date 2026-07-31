@@ -21,140 +21,65 @@ interface VendorBill {
   paidAt?: string;
 }
 
-const initialBills: VendorBill[] = [
-  {
-    id: '1',
-    billNumber: 'BILL-20260720-001',
-    poNumber: 'PO-2026-102',
-    vendorName: 'Apex Concrete Ltd',
-    amount: 27000,
-    tax: 4860,
-    totalAmount: 31860,
-    dueDate: '2026-08-20',
-    status: 'PAID',
-    paidAt: '2026-07-22',
-  },
-  {
-    id: '2',
-    billNumber: 'BILL-20260728-002',
-    poNumber: 'PO-2026-103',
-    vendorName: 'Sydney Steel Supplies',
-    amount: 102000,
-    tax: 18360,
-    totalAmount: 120360,
-    dueDate: '2026-08-28',
-    status: 'PENDING',
-  },
-  {
-    id: '3',
-    billNumber: 'BILL-20260725-003',
-    poNumber: 'PO-2026-106',
-    vendorName: 'Vanguard Timber Mills',
-    amount: 18500,
-    tax: 3330,
-    totalAmount: 21830,
-    dueDate: '2026-08-25',
-    status: 'APPROVED',
-  },
-];
-
 export default function VendorBillsPage() {
-  const [bills, setBills] = useState<VendorBill[]>(initialBills);
+  const [bills, setBills] = useState<VendorBill[]>([]);
+  const [purchaseOrderOptions, setPurchaseOrderOptions] = useState<Array<{ id: string; poNumber: string; vendorId: string; vendorName: string; amount: number }>>([]);
   const [showModal, setShowModal] = useState(false);
   const [selectedBill, setSelectedBill] = useState<VendorBill | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [form, setForm] = useState({
-    poNumber: 'PO-2026-103',
-    vendorName: 'Sydney Steel Supplies',
-    amount: '102000',
-    tax: '18360',
+    poNumber: '',
+    vendorName: '',
+    amount: '',
+    tax: '',
     dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
   });
 
   const fetchBills = async () => {
     try {
       setIsLoading(true);
-      const [billRes, poRes, recRes] = await Promise.all([
+      const [billRes, poRes] = await Promise.all([
         fetch('/api/procurement/bills'),
         fetch('/api/procurement/orders'),
-        fetch('/api/procurement/receipts')
       ]);
 
       const billJson = billRes.ok ? await billRes.json() : [];
       const poJson = poRes.ok ? await poRes.json() : [];
-      const recJson = recRes.ok ? await recRes.json() : [];
 
       const dbBills = Array.isArray(billJson) ? billJson : (billJson?.data || []);
-      const dbPOs = Array.isArray(poJson) ? poJson : (poJson?.data || []);
-      const dbReceipts = Array.isArray(recJson) ? recJson : (recJson?.data || []);
-
-      let fetchedMapped: VendorBill[] = [];
-
-      // Auto-create bill in DB if a PO exists without a vendor_bills record
-      if (dbPOs.length > 0) {
-        for (const po of dbPOs) {
-          const hasBill = dbBills.some((b: any) => b.purchaseOrderId === po.id || b.purchaseOrder?.poNumber === po.poNumber);
-          if (!hasBill && po.vendorId) {
-            try {
-              const amt = Number(po.totalAmount) || 15000;
-              await fetch('/api/procurement/bills', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  vendorId: po.vendorId,
-                  purchaseOrderId: po.id,
-                  amount: amt,
-                  tax: Math.round(amt * 0.18),
-                  dueDate: new Date(Date.now() + 30 * 86400000).toISOString()
-                })
-              });
-            } catch (e) {
-              console.error('Error auto-creating DB bill:', e);
-            }
-          }
-        }
-
-        // Re-fetch bills from DB after auto-creation
-        const reRes = await fetch('/api/procurement/bills');
-        if (reRes.ok) {
-          const reJson = await reRes.json();
-          const reList = Array.isArray(reJson) ? reJson : (reJson?.data || []);
-          if (reList.length > 0) {
-            fetchedMapped = reList.map((b: any) => ({
-              id: b.id,
-              billNumber: b.billNumber || `BILL-${b.id.slice(0, 6)}`,
-              poNumber: b.purchaseOrder?.poNumber || b.poNumber || 'PO-2026-103',
-              vendorName: b.vendor?.name || b.vendorName || 'Supplier Partner',
-              amount: Number(b.amount) || 0,
-              tax: Number(b.tax) || 0,
-              totalAmount: Number(b.totalAmount) || (Number(b.amount) + Number(b.tax || 0)),
-              dueDate: b.dueDate ? new Date(b.dueDate).toISOString().slice(0, 10) : '2026-08-28',
-              status: b.status || 'PENDING',
-              paidAt: b.paidAt ? new Date(b.paidAt).toISOString().slice(0, 10) : undefined,
-            }));
-          }
-        }
-      } else if (dbBills.length > 0) {
-        fetchedMapped = dbBills.map((b: any) => ({
+      const dbOrders = Array.isArray(poJson) ? poJson : (poJson?.data || []);
+      const fetchedMapped: VendorBill[] = dbBills.map((b: any) => ({
           id: b.id,
           billNumber: b.billNumber || `BILL-${b.id.slice(0, 6)}`,
-          poNumber: b.purchaseOrder?.poNumber || b.poNumber || 'PO-2026-103',
-          vendorName: b.vendor?.name || b.vendorName || 'Supplier Partner',
+          poNumber: b.purchaseOrder?.poNumber || b.poNumber || '',
+          vendorName: b.vendor?.name || b.vendorName || '',
           amount: Number(b.amount) || 0,
           tax: Number(b.tax) || 0,
           totalAmount: Number(b.totalAmount) || (Number(b.amount) + Number(b.tax || 0)),
-          dueDate: b.dueDate ? new Date(b.dueDate).toISOString().slice(0, 10) : '2026-08-28',
+          dueDate: b.dueDate ? new Date(b.dueDate).toISOString().slice(0, 10) : '',
           status: b.status || 'PENDING',
           paidAt: b.paidAt ? new Date(b.paidAt).toISOString().slice(0, 10) : undefined,
         }));
-      }
-
-      if (fetchedMapped.length > 0) {
-        setBills(prev => {
-          const poNos = new Set(fetchedMapped.map(b => b.poNumber));
-          return [...fetchedMapped, ...prev.filter(b => !poNos.has(b.poNumber))];
-        });
-      }
+      setBills(fetchedMapped);
+      const poOptions = dbOrders.map((po: any) => ({
+        id: po.id,
+        poNumber: po.poNumber || '',
+        vendorId: po.vendorId || po.vendor?.id || '',
+        vendorName: po.vendor?.name || '',
+        amount: Number(po.totalAmount) || 0,
+      })).filter((po: any) => po.id && po.poNumber);
+      setPurchaseOrderOptions(poOptions);
+      setForm(current => {
+        if (current.poNumber || poOptions.length === 0) return current;
+        const firstPo = poOptions[0];
+        return {
+          ...current,
+          poNumber: firstPo.poNumber,
+          vendorName: firstPo.vendorName,
+          amount: String(firstPo.amount || ''),
+          tax: firstPo.amount ? String(Math.round(firstPo.amount * 0.18)) : current.tax,
+        };
+      });
     } catch (err) {
       console.error('Failed to fetch DB bills:', err);
     } finally {
@@ -169,43 +94,18 @@ export default function VendorBillsPage() {
   const handleCreateBill = async () => {
     const amt = Number(form.amount) || 0;
     const taxAmt = Number(form.tax) || 0;
-    const newBill: VendorBill = {
-      id: String(Date.now()),
-      billNumber: `BILL-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(bills.length + 1).padStart(3, '0')}`,
-      poNumber: form.poNumber,
-      vendorName: form.vendorName,
-      amount: amt,
-      tax: taxAmt,
-      totalAmount: amt + taxAmt,
-      dueDate: form.dueDate,
-      status: 'PENDING',
-    };
-    setBills([newBill, ...bills]);
     setShowModal(false);
 
     try {
-      // Find or create vendor
-      const vRes = await fetch('/api/procurement/vendors');
-      const vJson = await vRes.json();
-      const vList = Array.isArray(vJson) ? vJson : (vJson?.data || []);
-      let targetVendor = vList.find((v: any) => v.name.toLowerCase() === form.vendorName.toLowerCase());
+      const selectedPo = purchaseOrderOptions.find(po => po.poNumber === form.poNumber);
 
-      if (!targetVendor) {
-        const createVRes = await fetch('/api/procurement/vendors', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: form.vendorName, category: 'General Supplier' })
-        });
-        const createVJson = await createVRes.json();
-        targetVendor = createVJson.data || createVJson;
-      }
-
-      if (targetVendor?.id) {
+      if (selectedPo?.vendorId) {
         await fetch('/api/procurement/bills', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            vendorId: targetVendor.id,
+            vendorId: selectedPo.vendorId,
+            purchaseOrderId: selectedPo.id,
             amount: amt,
             tax: taxAmt,
             dueDate: new Date(form.dueDate).toISOString()
@@ -262,7 +162,7 @@ export default function VendorBillsPage() {
               <span>Sync DB</span>
             </button>
             <button
-              onClick={() => setShowModal(true)}
+              onClick={() => { fetchBills(); setShowModal(true); }}
               className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -353,6 +253,13 @@ export default function VendorBillsPage() {
                 </td>
               </tr>
             ))}
+            {bills.length === 0 && (
+              <tr>
+                <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground font-semibold">
+                  No vendor bills found. Add a bill after receiving a vendor invoice.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -369,11 +276,29 @@ export default function VendorBillsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="font-bold text-muted-foreground uppercase tracking-wide text-[10px]">PO Reference</label>
-                  <input value={form.poNumber} onChange={e => setForm(f => ({ ...f, poNumber: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]" />
+                  <select
+                    value={form.poNumber}
+                    onChange={e => {
+                      const po = purchaseOrderOptions.find(option => option.poNumber === e.target.value);
+                      setForm(f => ({
+                        ...f,
+                        poNumber: e.target.value,
+                        vendorName: po?.vendorName || '',
+                        amount: po?.amount ? String(po.amount) : f.amount,
+                        tax: po?.amount ? String(Math.round(po.amount * 0.18)) : f.tax,
+                      }));
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
+                  >
+                    <option value="">Select purchase order</option>
+                    {purchaseOrderOptions.map(po => (
+                      <option key={po.id} value={po.poNumber}>{po.poNumber}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="space-y-1.5">
                   <label className="font-bold text-muted-foreground uppercase tracking-wide text-[10px]">Vendor Name</label>
-                  <input value={form.vendorName} onChange={e => setForm(f => ({ ...f, vendorName: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]" />
+                  <input value={form.vendorName} disabled className="w-full px-3 py-2 rounded-lg border border-border bg-secondary/30 text-muted-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -393,7 +318,7 @@ export default function VendorBillsPage() {
             </div>
             <div className="flex gap-2 pt-1">
               <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
-              <button onClick={handleCreateBill} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] cursor-pointer">Save Vendor Bill</button>
+              <button onClick={handleCreateBill} disabled={!form.poNumber || !form.amount} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Save Vendor Bill</button>
             </div>
           </div>
         </div>

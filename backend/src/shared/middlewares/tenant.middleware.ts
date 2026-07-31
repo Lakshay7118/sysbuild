@@ -9,15 +9,23 @@ import { logger } from '../utils/logger';
  */
 export async function resolveTenant(req: Request, _res: Response, next: NextFunction) {
   try {
-    let rawTenant = (req.headers['x-tenant-id'] as string) || req.user?.tenantId || 'buildflow-infra';
+    const requestedTenant = req.headers['x-tenant-id'] as string | undefined;
+    const rawTenant = req.user?.isSuperAdmin
+      ? requestedTenant || req.user?.tenantId
+      : req.user?.tenantId || requestedTenant;
+
+    if (!rawTenant) {
+      if (req.user?.isSuperAdmin) {
+        return next();
+      }
+      throw AppError.badRequest('Tenant context is required.');
+    }
 
     const activeTenant = await prisma.tenant.findFirst({
       where: {
-        OR: [
-          { id: rawTenant },
-          { slug: rawTenant },
-          { isActive: true }
-        ]
+        OR: [{ id: rawTenant }, { slug: rawTenant }],
+        isActive: true,
+        deletedAt: null,
       }
     });
 
@@ -52,8 +60,8 @@ export async function verifyTenantMembership(req: Request, _res: Response, next:
       throw AppError.unauthorized('Authentication and tenant context required');
     }
 
-    // Super admins and dev panel context bypass membership check
-    if (req.user.isSuperAdmin || req.user.role === 'SUPER_ADMIN' || req.user.role === 'super-admin' || req.user.userId === 'admin-dev') {
+    // Super admins bypass tenant membership checks for platform-level operations.
+    if (req.user.isSuperAdmin || req.user.role === 'SUPER_ADMIN' || req.user.role === 'super-admin') {
       return next();
     }
 

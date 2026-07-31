@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from './shared/config/env';
 import { logger } from './shared/utils/logger';
 import { errorHandler, notFoundHandler } from './shared/middlewares/error.middleware';
+import { authenticate, requireSuperAdmin } from './shared/middlewares';
 
 // Domain module routes
 import { authRoutes } from './modules/auth/auth.routes';
@@ -165,8 +166,8 @@ app.use('/api/v1/super-admin/billing', billingRouter);
 app.use('/api/v1/webhooks', webhookRouter);
 
 // Super Admin Tenant Management Routes
-app.get('/api/v1/super-admin/tenants', AdminController.getTenants);
-app.patch('/api/v1/super-admin/tenants', AdminController.toggleTenantStatus);
+app.get('/api/v1/super-admin/tenants', authenticate, requireSuperAdmin, AdminController.getTenants);
+app.patch('/api/v1/super-admin/tenants', authenticate, requireSuperAdmin, AdminController.toggleTenantStatus);
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/crm', crmRoutes);

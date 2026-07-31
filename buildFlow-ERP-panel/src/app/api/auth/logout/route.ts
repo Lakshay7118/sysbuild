@@ -1,0 +1,9 @@
+import { NextResponse } from 'next/server';
+
+export async function POST() {
+  const response = NextResponse.json({ success: true });
+  for (const name of ['access_token', 'refresh_token', 'active_tenant_id', 'active_tenant_slug', 'is_super_admin']) {
+    response.cookies.set(name, '', { path: '/', maxAge: 0 });
+  }
+  return response;
+}

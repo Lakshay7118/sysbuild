@@ -11,8 +11,8 @@ export const createAccountSchema = z.object({
 export const updateAccountSchema = createAccountSchema.partial();
 
 export const createInvoiceSchema = z.object({
-  projectId: z.string().uuid().optional(),
-  customerId: z.string().uuid().optional(),
+  projectId: z.string().optional(),
+  customerId: z.string().optional(),
   title: z.string().optional(),
   amount: z.number().min(0, 'Amount must be positive'),
   tax: z.number().min(0).optional().default(0),
@@ -40,7 +40,7 @@ export const createPaymentSchema = z.object({
 });
 
 export const createExpenseSchema = z.object({
-  projectId: z.string().uuid().optional(),
+  projectId: z.string().optional(),
   category: z.string().min(1, 'Category is required'),
   amount: z.number().min(0.01, 'Amount must be greater than 0'),
   description: z.string().optional(),

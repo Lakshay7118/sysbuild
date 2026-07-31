@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { DocumentsService } from './documents.service';
 import { sendSuccess, sendCreated } from '../../shared/utils/response';
 import { createDocumentSchema, updateDocumentSchema } from './documents.schema';
+import { uploadDocumentToCloudinary } from '../../shared/utils/cloudinary';
 
 export class DocumentsController {
   static async list(req: Request, res: Response, next: NextFunction) {
@@ -25,7 +26,17 @@ export class DocumentsController {
 
   static async create(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = createDocumentSchema.parse(req.body);
+      const body = { ...req.body };
+
+      if (req.file) {
+        const upload = await uploadDocumentToCloudinary(req.file, req.tenantId!);
+        body.name = body.name || req.file.originalname;
+        body.fileUrl = upload.secure_url;
+        body.fileSize = req.file.size;
+        body.mimeType = req.file.mimetype;
+      }
+
+      const data = createDocumentSchema.parse(body);
       const doc = await DocumentsService.create(req.tenantId!, req.user!.userId, data);
       return sendCreated(res, doc);
     } catch (error) {

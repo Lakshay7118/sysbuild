@@ -2,9 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
-import { formatCurrency } from '@/lib/utils';
 import { 
-  Building, User, ChevronRight, X, ArrowLeftRight, Clock, HelpCircle, Plus, RefreshCw, CheckCircle2, Warehouse as WarehouseIcon, Edit2, Pencil
+  Building, ChevronRight, X, ArrowLeftRight, Plus, RefreshCw, Warehouse as WarehouseIcon, Pencil
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -28,47 +27,10 @@ interface TransferLog {
   status: 'DISPATCHED' | 'IN_TRANSIT' | 'RECEIVED';
 }
 
-const initialWarehouses: Warehouse[] = [
-  {
-    id: '1',
-    name: 'Sydney North Yard',
-    site: 'Block C, Sector 12, Skyline City',
-    manager: 'John Oakridge',
-    bins: ['A-101', 'A-102', 'B-201'],
-    stock: [
-      { item: 'Portland Cement Bags', bin: 'A-101', qty: 8000 },
-      { item: 'Deformed Steel Rebar 12mm', bin: 'B-201', qty: 120 }
-    ]
-  },
-  {
-    id: '2',
-    name: 'Westside Depot',
-    site: 'Lot 104, Parramatta Rd, Sydney NSW',
-    manager: 'Dave Miller',
-    bins: ['C-101', 'C-102'],
-    stock: [
-      { item: 'Granular Sand Fill', bin: 'C-101', qty: 400 }
-    ]
-  }
-];
-
-const initialTransfers: TransferLog[] = [
-  {
-    id: '1',
-    transferNo: 'TRF-20260728-001',
-    fromDepot: 'Sydney North Yard',
-    toDepot: 'Westside Depot',
-    item: 'Portland Cement Bags',
-    qty: 250,
-    date: '2026-07-28',
-    status: 'RECEIVED'
-  }
-];
-
 export default function WarehousePage() {
-  const [warehouses, setWarehouses] = useState<Warehouse[]>(initialWarehouses);
-  const [selectedWarehouse, setSelectedWarehouse] = useState<Warehouse>(initialWarehouses[0]);
-  const [transfers, setTransfers] = useState<TransferLog[]>(initialTransfers);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [selectedWarehouse, setSelectedWarehouse] = useState<Warehouse | null>(null);
+  const [transfers, setTransfers] = useState<TransferLog[]>([]);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [binModalOpen, setBinModalOpen] = useState(false);
   const [depotModalOpen, setDepotModalOpen] = useState(false);
@@ -76,10 +38,10 @@ export default function WarehousePage() {
   const [isLoading, setIsLoading] = useState(false);
 
   // Transfer inputs
-  const [fromWarehouse, setFromWarehouse] = useState('1');
-  const [toWarehouse, setToWarehouse] = useState('2');
-  const [selectedItem, setSelectedItem] = useState('Portland Cement Bags');
-  const [transferQty, setTransferQty] = useState(100);
+  const [fromWarehouse, setFromWarehouse] = useState('');
+  const [toWarehouse, setToWarehouse] = useState('');
+  const [selectedItem, setSelectedItem] = useState('');
+  const [transferQty, setTransferQty] = useState(0);
 
   // Bin inputs
   const [newBinCode, setNewBinCode] = useState('');
@@ -91,8 +53,17 @@ export default function WarehousePage() {
 
   // Edit Stock inputs
   const [editingStockItem, setEditingStockItem] = useState<{ item: string; bin: string; qty: number } | null>(null);
-  const [editQty, setEditQty] = useState('100');
-  const [editBin, setEditBin] = useState('A-101');
+  const [editQty, setEditQty] = useState('');
+  const [editBin, setEditBin] = useState('');
+
+  const activeWarehouse: Warehouse = selectedWarehouse || {
+    id: '',
+    name: 'No warehouse selected',
+    site: '',
+    manager: '',
+    bins: [],
+    stock: [],
+  };
 
   const fetchDbWarehouses = async () => {
     try {
@@ -109,43 +80,37 @@ export default function WarehousePage() {
       const dbReceipts = Array.isArray(rJson) ? rJson : (rJson?.data || []);
 
       if (dbWarehouses.length > 0) {
+        const stockFromReceipts = dbReceipts
+          .filter((r: any) => r.status === 'ACCEPTED')
+          .flatMap((receipt: any) => {
+            const items = Array.isArray(receipt.items) ? receipt.items : [];
+            return items.map((item: any) => ({
+              item: item.description || item.material || receipt.purchaseOrder?.notes || '',
+              bin: '',
+              qty: Number(item.receivedQty || item.quantity || 0),
+            })).filter((stockItem: any) => stockItem.item);
+          });
+
         const mapped: Warehouse[] = dbWarehouses.map((w: any) => ({
           id: w.id,
           name: w.name,
-          site: w.location || 'Project Site Yard',
-          manager: w.manager || 'Store Manager',
-          bins: Array.isArray(w.bins) && w.bins.length > 0 ? w.bins : ['A-101', 'A-102'],
-          stock: Array.isArray(w.stock) && w.stock.length > 0 ? w.stock : [
-            { item: 'Portland Cement Bags', bin: 'A-101', qty: 500 },
-            { item: 'Deformed Steel Rebar 16mm', bin: 'A-102', qty: 50 }
-          ]
+          site: w.location || '',
+          manager: w.manager || '',
+          bins: Array.isArray(w.bins) ? w.bins : [],
+          stock: [
+            ...(Array.isArray(w.stock) ? w.stock : []),
+            ...(w.id === dbWarehouses[0]?.id ? stockFromReceipts : []),
+          ],
         }));
 
-        setWarehouses(prev => {
-          const names = new Set(mapped.map(m => m.name.toLowerCase()));
-          const filteredPrev = prev.filter(p => !names.has(p.name.toLowerCase()));
-          const updated = [...mapped, ...filteredPrev];
-          const synced = syncInventoryItemsToWarehouses(updated);
-          return synced;
-        });
-      }
-
-      if (dbReceipts.length > 0) {
-        const accepted = dbReceipts.filter((r: any) => r.status === 'ACCEPTED');
-        if (accepted.length > 0) {
-          const newStockItems = accepted.map((r: any) => ({
-            item: r.purchaseOrder?.notes || 'Construction Materials',
-            bin: 'A-102',
-            qty: 100
-          }));
-
-          setWarehouses(prev => prev.map(w => {
-            if (w.id !== '1') return w;
-            const existingItems = new Set(w.stock.map(s => s.item));
-            const filteredNew = newStockItems.filter((i: any) => !existingItems.has(i.item));
-            return { ...w, stock: [...w.stock, ...filteredNew] };
-          }));
-        }
+        setWarehouses(mapped);
+        setSelectedWarehouse(current => mapped.find(w => w.id === current?.id) || mapped[0] || null);
+        setFromWarehouse(current => current || mapped[0]?.id || '');
+        setToWarehouse(current => current || mapped[1]?.id || mapped[0]?.id || '');
+        setSelectedItem(current => current || mapped[0]?.stock[0]?.item || '');
+      } else {
+        setWarehouses([]);
+        setSelectedWarehouse(null);
       }
     } catch (err) {
       console.error('Failed to fetch DB warehouses:', err);
@@ -154,95 +119,15 @@ export default function WarehousePage() {
     }
   };
 
-  const syncInventoryItemsToWarehouses = (warehouseList: Warehouse[]): Warehouse[] => {
-    if (typeof window === 'undefined') return warehouseList;
-    try {
-      const savedInventory = localStorage.getItem('buildflow_inventory_items');
-      if (savedInventory) {
-        const items = JSON.parse(savedInventory);
-        if (Array.isArray(items) && items.length > 0) {
-          return warehouseList.map(w => {
-            const matchingItems = items.filter((invItem: any) =>
-              invItem.warehouse && invItem.warehouse.toLowerCase() === w.name.toLowerCase()
-            );
-
-            if (matchingItems.length > 0) {
-              const existingStock = [...w.stock];
-              const existingNames = new Set(existingStock.map(s => s.item.toLowerCase()));
-
-              for (const inv of matchingItems) {
-                if (!existingNames.has(inv.name.toLowerCase())) {
-                  existingStock.push({
-                    item: inv.name,
-                    bin: w.bins[0] || 'A-101',
-                    qty: Number(inv.currentStock) || 0
-                  });
-                  existingNames.add(inv.name.toLowerCase());
-                } else {
-                  const idx = existingStock.findIndex(s => s.item.toLowerCase() === inv.name.toLowerCase());
-                  if (idx !== -1) {
-                    existingStock[idx] = {
-                      ...existingStock[idx],
-                      qty: Number(inv.currentStock) || existingStock[idx].qty
-                    };
-                  }
-                }
-              }
-
-              return { ...w, stock: existingStock };
-            }
-            return w;
-          });
-        }
-      }
-    } catch (e) {
-      console.error('Error syncing inventory to warehouse:', e);
-    }
-    return warehouseList;
-  };
-
   useEffect(() => {
     fetchDbWarehouses();
-    if (typeof window !== 'undefined') {
-      const savedWarehouses = localStorage.getItem('buildflow_warehouses');
-      const savedTransfers = localStorage.getItem('buildflow_warehouse_transfers');
-      let baseWarehouses = warehouses;
-
-      if (savedWarehouses) {
-        try {
-          const parsed = JSON.parse(savedWarehouses);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const names = new Set(warehouses.map(p => p.name.toLowerCase()));
-            const filteredSaved = parsed.filter((p: any) => !names.has(p.name.toLowerCase()));
-            baseWarehouses = [...warehouses, ...filteredSaved];
-          }
-        } catch (e) { console.error('Error parsing warehouses:', e); }
-      }
-
-      const synced = syncInventoryItemsToWarehouses(baseWarehouses);
-      setWarehouses(synced);
-      if (synced.length > 0) {
-        const curTarget = synced.find(w => w.id === selectedWarehouse.id || w.name.toLowerCase() === selectedWarehouse.name.toLowerCase()) || synced[0];
-        setSelectedWarehouse(curTarget);
-      }
-
-      if (savedTransfers) {
-        try {
-          const parsedT = JSON.parse(savedTransfers);
-          if (Array.isArray(parsedT) && parsedT.length > 0) setTransfers(parsedT);
-        } catch (e) { console.error('Error parsing transfers:', e); }
-      }
-    }
   }, []);
 
   const saveWarehousesToStorage = (updatedW: Warehouse[], updatedT?: TransferLog[]) => {
     setWarehouses(updatedW);
-    const target = updatedW.find(w => w.id === selectedWarehouse.id) || updatedW[0];
+    const target = updatedW.find(w => w.id === selectedWarehouse?.id) || updatedW[0] || null;
     setSelectedWarehouse(target);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('buildflow_warehouses', JSON.stringify(updatedW));
-      if (updatedT) localStorage.setItem('buildflow_warehouse_transfers', JSON.stringify(updatedT));
-    }
+    if (updatedT) setTransfers(updatedT);
   };
 
   const handleTransfer = (e: React.FormEvent) => {
@@ -292,27 +177,7 @@ export default function WarehousePage() {
     };
 
     const updatedTransfers = [newTransfer, ...transfers];
-    setTransfers(updatedTransfers);
     saveWarehousesToStorage(updatedWarehouses, updatedTransfers);
-
-    // Sync with localStorage inventory items
-    if (typeof window !== 'undefined') {
-      try {
-        const savedInv = localStorage.getItem('buildflow_inventory_items');
-        if (savedInv) {
-          const invList = JSON.parse(savedInv);
-          if (Array.isArray(invList)) {
-            const updatedInv = invList.map((inv: any) => {
-              if (inv.name.toLowerCase() === selectedItem.toLowerCase() && inv.warehouse?.toLowerCase() === srcW.name.toLowerCase()) {
-                return { ...inv, currentStock: Math.max(0, Number(inv.currentStock) - Number(transferQty)) };
-              }
-              return inv;
-            });
-            localStorage.setItem('buildflow_inventory_items', JSON.stringify(updatedInv));
-          }
-        }
-      } catch (e) { console.error('Error syncing transfer to inventory:', e); }
-    }
 
     setTransferModalOpen(false);
   };
@@ -320,7 +185,7 @@ export default function WarehousePage() {
   const handleAddBin = () => {
     if (!newBinCode.trim()) return;
     const updatedW = warehouses.map(w => {
-      if (w.id !== selectedWarehouse.id) return w;
+      if (w.id !== selectedWarehouse?.id) return w;
       if (w.bins.includes(newBinCode.trim().toUpperCase())) return w;
       return { ...w, bins: [...w.bins, newBinCode.trim().toUpperCase()] };
     });
@@ -336,13 +201,10 @@ export default function WarehousePage() {
     const newW: Warehouse = {
       id: String(Date.now()),
       name: newDepotName.trim(),
-      site: newDepotSite.trim() || 'Project Site Yard',
-      manager: newDepotManager.trim() || 'Store Manager',
-      bins: ['A-101', 'A-102'],
-      stock: [
-        { item: 'Portland Cement Bags', bin: 'A-101', qty: 500 },
-        { item: 'Deformed Steel Rebar 16mm', bin: 'A-102', qty: 50 }
-      ]
+      site: newDepotSite.trim(),
+      manager: newDepotManager.trim(),
+      bins: [],
+      stock: []
     };
 
     const updatedW = [...warehouses, newW];
@@ -358,7 +220,7 @@ export default function WarehousePage() {
         body: JSON.stringify({
           code: codeStr,
           name: newDepotName.trim(),
-          location: newDepotSite.trim() || 'Project Site Yard'
+          location: newDepotSite.trim()
         })
       });
       fetchDbWarehouses();
@@ -382,7 +244,7 @@ export default function WarehousePage() {
     if (!editingStockItem) return;
 
     const updatedW = warehouses.map(w => {
-      if (w.id !== selectedWarehouse.id) return w;
+      if (w.id !== selectedWarehouse?.id) return w;
       return {
         ...w,
         stock: w.stock.map(s => s.item === editingStockItem.item ? { ...s, qty: Number(editQty) || 0, bin: editBin } : s)
@@ -416,7 +278,8 @@ export default function WarehousePage() {
             </button>
             <button 
               onClick={() => setTransferModalOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md cursor-pointer"
+              disabled={warehouses.length < 2 || !warehouses.some(w => w.stock.length > 0)}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] disabled:opacity-40 transition-all shadow-md cursor-pointer"
             >
               <ArrowLeftRight className="h-4 w-4" />
               <span>Transfer Stock</span>
@@ -439,7 +302,7 @@ export default function WarehousePage() {
                 onClick={() => setSelectedWarehouse(w)}
                 className={cn(
                   "p-3 rounded-lg border text-left cursor-pointer transition-all flex items-center justify-between",
-                  selectedWarehouse.id === w.id 
+                  selectedWarehouse?.id === w.id
                     ? "border-primary bg-primary/5 shadow-sm font-bold" 
                     : "border-border hover:bg-secondary/15"
                 )}
@@ -448,9 +311,14 @@ export default function WarehousePage() {
                   <span className="text-xs font-bold text-foreground block truncate">{w.name}</span>
                   <span className="text-[10px] text-muted-foreground block truncate">PM: {w.manager}</span>
                 </div>
-                <ChevronRight className={cn("h-4 w-4 text-muted-foreground", selectedWarehouse.id === w.id && "text-primary")} />
+                <ChevronRight className={cn("h-4 w-4 text-muted-foreground", selectedWarehouse?.id === w.id && "text-primary")} />
               </div>
             ))}
+            {warehouses.length === 0 && (
+              <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs font-semibold text-muted-foreground">
+                No warehouses found. Add a depot to begin.
+              </div>
+            )}
           </div>
         </div>
 
@@ -460,11 +328,11 @@ export default function WarehousePage() {
             <div className="flex items-start justify-between border-b border-border pb-3">
               <div>
                 <h3 className="text-sm font-black text-foreground flex items-center gap-2">
-                  <Building className="h-4 w-4 text-primary" /> {selectedWarehouse.name}
+                  <Building className="h-4 w-4 text-primary" /> {activeWarehouse.name}
                 </h3>
-                <span className="text-[10px] text-muted-foreground block font-bold mt-0.5">{selectedWarehouse.site}</span>
+                <span className="text-[10px] text-muted-foreground block font-bold mt-0.5">{activeWarehouse.site}</span>
               </div>
-              <button onClick={() => setBinModalOpen(true)} className="px-3 py-1.5 rounded border border-border bg-secondary/30 hover:bg-secondary text-xs font-bold text-foreground transition-all cursor-pointer">
+              <button onClick={() => setBinModalOpen(true)} disabled={!selectedWarehouse} className="px-3 py-1.5 rounded border border-border bg-secondary/30 hover:bg-secondary disabled:opacity-40 text-xs font-bold text-foreground transition-all cursor-pointer">
                 + Add Bin Tag
               </button>
             </div>
@@ -473,11 +341,14 @@ export default function WarehousePage() {
             <div className="space-y-2">
               <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide block">Configured Storage Bins</span>
               <div className="flex flex-wrap gap-2">
-                {selectedWarehouse.bins.map(b => (
+                {activeWarehouse.bins.map(b => (
                   <span key={b} className="px-2.5 py-1 rounded bg-secondary/20 border border-border text-[11px] font-bold text-foreground">
                     📍 {b}
                   </span>
                 ))}
+                {activeWarehouse.bins.length === 0 && (
+                  <span className="text-xs font-semibold text-muted-foreground">No bin tags configured.</span>
+                )}
               </div>
             </div>
 
@@ -496,7 +367,7 @@ export default function WarehousePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {selectedWarehouse.stock.map((s, idx) => (
+                  {activeWarehouse.stock.map((s, idx) => (
                     <tr key={idx} className="hover:bg-secondary/10">
                       <td className="px-3 py-2 font-bold text-foreground">{s.item}</td>
                       <td className="px-3 py-2 font-semibold text-muted-foreground">{s.bin}</td>
@@ -508,6 +379,13 @@ export default function WarehousePage() {
                       </td>
                     </tr>
                   ))}
+                  {activeWarehouse.stock.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground font-semibold">
+                        No stock assigned to this warehouse yet.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -533,6 +411,11 @@ export default function WarehousePage() {
                   </span>
                 </div>
               ))}
+              {transfers.length === 0 && (
+                <div className="py-8 text-center text-xs font-semibold text-muted-foreground">
+                  No stock transfers logged yet.
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -558,7 +441,8 @@ export default function WarehousePage() {
               <div className="space-y-1">
                 <label className="font-bold text-muted-foreground uppercase text-[10px]">Bin Location Code</label>
                 <select value={editBin} onChange={e => setEditBin(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
-                  {selectedWarehouse.bins.map(b => <option key={b} value={b}>{b}</option>)}
+                  <option value="">No bin</option>
+                  {activeWarehouse.bins.map(b => <option key={b} value={b}>{b}</option>)}
                 </select>
               </div>
             </div>
@@ -581,11 +465,11 @@ export default function WarehousePage() {
             <form onSubmit={handleAddDepot} className="space-y-3 text-xs">
               <div className="space-y-1">
                 <label className="font-bold text-muted-foreground uppercase text-[10px]">Depot / Warehouse Name</label>
-                <input value={newDepotName} onChange={e => setNewDepotName(e.target.value)} placeholder="e.g. Metro Tower Site Yard" className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]" />
+                <input value={newDepotName} onChange={e => setNewDepotName(e.target.value)} placeholder="Enter depot name" className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]" />
               </div>
               <div className="space-y-1">
                 <label className="font-bold text-muted-foreground uppercase text-[10px]">Site Address / Location Coordinates</label>
-                <input value={newDepotSite} onChange={e => setNewDepotSite(e.target.value)} placeholder="e.g. Sector 18, Block B, Sydney NSW" className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
+                <input value={newDepotSite} onChange={e => setNewDepotSite(e.target.value)} placeholder="Enter warehouse address" className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
               </div>
               <div className="space-y-1">
                 <label className="font-bold text-muted-foreground uppercase text-[10px]">Depot Store Manager</label>
@@ -613,12 +497,14 @@ export default function WarehousePage() {
                 <div className="space-y-1">
                   <label className="font-bold text-muted-foreground uppercase text-[10px]">Source Warehouse</label>
                   <select value={fromWarehouse} onChange={e => setFromWarehouse(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
+                    <option value="">Select source</option>
                     {warehouses.map(w => <option key={`src_${w.id}`} value={w.id}>{w.name}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-muted-foreground uppercase text-[10px]">Destination Warehouse</label>
                   <select value={toWarehouse} onChange={e => setToWarehouse(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
+                    <option value="">Select destination</option>
                     {warehouses.map(w => <option key={`dest_${w.id}`} value={w.id}>{w.name}</option>)}
                   </select>
                 </div>
@@ -635,7 +521,8 @@ export default function WarehousePage() {
                       const srcDepot = warehouses.find(w => w.id === fromWarehouse || w.name === fromWarehouse);
                       const matList = srcDepot && srcDepot.stock.length > 0
                         ? srcDepot.stock.map(s => s.item)
-                        : ['Portland Cement Bags', 'Deformed Steel Rebar 16mm', 'Granular Sand Fill', 'sand'];
+                        : [];
+                      if (matList.length === 0) return <option value="">No stock available</option>;
                       return matList.map(m => <option key={m} value={m}>{m}</option>);
                     })()}
                   </select>
@@ -647,7 +534,7 @@ export default function WarehousePage() {
               </div>
               <div className="flex gap-2 pt-2">
                 <button type="button" onClick={() => setTransferModalOpen(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
-                <button type="submit" className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] cursor-pointer">Dispatch Stock Transfer</button>
+                <button type="submit" disabled={!fromWarehouse || !toWarehouse || !selectedItem || !transferQty} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Dispatch Stock Transfer</button>
               </div>
             </form>
           </div>

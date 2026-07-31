@@ -31,66 +31,12 @@ interface ThreeWayMatchItem {
   approved: boolean;
 }
 
-const initialMatchItems: ThreeWayMatchItem[] = [
-  {
-    id: '1',
-    poNumber: 'PO-2026-102',
-    vendorName: 'Apex Concrete Ltd',
-    itemDescription: 'Concrete Slab Mix Grade 40',
-    poQty: 30,
-    poUnitPrice: 900,
-    poTotal: 27000,
-    grnNumber: 'GRN-20260725-001',
-    grnQty: 30,
-    grnStatus: 'RECEIVED',
-    billNumber: 'BILL-20260720-001',
-    billAmount: 27000,
-    billStatus: 'RECEIVED',
-    matchStatus: 'MATCHED',
-    approved: true,
-  },
-  {
-    id: '2',
-    poNumber: 'PO-2026-103',
-    vendorName: 'Sydney Steel Supplies',
-    itemDescription: 'Reinforced Rebar 16mm',
-    poQty: 85,
-    poUnitPrice: 1200,
-    poTotal: 102000,
-    grnNumber: 'GRN-20260728-002',
-    grnQty: 80,
-    grnStatus: 'PARTIAL',
-    billNumber: 'BILL-20260728-002',
-    billAmount: 102000,
-    billStatus: 'RECEIVED',
-    matchStatus: 'QTY_MISMATCH',
-    approved: false,
-  },
-  {
-    id: '3',
-    poNumber: 'PO-2026-106',
-    vendorName: 'Vanguard Timber Mills',
-    itemDescription: 'Formwork Plywood 18mm',
-    poQty: 200,
-    poUnitPrice: 92.5,
-    poTotal: 18500,
-    grnNumber: 'GRN-20260725-003',
-    grnQty: 200,
-    grnStatus: 'RECEIVED',
-    billNumber: 'BILL-20260725-003',
-    billAmount: 18500,
-    billStatus: 'RECEIVED',
-    matchStatus: 'MATCHED',
-    approved: false,
-  },
-];
-
 export default function ThreeWayMatchPage() {
   const router = useRouter();
   const params = useParams();
   const slug = (params?.orgSlug as string) || 'buildco';
 
-  const [items, setItems] = useState<ThreeWayMatchItem[]>(initialMatchItems);
+  const [items, setItems] = useState<ThreeWayMatchItem[]>([]);
   const [selectedItem, setSelectedItem] = useState<ThreeWayMatchItem | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -111,14 +57,14 @@ export default function ThreeWayMatchPage() {
       const recList = Array.isArray(recJson) ? recJson : (recJson?.data || []);
       const billList = Array.isArray(billJson) ? billJson : (billJson?.data || []);
 
-      if (recList.length > 0 || poList.length > 0) {
+      if (recList.length > 0) {
         const liveItems: ThreeWayMatchItem[] = recList.map((grn: any, idx: number) => {
           const matchedPo = poList.find((p: any) => p.id === grn.purchaseOrderId || p.poNumber === grn.purchaseOrder?.poNumber) || grn.purchaseOrder;
-          const matchedBill = billList.find((b: any) => b.vendorId === grn.purchaseOrder?.vendorId || b.poNumber === matchedPo?.poNumber);
+          const matchedBill = billList.find((b: any) => b.purchaseOrderId === matchedPo?.id || b.purchaseOrder?.poNumber === matchedPo?.poNumber);
 
-          const poTotal = Number(matchedPo?.totalAmount) || 15000;
-          const grnQty = (Array.isArray(grn.items) && grn.items[0]?.receivedQty) ? Number(grn.items[0].receivedQty) : 100;
-          const poQty = (Array.isArray(grn.items) && grn.items[0]?.orderedQty) ? Number(grn.items[0].orderedQty) : (grnQty || 100);
+          const poTotal = Number(matchedPo?.totalAmount) || 0;
+          const grnQty = (Array.isArray(grn.items) && grn.items[0]?.receivedQty) ? Number(grn.items[0].receivedQty) : 0;
+          const poQty = (Array.isArray(grn.items) && grn.items[0]?.orderedQty) ? Number(grn.items[0].orderedQty) : grnQty;
           const grnStatus = String(grn.status || 'PENDING').toUpperCase();
 
           let matchStatus: ThreeWayMatchItem['matchStatus'] = 'PENDING_GRN';
@@ -132,28 +78,26 @@ export default function ThreeWayMatchPage() {
 
           return {
             id: grn.id || `live_${idx}`,
-            poNumber: matchedPo?.poNumber || grn.purchaseOrder?.poNumber || `PO-2026-${100 + idx}`,
-            vendorName: grn.purchaseOrder?.vendor?.name || matchedPo?.vendor?.name || 'Apex Concrete Ltd',
-            itemDescription: (Array.isArray(grn.items) && grn.items[0]?.description) || grn.notes || matchedPo?.notes || 'Construction Materials',
+            poNumber: matchedPo?.poNumber || grn.purchaseOrder?.poNumber || '',
+            vendorName: grn.purchaseOrder?.vendor?.name || matchedPo?.vendor?.name || '',
+            itemDescription: (Array.isArray(grn.items) && grn.items[0]?.description) || grn.notes || matchedPo?.notes || '',
             poQty: poQty,
             poUnitPrice: Math.round(poTotal / (poQty || 1)),
             poTotal: poTotal,
             grnNumber: grn.grnNumber || `GRN-${grn.id.slice(0, 6)}`,
             grnQty: grnQty,
             grnStatus: grnStatus === 'ACCEPTED' ? 'RECEIVED' : (grnStatus === 'REJECTED' ? 'PARTIAL' : 'PENDING'),
-            billNumber: matchedBill?.billNumber || `BILL-20260729-${String(idx + 1).padStart(3, '0')}`,
-            billAmount: Number(matchedBill?.totalAmount || matchedBill?.amount) || poTotal,
+            billNumber: matchedBill?.billNumber || '',
+            billAmount: Number(matchedBill?.totalAmount || matchedBill?.amount) || 0,
             billStatus: matchedBill ? 'RECEIVED' : 'PENDING',
             matchStatus: matchStatus,
             approved: grnStatus === 'ACCEPTED',
           };
         });
 
-        // Merge live items with initial fallback items without duplicating poNumbers
-        setItems(prev => {
-          const dbPoNos = new Set(liveItems.map(i => i.poNumber));
-          return [...liveItems, ...prev.filter(i => !dbPoNos.has(i.poNumber))];
-        });
+        setItems(liveItems);
+      } else {
+        setItems([]);
       }
     } catch (err) {
       console.error('Failed to fetch 3-way match data from DB:', err);
@@ -313,6 +257,13 @@ export default function ThreeWayMatchPage() {
                 </tr>
               );
             })}
+            {items.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground font-semibold">
+                  No match records yet. Log a GRN and vendor bill for a purchase order to start 3-way matching.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

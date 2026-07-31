@@ -6,6 +6,7 @@ import {
   Calendar, Clock, AlertTriangle, AlertCircle, ChevronLeft, ChevronRight, Plus, RefreshCw, X, Flame, ShieldAlert
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { fetchProjectOptions, persistSelectedProjectId, resolveSelectedProjectId, type ProjectOption } from '@/lib/project-flow';
 
 interface TaskItem {
   id: string;
@@ -19,85 +20,64 @@ interface TaskItem {
   assigneeName: string;
 }
 
-interface ProjectOption {
-  id: string;
-  name: string;
-  code?: string;
-}
+const TASK_STATUS_OPTIONS: TaskItem['status'][] = ['TODO', 'IN_PROGRESS', 'COMPLETED', 'BLOCKED'];
 
 export default function TimelinePage() {
+  const today = new Date().toISOString().split('T')[0];
   const [projectsList, setProjectsList] = useState<ProjectOption[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
 
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
   const [criticalPathOnly, setCriticalPathOnly] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 
   // Form Fields
   const [formTitle, setFormTitle] = useState('');
-  const [formStartDate, setFormStartDate] = useState('2026-07-28');
-  const [formEndDate, setFormEndDate] = useState('2026-08-10');
+  const [formStartDate, setFormStartDate] = useState(today);
+  const [formEndDate, setFormEndDate] = useState(today);
   const [formPriority, setFormPriority] = useState<TaskItem['priority']>('HIGH');
   const [formIsCritical, setFormIsCritical] = useState(true);
-  const [formAssignee, setFormAssignee] = useState('Dave Miller (Site Eng)');
+  const [formAssignee, setFormAssignee] = useState('');
+
 
   useEffect(() => {
-    const stored = localStorage.getItem('buildflow_all_projects');
-    let list: ProjectOption[] = [];
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        list = parsed.map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          code: p.code || p.id
-        }));
-      } catch {}
-    }
-    if (list.length === 0) {
-      list = [
-        { id: 'proj-1', name: 'Metro Tower Construction', code: 'PRJ-801' },
-        { id: 'proj-2', name: 'Skyline Commercial Hub', code: 'PRJ-802' },
-        { id: 'proj-3', name: 'Riverside Residency — Tower A', code: 'PRJ-803' }
-      ];
-    }
-    setProjectsList(list);
-
-    const activeId = localStorage.getItem('buildflow_selected_project_id') || list[0]?.id || '';
-    setSelectedProjectId(activeId);
+    fetchProjectOptions().then((list) => {
+      setProjectsList(list);
+      setSelectedProjectId(resolveSelectedProjectId(list));
+    });
   }, []);
 
   const handleSelectProject = (id: string) => {
     setSelectedProjectId(id);
-    localStorage.setItem('buildflow_selected_project_id', id);
+    persistSelectedProjectId(id);
   };
 
   const fetchTasks = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/tasks?projectId=cms06a85w001ym0xckhgn9igg');
+      if (!selectedProjectId) {
+        setTasks([]);
+        return;
+      }
+      const res = await fetch(`/api/tasks?projectId=${encodeURIComponent(selectedProjectId)}`);
       const json = await res.json();
-      if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
+      if (json && json.success && Array.isArray(json.data)) {
         const mapped = json.data.map((t: any) => ({
           id: t.id,
-          projectId: t.projectId || 'cms06a85w001ym0xckhgn9igg',
+          projectId: t.projectId || selectedProjectId,
           title: t.title || 'Project Task',
-          startDate: t.startDate ? new Date(t.startDate).toISOString().split('T')[0] : '2026-07-28',
-          endDate: t.endDate ? new Date(t.endDate).toISOString().split('T')[0] : '2026-08-10',
+          startDate: t.startDate ? new Date(t.startDate).toISOString().split('T')[0] : '',
+          endDate: t.endDate ? new Date(t.endDate).toISOString().split('T')[0] : '',
           status: (t.status || 'IN_PROGRESS').toUpperCase() as any,
           priority: (t.priority || 'HIGH').toUpperCase() as any,
           isCriticalPath: t.isCriticalPath ?? true,
-          assigneeName: t.assignee?.firstName ? `${t.assignee.firstName} ${t.assignee.lastName}` : 'Dave Miller (Site Eng)'
+          assigneeName: t.assignee?.firstName ? `${t.assignee.firstName} ${t.assignee.lastName}` : (t.assigneeName || 'Unassigned')
         }));
         setTasks(mapped);
       } else {
-        setTasks([
-          { id: 't1', projectId: 'cms06a85w001ym0xckhgn9igg', title: 'Site Clearing & Perimeter Fencing', startDate: '2026-07-01', endDate: '2026-07-10', status: 'COMPLETED', priority: 'MEDIUM', isCriticalPath: false, assigneeName: 'John Doe (Site Eng)' },
-          { id: 't2', projectId: 'cms06a85w001ym0xckhgn9igg', title: 'Excavation & Sub-Structure Piles', startDate: '2026-07-11', endDate: '2026-07-25', status: 'COMPLETED', priority: 'CRITICAL', isCriticalPath: true, assigneeName: 'Dave Miller (Site Eng)' },
-          { id: 't3', projectId: 'cms06a85w001ym0xckhgn9igg', title: 'Foundation Slab Rebar Concrete Pour', startDate: '2026-07-26', endDate: '2026-08-08', status: 'IN_PROGRESS', priority: 'CRITICAL', isCriticalPath: true, assigneeName: 'Dave Miller (Site Eng)' },
-          { id: 't4', projectId: 'cms06a85w001ym0xckhgn9igg', title: 'Structural Steel Column Erection', startDate: '2026-08-09', endDate: '2026-08-25', status: 'TODO', priority: 'CRITICAL', isCriticalPath: true, assigneeName: 'Alex Smith (Steel Lead)' }
-        ]);
+        setTasks([]);
       }
     } catch (err) {
       console.error('Failed to fetch tasks:', err);
@@ -108,36 +88,53 @@ export default function TimelinePage() {
 
   useEffect(() => {
     fetchTasks();
-  }, []);
+  }, [selectedProjectId]);
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) return;
 
-    const created: TaskItem = {
-      id: `t_${Date.now()}`,
-      projectId: 'cms06a85w001ym0xckhgn9igg',
-      title: formTitle,
-      startDate: formStartDate,
-      endDate: formEndDate,
-      status: 'IN_PROGRESS',
-      priority: formPriority,
-      isCriticalPath: formIsCritical,
-      assigneeName: formAssignee
-    };
-
-    setTasks([...tasks, created]);
-    setModalOpen(false);
-
     try {
-      await fetch('/api/tasks', {
+      const res = await fetch('/api/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(created)
+        body: JSON.stringify({
+          projectId: selectedProjectId,
+          title: formTitle,
+          startDate: formStartDate,
+          endDate: formEndDate,
+          status: 'IN_PROGRESS',
+          priority: formPriority,
+          isCriticalPath: formIsCritical
+        })
       });
+      if (!res.ok) throw new Error('Failed to create task');
+      setModalOpen(false);
       fetchTasks();
     } catch (err) {
       console.error('Failed to post task:', err);
+    }
+  };
+
+  const handleUpdateTaskStatus = async (taskId: string, status: TaskItem['status']) => {
+    const previousTasks = tasks;
+
+    try {
+      setUpdatingTaskId(taskId);
+      setTasks(prev => prev.map(task => task.id === taskId ? { ...task, status } : task));
+
+      const res = await fetch('/api/tasks', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: taskId, status })
+      });
+
+      if (!res.ok) throw new Error('Failed to update task status');
+    } catch (err) {
+      console.error('Failed to update task status:', err);
+      setTasks(previousTasks);
+    } finally {
+      setUpdatingTaskId(null);
     }
   };
 
@@ -181,8 +178,8 @@ export default function TimelinePage() {
             <button 
               onClick={() => {
                 setFormTitle('');
-                setFormStartDate('2026-07-28');
-                setFormEndDate('2026-08-10');
+                setFormStartDate(today);
+                setFormEndDate(today);
                 setFormPriority('HIGH');
                 setFormIsCritical(true);
                 setModalOpen(true);
@@ -236,14 +233,24 @@ export default function TimelinePage() {
                   </span>
                 </td>
                 <td className="p-4">
-                  <span className={cn(
-                    "text-[9px] font-black px-2 py-0.5 rounded border uppercase",
-                    t.status === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
-                    t.status === 'IN_PROGRESS' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' :
-                    'bg-secondary border-border text-muted-foreground'
-                  )}>
-                    {t.status.replace('_', ' ')}
-                  </span>
+                  <select
+                    value={t.status}
+                    disabled={updatingTaskId === t.id}
+                    onChange={(e) => handleUpdateTaskStatus(t.id, e.target.value as TaskItem['status'])}
+                    className={cn(
+                      "min-w-[132px] rounded border px-2 py-1 text-[9px] font-black uppercase focus:outline-none cursor-pointer disabled:cursor-wait disabled:opacity-70",
+                      t.status === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
+                      t.status === 'IN_PROGRESS' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' :
+                      t.status === 'BLOCKED' ? 'bg-red-500/10 text-red-600 border-red-500/20' :
+                      'bg-secondary border-border text-muted-foreground'
+                    )}
+                  >
+                    {TASK_STATUS_OPTIONS.map((status) => (
+                      <option key={status} value={status} className="bg-card text-foreground">
+                        {status.replace('_', ' ')}
+                      </option>
+                    ))}
+                  </select>
                 </td>
               </tr>
             ))}

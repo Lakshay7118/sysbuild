@@ -5,7 +5,13 @@ const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/ap
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const projectId = searchParams.get('projectId') || 'cms06a85w001ym0xckhgn9igg';
+    const projectId = searchParams.get('projectId');
+    if (!projectId) {
+      return NextResponse.json(
+        { success: false, error: { code: 'BAD_REQUEST', message: 'projectId is required' } },
+        { status: 400 }
+      );
+    }
     const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
     const targetUrl = `${BACKEND_URL}/projects/${projectId}/milestones`;
 
@@ -23,16 +29,29 @@ export async function GET(request: Request) {
       return NextResponse.json(data);
     }
 
-    return NextResponse.json({ success: true, data: [] });
+    const text = await res.text();
+    return NextResponse.json(
+      { success: false, error: { code: 'BACKEND_ERROR', message: text || 'Failed to fetch milestones' } },
+      { status: res.status }
+    );
   } catch (err: any) {
-    return NextResponse.json({ success: true, data: [] });
+    return NextResponse.json(
+      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to fetch milestones' } },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const projectId = body.projectId || 'cms06a85w001ym0xckhgn9igg';
+    const projectId = body.projectId;
+    if (!projectId) {
+      return NextResponse.json(
+        { success: false, error: { code: 'BAD_REQUEST', message: 'projectId is required' } },
+        { status: 400 }
+      );
+    }
     const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
     const targetUrl = `${BACKEND_URL}/projects/${projectId}/milestones`;
 

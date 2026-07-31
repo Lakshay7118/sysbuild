@@ -4,10 +4,16 @@ import { API_BASE_URL as BACKEND_URL } from '@/config/api';
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const companyId = searchParams.get('companyId') || searchParams.get('projectId') || 'cms06a85w001ym0xckhgn9igg';
+    const projectId = searchParams.get('projectId') || searchParams.get('companyId');
+    if (!projectId) {
+      return NextResponse.json(
+        { success: false, error: { code: 'BAD_REQUEST', message: 'projectId is required' } },
+        { status: 400 }
+      );
+    }
     const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
 
-    const res = await fetch(`${BACKEND_URL}/projects/${companyId}/boq`, {
+    const res = await fetch(`${BACKEND_URL}/projects/${projectId}/boq`, {
       headers: {
         'Content-Type': 'application/json',
         Authorization: request.headers.get('Authorization') || '',
@@ -22,16 +28,29 @@ export async function GET(request: Request) {
       return NextResponse.json(data);
     }
 
-    return NextResponse.json({ success: true, data: [] });
+    const text = await res.text();
+    return NextResponse.json(
+      { success: false, error: { code: 'BACKEND_ERROR', message: text || 'Failed to fetch BOQ items' } },
+      { status: res.status }
+    );
   } catch (err: any) {
-    return NextResponse.json({ success: true, data: [] });
+    return NextResponse.json(
+      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to fetch BOQ items' } },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const projectId = body.projectId || body.companyId || 'cms06a85w001ym0xckhgn9igg';
+    const projectId = body.projectId || body.companyId;
+    if (!projectId) {
+      return NextResponse.json(
+        { success: false, error: { code: 'BAD_REQUEST', message: 'projectId is required' } },
+        { status: 400 }
+      );
+    }
     const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
 
     const res = await fetch(`${BACKEND_URL}/projects/${projectId}/boq`, {

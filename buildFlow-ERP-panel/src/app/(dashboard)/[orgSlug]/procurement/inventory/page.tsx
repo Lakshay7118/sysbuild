@@ -2,9 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
-import { formatCurrency } from '@/lib/utils';
 import { 
-  Building, User, Layers, ShieldAlert, ArrowDown, ArrowUp, RefreshCw, Clock, Plus, X, ShoppingCart, PackagePlus
+  Layers, ShieldAlert, ArrowDown, ArrowUp, RefreshCw, Clock, Plus, X, ShoppingCart, PackagePlus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
@@ -19,50 +18,43 @@ interface InventoryItem {
   safetyLimit: number; // Trigger low stock alert if currentStock <= safetyLimit
 }
 
-const initialItems: InventoryItem[] = [
-  { id: '1', name: 'Portland Cement Bags', currentStock: 8000, reservedStock: 4500, unit: 'Bags', warehouse: 'Sydney North Yard', safetyLimit: 2000 },
-  { id: '2', name: 'Deformed Steel Rebar 12mm', currentStock: 120, reservedStock: 95, unit: 'Tons', warehouse: 'Sydney North Yard', safetyLimit: 150 },
-  { id: '3', name: 'Granular Sand Fill', currentStock: 400, reservedStock: 300, unit: 'm3', safetyLimit: 500, warehouse: 'Westside Depot' }
-];
-
-const initialMovements = [
-  { time: 'Today, 11:30 AM', item: 'Portland Cement Bags', quantity: 250, type: 'INBOUND', operator: 'Sarah Connor' },
-  { time: 'Yesterday, 3:00 PM', item: 'Steel Rebar 12mm', quantity: 15, type: 'OUTBOUND', operator: 'Dave Miller' }
-];
+interface StockMovement {
+  time: string;
+  item: string;
+  quantity: number;
+  type: 'INBOUND' | 'OUTBOUND';
+  operator: string;
+}
 
 export default function InventoryPage() {
   const router = useRouter();
   const params = useParams();
   const slug = (params?.orgSlug as string) || 'buildco';
 
-  const [items, setItems] = useState<InventoryItem[]>(initialItems);
-  const [movements, setMovements] = useState(initialMovements);
+  const [items, setItems] = useState<InventoryItem[]>([]);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [showAddItemModal, setShowAddItemModal] = useState(false);
 
-  const [depotOptions, setDepotOptions] = useState<string[]>([
-    'Sydney North Yard',
-    'Westside Depot',
-    'Metro Tower Site Depot'
-  ]);
+  const [depotOptions, setDepotOptions] = useState<string[]>([]);
 
   // Adjustment Form
   const [form, setForm] = useState({
-    itemId: '1',
+    itemId: '',
     type: 'INBOUND' as 'INBOUND' | 'OUTBOUND',
-    quantity: '100',
-    operator: 'Site Store Keeper'
+    quantity: '',
+    operator: ''
   });
 
   // New Material Form
   const [newItemForm, setNewItemForm] = useState({
     name: '',
-    currentStock: '1000',
-    reservedStock: '200',
-    unit: 'Bags',
-    warehouse: 'Sydney North Yard',
-    safetyLimit: '300'
+    currentStock: '',
+    reservedStock: '',
+    unit: '',
+    warehouse: '',
+    safetyLimit: ''
   });
 
   const fetchWarehousesFromDb = async () => {
@@ -73,7 +65,7 @@ export default function InventoryPage() {
         const list = Array.isArray(json) ? json : (json?.data || []);
         if (list.length > 0) {
           const dbNames: string[] = list.map((w: any) => w.name).filter(Boolean);
-          setDepotOptions(prev => Array.from(new Set([...dbNames, ...prev])));
+          setDepotOptions(dbNames);
           setNewItemForm(f => ({ ...f, warehouse: dbNames[0] || f.warehouse }));
         }
       }
@@ -92,17 +84,50 @@ export default function InventoryPage() {
         const accepted = list.filter((r: any) => r.status === 'ACCEPTED');
 
         if (accepted.length > 0) {
-          const addedLogs = accepted.map((r: any) => ({
-            time: r.receivedDate ? new Date(r.receivedDate).toLocaleDateString() : 'Recent',
-            item: r.purchaseOrder?.notes || 'Construction Materials',
-            quantity: 100,
-            type: 'INBOUND' as const,
-            operator: r.notes ? r.notes.replace('Received by ', '') : 'Store Inspector'
-          }));
+          const stockMap = new Map<string, InventoryItem>();
+          const receiptLogs: StockMovement[] = [];
 
+          accepted.forEach((receipt: any) => {
+            const receiptItems = Array.isArray(receipt.items) ? receipt.items : [];
+            receiptItems.forEach((receiptItem: any) => {
+              const name = receiptItem.description || receiptItem.material || receipt.purchaseOrder?.notes || '';
+              if (!name) return;
+
+              const quantity = Number(receiptItem.receivedQty || receiptItem.quantity || 0);
+              const unit = receiptItem.unit || '';
+              const warehouse = receipt.warehouse?.name || '';
+              const key = `${name.toLowerCase()}__${unit.toLowerCase()}__${warehouse.toLowerCase()}`;
+              const existing = stockMap.get(key);
+
+              stockMap.set(key, {
+                id: `receipt_${key}`,
+                name,
+                currentStock: (existing?.currentStock || 0) + quantity,
+                reservedStock: existing?.reservedStock || 0,
+                unit,
+                warehouse,
+                safetyLimit: existing?.safetyLimit || 0,
+              });
+
+              receiptLogs.push({
+                time: receipt.receivedDate ? new Date(receipt.receivedDate).toLocaleDateString() : '',
+                item: name,
+                quantity,
+                type: 'INBOUND',
+                operator: receipt.notes ? receipt.notes.replace('Received by ', '') : '',
+              });
+            });
+          });
+
+          setItems(prev => {
+            const manualItems = prev.filter(item => !item.id.startsWith('receipt_'));
+            const nextItems = [...Array.from(stockMap.values()), ...manualItems];
+            setForm(f => ({ ...f, itemId: f.itemId || nextItems[0]?.id || '' }));
+            return nextItems;
+          });
           setMovements(prev => {
-            const times = new Set(prev.map(m => m.time + m.item));
-            return [...addedLogs.filter((m: any) => !times.has(m.time + m.item)), ...prev];
+            const existing = new Set(prev.map(m => `${m.time}_${m.item}_${m.quantity}_${m.type}`));
+            return [...receiptLogs.filter(m => !existing.has(`${m.time}_${m.item}_${m.quantity}_${m.type}`)), ...prev];
           });
         }
       }
@@ -116,29 +141,6 @@ export default function InventoryPage() {
   useEffect(() => {
     fetchDbReceipts();
     fetchWarehousesFromDb();
-    if (typeof window !== 'undefined') {
-      const savedItems = localStorage.getItem('buildflow_inventory_items');
-      const savedW = localStorage.getItem('buildflow_warehouses');
-      if (savedItems) {
-        try {
-          const parsed = JSON.parse(savedItems);
-          if (Array.isArray(parsed) && parsed.length > 0) setItems(parsed);
-        } catch (e) {
-          console.error('Error parsing stored inventory items:', e);
-        }
-      }
-      if (savedW) {
-        try {
-          const parsedW = JSON.parse(savedW);
-          if (Array.isArray(parsedW) && parsedW.length > 0) {
-            const localNames: string[] = parsedW.map((w: any) => w.name).filter(Boolean);
-            setDepotOptions(prev => Array.from(new Set([...localNames, ...prev])));
-          }
-        } catch (e) {
-          console.error('Error parsing stored warehouses:', e);
-        }
-      }
-    }
   }, []);
 
   const handleAddAdjustment = () => {
@@ -153,9 +155,6 @@ export default function InventoryPage() {
     });
 
     setItems(updatedItems);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('buildflow_inventory_items', JSON.stringify(updatedItems));
-    }
 
     const newMove = {
       time: 'Just now',
@@ -184,18 +183,15 @@ export default function InventoryPage() {
 
     const updatedItems = [created, ...items];
     setItems(updatedItems);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('buildflow_inventory_items', JSON.stringify(updatedItems));
-    }
 
-    // Add initial log
     setMovements([
-      { time: 'Just now', item: created.name, quantity: created.currentStock, type: 'INBOUND', operator: 'Admin System' },
+      { time: 'Just now', item: created.name, quantity: created.currentStock, type: 'INBOUND', operator: 'Manual Entry' },
       ...movements
     ]);
 
     setShowAddItemModal(false);
-    setNewItemForm({ name: '', currentStock: '1000', reservedStock: '200', unit: 'Bags', warehouse: 'Sydney North Yard', safetyLimit: '300' });
+    setForm(f => ({ ...f, itemId: created.id }));
+    setNewItemForm({ name: '', currentStock: '', reservedStock: '', unit: '', warehouse: depotOptions[0] || '', safetyLimit: '' });
   };
 
   return (
@@ -277,6 +273,11 @@ export default function InventoryPage() {
             </div>
           );
         })}
+        {items.length === 0 && (
+          <div className="md:col-span-3 rounded-xl border border-dashed border-border bg-card p-10 text-center text-xs font-semibold text-muted-foreground">
+            No stock items found. Accept a GRN or add material stock manually.
+          </div>
+        )}
       </div>
 
       {/* Stock movements ledger */}
@@ -306,6 +307,11 @@ export default function InventoryPage() {
               </div>
             </div>
           ))}
+          {movements.length === 0 && (
+            <div className="py-8 text-center text-xs font-semibold text-muted-foreground">
+              No stock movement logs yet.
+            </div>
+          )}
         </div>
       </div>
 
@@ -336,6 +342,7 @@ export default function InventoryPage() {
                 <div className="space-y-1">
                   <label className="font-bold text-muted-foreground uppercase text-[10px]">Assigned Warehouse Depot</label>
                   <select value={newItemForm.warehouse} onChange={e => setNewItemForm(f => ({ ...f, warehouse: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
+                    <option value="">No warehouse selected</option>
                     {depotOptions.map(depot => (
                       <option key={`depot_${depot}`} value={depot}>{depot}</option>
                     ))}
@@ -367,6 +374,7 @@ export default function InventoryPage() {
               <div className="space-y-1">
                 <label className="font-bold text-muted-foreground uppercase text-[10px]">Select Material</label>
                 <select value={form.itemId} onChange={e => setForm(f => ({ ...f, itemId: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
+                  <option value="">Select material</option>
                   {items.map(i => <option key={i.id} value={i.id}>{i.name} ({i.warehouse})</option>)}
                 </select>
               </div>
@@ -390,7 +398,7 @@ export default function InventoryPage() {
             </div>
             <div className="flex gap-2 pt-2">
               <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
-              <button onClick={handleAddAdjustment} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] cursor-pointer">Save Adjustment</button>
+              <button onClick={handleAddAdjustment} disabled={!form.itemId || !form.quantity} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Save Adjustment</button>
             </div>
           </div>
         </div>

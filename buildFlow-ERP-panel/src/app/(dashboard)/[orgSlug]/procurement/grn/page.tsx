@@ -19,54 +19,25 @@ interface GRN {
   status: 'PENDING' | 'INSPECTED' | 'ACCEPTED' | 'REJECTED';
 }
 
-const initialGRNs: GRN[] = [
-  {
-    id: '1',
-    grnNumber: 'GRN-20260725-001',
-    poNumber: 'PO-20260722-003',
-    vendor: 'Vanguard Timber Mills',
-    receivedDate: '2026-07-25',
-    receivedBy: 'Store Manager - Dave',
-    items: [{ description: 'Formwork Plywood 18mm', orderedQty: 200, receivedQty: 200, unit: 'Sheets' }],
-    notes: 'All items received in good condition.',
-    status: 'ACCEPTED',
-  },
-  {
-    id: '2',
-    grnNumber: 'GRN-20260728-002',
-    poNumber: 'PO-20260728-001',
-    vendor: 'Apex Concrete Ltd',
-    receivedDate: '2026-07-28',
-    receivedBy: 'Store Manager - Mike',
-    items: [{ description: 'Ready-mix Concrete G40', orderedQty: 30, receivedQty: 28, unit: 'Cu.m' }],
-    notes: '2 cu.m short delivery. Vendor informed.',
-    status: 'PENDING',
-  },
-];
-
-const poOptions = [
-  { poNumber: 'PO-20260728-002', vendor: 'Sydney Steel Supplies', material: 'Rebar 16mm', qty: 85, unit: 'Tons' },
-];
-
 export default function GRNPage() {
   const router = useRouter();
   const params = useParams();
   const slug = (params?.orgSlug as string) || 'buildco';
 
-  const [grns, setGrns] = useState<GRN[]>(initialGRNs);
+  const [grns, setGrns] = useState<GRN[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [viewGrn, setViewGrn] = useState<GRN | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [form, setForm] = useState({
-    poNumber: poOptions[0].poNumber,
-    vendor: poOptions[0].vendor,
+    poNumber: '',
+    vendor: '',
     receivedDate: new Date().toISOString().slice(0, 10),
     receivedBy: '',
     receivedQty: '',
     notes: '',
   });
 
-  const [availablePoOptions, setAvailablePoOptions] = useState(poOptions);
+  const [availablePoOptions, setAvailablePoOptions] = useState<Array<{ poNumber: string; vendor: string; material: string; qty: number; unit: string }>>([]);
 
   // Edit GRN State
   const [editGrnModalOpen, setEditGrnModalOpen] = useState(false);
@@ -113,15 +84,6 @@ export default function GRNPage() {
       };
     }));
 
-    if (typeof window !== 'undefined') {
-      const overrides = JSON.parse(localStorage.getItem('buildflow_grn_status_overrides') || '{}');
-      overrides[editingGrn.poNumber] = editGrnForm.status;
-      overrides[editingGrn.id] = editGrnForm.status;
-      overrides[`qty_${editingGrn.id}`] = newQty;
-      overrides[`qty_${editingGrn.poNumber}`] = newQty;
-      localStorage.setItem('buildflow_grn_status_overrides', JSON.stringify(overrides));
-    }
-
     try {
       await fetch('/api/procurement/receipts', {
         method: 'PATCH',
@@ -156,88 +118,35 @@ export default function GRNPage() {
       const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
       const recList = Array.isArray(recJson) ? recJson : (recJson?.data || []);
 
-      const overrides = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('buildflow_grn_status_overrides') || '{}') : {};
-
-      if (poList.length > 0) {
-        const dbMapped = poList.map((po: any) => ({
+      const dbMapped = poList.map((po: any) => {
+        const firstItem = Array.isArray(po.items) ? po.items[0] : null;
+        return {
           poNumber: po.poNumber || `PO-${po.id.slice(0, 6)}`,
-          vendor: po.vendor?.name || 'Apex Concrete Ltd',
-          material: po.notes || 'Construction Materials',
-          qty: 100,
-          unit: 'Units'
-        }));
+          vendor: po.vendor?.name || '',
+          material: firstItem?.material || firstItem?.description || po.notes || '',
+          qty: Number(firstItem?.quantity || firstItem?.orderedQty || 0),
+          unit: firstItem?.unit || 'Units'
+        };
+      });
+      setAvailablePoOptions(dbMapped);
+      setForm(f => f.poNumber ? f : {
+        ...f,
+        poNumber: dbMapped[0]?.poNumber || '',
+        vendor: dbMapped[0]?.vendor || ''
+      });
 
-        setAvailablePoOptions(prev => {
-          const nos = new Set(prev.map(p => p.poNumber));
-          return [...dbMapped, ...prev.filter((m: any) => !nos.has(m.poNumber))];
-        });
-
-        // Map live POs to GRNs
-        const poGrns: GRN[] = poList.map((po: any, idx: number) => {
-          const existingGrn = recList.find((r: any) => r.purchaseOrderId === po.id || r.purchaseOrder?.poNumber === po.poNumber);
-          const poNum = po.poNumber || `PO-${po.id.slice(0, 6)}`;
-          const currentOverride = overrides[poNum] || (existingGrn ? overrides[existingGrn.id] : null);
-          const savedQty = overrides[`qty_${existingGrn?.id}`] || overrides[`qty_${poNum}`];
-
-          if (existingGrn) {
-            const rawItems = Array.isArray(existingGrn.items) && existingGrn.items.length > 0 ? existingGrn.items : [{ description: po.notes || 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }];
-            const items = rawItems.map((it: any) => ({
-              ...it,
-              receivedQty: savedQty !== undefined ? Number(savedQty) : (it.receivedQty !== undefined ? Number(it.receivedQty) : 100)
-            }));
-
-            return {
-              id: existingGrn.id,
-              grnNumber: existingGrn.grnNumber || `GRN-${existingGrn.id.slice(0, 6)}`,
-              poNumber: poNum,
-              vendor: po.vendor?.name || existingGrn.purchaseOrder?.vendor?.name || 'Apex Concrete Ltd',
-              receivedDate: existingGrn.receivedDate ? new Date(existingGrn.receivedDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-              receivedBy: existingGrn.notes ? existingGrn.notes.replace('Received by ', '') : 'Store Inspector',
-              items,
-              notes: existingGrn.notes || '',
-              status: currentOverride || existingGrn.status || 'PENDING',
-            };
-          }
-
-          const defaultQty = savedQty !== undefined ? Number(savedQty) : 100;
-          return {
-            id: `po_grn_${po.id || idx}`,
-            grnNumber: `GRN-20260729-${String(idx + 1).padStart(3, '0')}`,
-            poNumber: poNum,
-            vendor: po.vendor?.name || 'Apex Concrete Ltd',
-            receivedDate: new Date().toISOString().slice(0, 10),
-            receivedBy: 'Store Manager',
-            items: [{ description: po.notes || 'Construction Materials', orderedQty: 100, receivedQty: defaultQty, unit: 'Units' }],
-            notes: 'Material arrived at site; awaiting inspection.',
-            status: currentOverride || 'PENDING',
-          };
-        });
-
-        setGrns(prev => {
-          const poNos = new Set(poGrns.map(g => g.poNumber));
-          return [...poGrns, ...prev.filter(g => !poNos.has(g.poNumber))];
-        });
-      } else if (recList.length > 0) {
-        const mapped: GRN[] = recList.map((r: any) => {
-          const currentOverride = overrides[r.id] || overrides[r.purchaseOrder?.poNumber];
-          return {
-            id: r.id,
-            grnNumber: r.grnNumber || `GRN-${r.id.slice(0, 6)}`,
-            poNumber: r.purchaseOrder?.poNumber || 'PO-20260728-001',
-            vendor: r.purchaseOrder?.vendor?.name || 'Apex Concrete Ltd',
-            receivedDate: r.receivedDate ? new Date(r.receivedDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
-            receivedBy: r.notes ? r.notes.replace('Received by ', '') : 'Store Inspector',
-            items: Array.isArray(r.items) && r.items.length > 0 ? r.items : [{ description: r.purchaseOrder?.notes || 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }],
-            notes: r.notes || '',
-            status: currentOverride || r.status || 'PENDING',
-          };
-        });
-
-        setGrns(prev => {
-          const ids = new Set(mapped.map(m => m.id));
-          return [...mapped, ...prev.filter(g => !ids.has(g.id))];
-        });
-      }
+      const mapped: GRN[] = recList.map((r: any) => ({
+        id: r.id,
+        grnNumber: r.grnNumber || `GRN-${r.id.slice(0, 6)}`,
+        poNumber: r.purchaseOrder?.poNumber || '',
+        vendor: r.purchaseOrder?.vendor?.name || '',
+        receivedDate: r.receivedDate ? new Date(r.receivedDate).toISOString().slice(0, 10) : '',
+        receivedBy: r.notes ? r.notes.replace('Received by ', '') : '',
+        items: Array.isArray(r.items) ? r.items : [],
+        notes: r.notes || '',
+        status: r.status || 'PENDING',
+      }));
+      setGrns(mapped);
     } catch (err) {
       console.error('Failed to load DB procurement data:', err);
     } finally {
@@ -256,9 +165,9 @@ export default function GRNPage() {
       if (paramPo) {
         const newPO = {
           poNumber: paramPo,
-          vendor: paramVendor || 'Apex Concrete Ltd',
-          material: paramMaterial || 'Construction Materials',
-          qty: 100,
+          vendor: paramVendor || '',
+          material: paramMaterial || '',
+          qty: 0,
           unit: 'Units'
         };
         setAvailablePoOptions(prev => {
@@ -282,27 +191,10 @@ export default function GRNPage() {
     const selectedPO = availablePoOptions.find(p => p.poNumber === form.poNumber) || {
       poNumber: form.poNumber,
       vendor: form.vendor,
-      material: 'General Construction Material',
-      qty: 100,
+      material: '',
+      qty: 0,
       unit: 'Units'
     };
-    const newGRN: GRN = {
-      id: String(Date.now()),
-      grnNumber: `GRN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(grns.length + 1).padStart(3, '0')}`,
-      poNumber: form.poNumber,
-      vendor: form.vendor,
-      receivedDate: form.receivedDate,
-      receivedBy: form.receivedBy,
-      items: [{
-        description: selectedPO.material,
-        orderedQty: selectedPO.qty,
-        receivedQty: Number(form.receivedQty),
-        unit: selectedPO.unit,
-      }],
-      notes: form.notes,
-      status: 'PENDING',
-    };
-    setGrns(prev => [newGRN, ...prev]);
     setShowModal(false);
 
     try {
@@ -310,7 +202,7 @@ export default function GRNPage() {
       const poRes = await fetch('/api/procurement/orders');
       const poJson = await poRes.json();
       const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
-      const dbPO = poList.find((p: any) => p.poNumber === form.poNumber) || poList[0];
+      const dbPO = poList.find((p: any) => p.poNumber === form.poNumber);
 
       if (dbPO?.id) {
         await fetch('/api/procurement/receipts', {
@@ -334,42 +226,14 @@ export default function GRNPage() {
       console.error('Failed to save GRN to database:', err);
     }
 
-    setForm({ poNumber: poOptions[0].poNumber, vendor: poOptions[0].vendor, receivedDate: new Date().toISOString().slice(0, 10), receivedBy: '', receivedQty: '', notes: '' });
+    setForm({ poNumber: availablePoOptions[0]?.poNumber || '', vendor: availablePoOptions[0]?.vendor || '', receivedDate: new Date().toISOString().slice(0, 10), receivedBy: '', receivedQty: '', notes: '' });
   };
 
   const updateStatus = async (id: string, status: GRN['status']) => {
-    const targetGrn = grns.find(g => g.id === id);
-
     setGrns(prev => prev.map(g => g.id === id ? { ...g, status } : g));
     if (viewGrn?.id === id) setViewGrn(prev => prev ? { ...prev, status } : null);
 
-    // Persist override so re-fetches keep the status
-    if (targetGrn && typeof window !== 'undefined') {
-      const overrides = JSON.parse(localStorage.getItem('buildflow_grn_status_overrides') || '{}');
-      overrides[targetGrn.poNumber] = status;
-      overrides[id] = status;
-      localStorage.setItem('buildflow_grn_status_overrides', JSON.stringify(overrides));
-    }
-
     try {
-      const poRes = await fetch('/api/procurement/orders');
-      const poJson = await poRes.json();
-      const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
-      const dbPO = poList.find((p: any) => p.poNumber === targetGrn?.poNumber);
-
-      if (dbPO?.id) {
-        await fetch('/api/procurement/receipts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            purchaseOrderId: dbPO.id,
-            receivedDate: new Date().toISOString(),
-            items: targetGrn?.items || [{ description: 'Construction Materials', orderedQty: 100, receivedQty: 100, unit: 'Units' }],
-            notes: targetGrn?.notes || `Received & ${status}`
-          })
-        });
-      }
-
       await fetch('/api/procurement/receipts', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -482,6 +346,13 @@ export default function GRNPage() {
                 </td>
               </tr>
             ))}
+            {grns.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground font-semibold">
+                  No goods receipts found. Log a receipt against an existing purchase order.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

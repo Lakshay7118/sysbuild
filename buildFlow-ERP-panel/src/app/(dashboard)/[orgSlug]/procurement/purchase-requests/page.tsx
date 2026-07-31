@@ -39,21 +39,17 @@ export default function PurchaseRequestsPage() {
   const params = useParams();
   const slug = (params?.orgSlug as string) || 'buildco';
 
-  const [requests, setRequests] = useState<PurchaseRequest[]>([
-    { id: '1', item: 'Structural Steel Columns', quantity: 24, unit: 'Pieces', cost: 12000, requestedBy: 'John Oakridge', project: 'Metro Tower Construction', boqItemId: 'boq_101', boqItemCode: 'BOQ-STEEL-01', status: 'PENDING' },
-    { id: '2', item: 'Ready-mix Concrete (Grade 40)', quantity: 180, unit: 'm3', cost: 27000, requestedBy: 'Dave Miller', project: 'Metro Tower Construction', boqItemId: 'boq_102', boqItemCode: 'BOQ-CONC-02', status: 'APPROVED' },
-    { id: '3', item: 'Deformed Rebar 16mm', quantity: 85, unit: 'Tons', cost: 102000, requestedBy: 'Sarah Connor', project: 'Metro Tower Construction', boqItemId: 'boq_103', boqItemCode: 'BOQ-REBAR-03', status: 'PENDING' }
-  ]);
+  const [requests, setRequests] = useState<PurchaseRequest[]>([]);
 
   const [approvedBoqs, setApprovedBoqs] = useState<ApprovedBoqOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedBoqId, setSelectedBoqId] = useState<string>('');
   const [item, setItem] = useState('');
-  const [quantity, setQuantity] = useState(10);
-  const [unit, setUnit] = useState('Bags');
-  const [cost, setCost] = useState(150);
-  const [project, setProject] = useState('Metro Tower Construction');
+  const [quantity, setQuantity] = useState(1);
+  const [unit, setUnit] = useState('');
+  const [cost, setCost] = useState(0);
+  const [project, setProject] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Table Filtering States
@@ -69,7 +65,7 @@ export default function PurchaseRequestsPage() {
     quantity: 10,
     unit: 'Bags',
     cost: 150,
-    project: 'Metro Tower Construction'
+    project: ''
   });
 
   const handleOpenEdit = (r: PurchaseRequest) => {
@@ -141,8 +137,8 @@ export default function PurchaseRequestsPage() {
           quantity: Number(r.quantity) || 0,
           unit: r.unit || 'Units',
           cost: Number(r.estimatedCost) || 0,
-          requestedBy: r.requestedBy ? `${r.requestedBy.firstName || ''} ${r.requestedBy.lastName || ''}`.trim() : 'Sarah Connor',
-          project: r.project?.name || 'Metro Tower Construction',
+          requestedBy: r.requestedBy ? `${r.requestedBy.firstName || ''} ${r.requestedBy.lastName || ''}`.trim() : '',
+          project: r.project?.name || '',
           boqItemId: r.boqItemId || undefined,
           boqItemCode: r.boqItem?.code || (r.boqItemId ? 'BOQ-LINKED' : undefined),
           status: (r.status === 'PENDING_APPROVAL' || !r.status) ? 'PENDING' : r.status
@@ -234,7 +230,7 @@ export default function PurchaseRequestsPage() {
       quantity,
       unit,
       cost,
-      requestedBy: 'Sarah Connor',
+      requestedBy: '',
       project,
       boqItemId: selectedBoqId || undefined,
       boqItemCode: boq?.code || undefined,
@@ -294,31 +290,23 @@ export default function PurchaseRequestsPage() {
       const vRes = await fetch('/api/procurement/vendors');
       const vJson = await vRes.json();
       const vList = Array.isArray(vJson) ? vJson : (vJson?.data || []);
-      let targetVendor = vList[0];
+      const targetVendor = vList[0];
 
-      if (!targetVendor) {
-        const createVRes = await fetch('/api/procurement/vendors', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'Apex Concrete Ltd', category: 'General Supplier' })
-        });
-        const createVJson = await createVRes.json();
-        targetVendor = createVJson.data || createVJson;
+      if (!targetVendor?.id) {
+        setValidationError('Add at least one vendor before converting an approved request to a purchase order.');
+        return;
       }
 
-      if (targetVendor?.id) {
-        // Auto-create Purchase Order in DB
-        await fetch('/api/procurement/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            vendorId: targetVendor.id,
-            totalAmount: Number(req.cost),
-            items: [{ material: req.item, quantity: req.quantity, unit: req.unit, cost: req.cost }],
-            notes: req.item
-          })
-        });
-      }
+      await fetch('/api/procurement/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vendorId: targetVendor.id,
+          totalAmount: Number(req.cost),
+          items: [{ material: req.item, quantity: req.quantity, unit: req.unit, cost: req.cost }],
+          notes: req.item
+        })
+      });
 
       // Update PR status in DB and UI
       await fetch('/api/procurement', {
@@ -329,7 +317,7 @@ export default function PurchaseRequestsPage() {
       setRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'ORDERED' as any } : r));
 
       // Navigate to PO page
-      router.push(`/${slug}/procurement/purchase-orders?item=${encodeURIComponent(req.item)}&cost=${req.cost}&vendor=${encodeURIComponent(targetVendor?.name || 'Apex Concrete Ltd')}`);
+      router.push(`/${slug}/procurement/purchase-orders`);
     } catch (err) {
       console.error('Failed to convert PR to PO:', err);
     } finally {
@@ -370,8 +358,9 @@ export default function PurchaseRequestsPage() {
               onClick={() => { 
                 setSelectedBoqId('');
                 setItem(''); 
-                setQuantity(10); 
-                setCost(150); 
+                setQuantity(1);
+                setUnit('');
+                setCost(0);
                 setValidationError(null);
                 setModalOpen(true); 
               }}
@@ -645,8 +634,10 @@ export default function PurchaseRequestsPage() {
                     onChange={e => setProject(e.target.value)} 
                     className="w-full px-2 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none"
                   >
-                    <option value="Metro Tower Construction">Metro Tower Construction</option>
-                    <option value="Vanguard Office Refit">Vanguard Office Refit</option>
+                    <option value="">Select a project from BOQ or leave blank</option>
+                    {[...new Set(approvedBoqs.map(b => b.projectId).filter(Boolean))].map(projectId => (
+                      <option key={projectId} value={projectId}>{projectId}</option>
+                    ))}
                   </select>
                 </div>
               </div>

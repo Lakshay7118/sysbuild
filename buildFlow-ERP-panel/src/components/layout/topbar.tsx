@@ -22,7 +22,8 @@ import {
   AlertCircle,
   HelpCircle,
   Sun,
-  Moon
+  Moon,
+  LogOut
 } from 'lucide-react';
 import { SuperAdminAiDrawer } from '@/components/admin/super-admin-ai-drawer';
 import { cn } from '@/lib/utils';
@@ -83,6 +84,31 @@ export function Topbar() {
   };
 
   const isAdminPage = pathname.startsWith('/admin');
+  const canUseSuperAdminAiDrawer = isAdminPage;
+
+  const handleAiCopilotClick = () => {
+    if (canUseSuperAdminAiDrawer) {
+      setIsAiDrawerOpen(true);
+      return;
+    }
+
+    router.push(`/${slug}/dashboard/ai-copilot`);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('active_tenant_id');
+        localStorage.removeItem('active_tenant_slug');
+        localStorage.removeItem('buildflow_user');
+      }
+      router.replace('/login');
+    }
+  };
 
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between h-16 px-6 bg-card border-b border-border select-none text-left shadow-sm">
@@ -198,9 +224,9 @@ export function Topbar() {
 
         {/* AI Assistant Quick Launcher */}
         <button
-          onClick={() => setIsAiDrawerOpen(true)}
+          onClick={handleAiCopilotClick}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-full bg-[#0F4C81] text-white hover:bg-[#0C3B65] shadow-sm transition-all cursor-pointer"
-          title="Open AI Intelligence Copilot"
+          title={canUseSuperAdminAiDrawer ? 'Open Super Admin AI Intelligence Copilot' : 'Open AI Copilot'}
         >
           <Sparkles className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">AI Copilot</span>
@@ -222,11 +248,21 @@ export function Topbar() {
           <div className="h-8 w-8 rounded-full bg-[#0F4C81] text-white flex items-center justify-center font-black text-xs shadow-xs">
             JD
           </div>
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-1.5 rounded-full border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-500/15 transition-all"
+            title="Logout"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Logout</span>
+          </button>
         </div>
       </div>
 
       {/* Global AI Copilot Intelligence Drawer */}
-      <SuperAdminAiDrawer isOpen={isAiDrawerOpen} onClose={() => setIsAiDrawerOpen(false)} />
+      {canUseSuperAdminAiDrawer && (
+        <SuperAdminAiDrawer isOpen={isAiDrawerOpen} onClose={() => setIsAiDrawerOpen(false)} />
+      )}
     </header>
   );
 }

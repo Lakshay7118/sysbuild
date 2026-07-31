@@ -18,8 +18,23 @@ export class DocumentsService {
   }
 
   static async create(tenantId: string, uploadedById: string, data: any) {
+    const uploader = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: uploadedById },
+          { memberships: { some: { tenantId } } },
+        ],
+      },
+      select: { id: true },
+    });
+
+    if (!uploader) {
+      throw AppError.badRequest('A valid uploader is required to create a document');
+    }
+
     return prisma.document.create({
-      data: { ...data, tenantId, uploadedById, status: 'PENDING' },
+      data: { ...data, tenantId, uploadedById: uploader.id, status: 'PENDING' },
+      include: { uploadedBy: true, project: true },
     });
   }
 

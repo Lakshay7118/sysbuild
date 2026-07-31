@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import {
@@ -9,35 +9,154 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const kpis = [
-  { label: 'Pending PR Approvals', value: 4, icon: ClipboardList, color: 'text-amber-500', bg: 'bg-amber-500/10', border: 'border-amber-500/20', isText: false },
-  { label: 'Active Purchase Orders', value: 7, icon: ShoppingCart, color: 'text-blue-500', bg: 'bg-blue-500/10', border: 'border-blue-500/20', isText: false },
-  { label: 'GRNs Pending Inspection', value: 2, icon: PackageCheck, color: 'text-purple-500', bg: 'bg-purple-500/10', border: 'border-purple-500/20', isText: false },
-  { label: 'Vendor Bills Pending', value: 3, icon: Receipt, color: 'text-red-500', bg: 'bg-red-500/10', border: 'border-red-500/20', isText: false },
-  { label: 'Total Spend This Month', value: formatCurrency(144000), icon: TrendingUp, color: 'text-emerald-500', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', isText: true },
-  { label: 'Registered Vendors', value: 12, icon: Building, color: 'text-indigo-500', bg: 'bg-indigo-500/10', border: 'border-indigo-500/20', isText: false },
-];
+interface ProcurementStats {
+  pendingRequests: number;
+  activePOs: number;
+  pendingGrns: number;
+  pendingBills: number;
+  totalSpendThisMonth: number;
+  vendorCount: number;
+}
 
-const recentPRs = [
-  { id: 'PR-2026-041', item: 'Deformed Rebar 16mm', qty: '85 Tons', project: 'Metro Tower', requestedBy: 'Sarah Connor', status: 'PENDING' },
-  { id: 'PR-2026-040', item: 'Portland Cement 50kg', qty: '2000 Bags', project: 'Metro Tower', requestedBy: 'Dave Miller', status: 'APPROVED' },
-  { id: 'PR-2026-039', item: 'Structural Steel Columns', qty: '24 Pcs', project: 'Vanguard Office', requestedBy: 'John Oakridge', status: 'PENDING' },
-];
+interface RecentPR {
+  id: string;
+  item: string;
+  qty: string;
+  project: string;
+  requestedBy: string;
+  status: string;
+}
 
-const recentPOs = [
-  { poNumber: 'PO-20260728-001', vendor: 'Apex Concrete Ltd', material: 'Ready-mix Concrete G40', amount: 27000, deliveryDate: '2026-07-30', status: 'SHIPPED' },
-  { poNumber: 'PO-20260728-002', vendor: 'Sydney Steel Supplies', material: 'Rebar 16mm', amount: 102000, deliveryDate: '2026-08-04', status: 'SENT' },
-  { poNumber: 'PO-20260722-003', vendor: 'Vanguard Timber Mills', material: 'Formwork Plywood 18mm', amount: 18500, deliveryDate: '2026-07-25', status: 'DELIVERED' },
-];
+interface RecentPO {
+  poNumber: string;
+  vendor: string;
+  material: string;
+  amount: number;
+  deliveryDate: string;
+  status: string;
+}
 
-const topVendors = [
-  { name: 'Sydney Steel Supplies', spend: 102000, pos: 2, rank: 'L1' },
-  { name: 'Apex Concrete Ltd', spend: 85000, pos: 4, rank: 'L2' },
-  { name: 'Vanguard Timber Mills', spend: 41500, pos: 3, rank: 'L3' },
-];
+interface TopVendor {
+  name: string;
+  spend: number;
+  pos: number;
+  rank: 'L1' | 'L2' | 'L3';
+}
 
 export default function ProcurementDashboardPage() {
   const [isLoading, setIsLoading] = useState(false);
+  const [stats, setStats] = useState<ProcurementStats>({
+    pendingRequests: 0,
+    activePOs: 0,
+    pendingGrns: 0,
+    pendingBills: 0,
+    totalSpendThisMonth: 0,
+    vendorCount: 0,
+  });
+  const [recentPRs, setRecentPRs] = useState<RecentPR[]>([]);
+  const [recentPOs, setRecentPOs] = useState<RecentPO[]>([]);
+  const [topVendors, setTopVendors] = useState<TopVendor[]>([]);
+
+  const fetchDashboardData = async () => {
+    try {
+      setIsLoading(true);
+      const [dashboardRes, requestsRes, ordersRes, receiptsRes, billsRes, vendorsRes] = await Promise.all([
+        fetch('/api/procurement/dashboard'),
+        fetch('/api/procurement'),
+        fetch('/api/procurement/orders'),
+        fetch('/api/procurement/receipts'),
+        fetch('/api/procurement/bills'),
+        fetch('/api/procurement/vendors'),
+      ]);
+
+      const dashboardJson = dashboardRes.ok ? await dashboardRes.json() : {};
+      const requestsJson = requestsRes.ok ? await requestsRes.json() : [];
+      const ordersJson = ordersRes.ok ? await ordersRes.json() : [];
+      const receiptsJson = receiptsRes.ok ? await receiptsRes.json() : [];
+      const billsJson = billsRes.ok ? await billsRes.json() : [];
+      const vendorsJson = vendorsRes.ok ? await vendorsRes.json() : [];
+
+      const dashboardData = dashboardJson?.data || dashboardJson || {};
+      const requests = Array.isArray(requestsJson) ? requestsJson : (requestsJson?.data || []);
+      const orders = Array.isArray(ordersJson) ? ordersJson : (ordersJson?.data || []);
+      const receipts = Array.isArray(receiptsJson) ? receiptsJson : (receiptsJson?.data || []);
+      const bills = Array.isArray(billsJson) ? billsJson : (billsJson?.data || []);
+      const vendors = Array.isArray(vendorsJson) ? vendorsJson : (vendorsJson?.data || []);
+
+      const now = new Date();
+      const currentMonth = now.getMonth();
+      const currentYear = now.getFullYear();
+      const paidThisMonth = bills.filter((bill: any) => {
+        if (bill.status !== 'PAID') return false;
+        const paidAt = bill.paidAt ? new Date(bill.paidAt) : null;
+        return paidAt && paidAt.getMonth() === currentMonth && paidAt.getFullYear() === currentYear;
+      });
+
+      setStats({
+        pendingRequests: Number(dashboardData.pendingRequests) || requests.filter((r: any) => ['PENDING', 'PENDING_APPROVAL'].includes(r.status)).length,
+        activePOs: Number(dashboardData.activePOs) || orders.filter((po: any) => ['SENT', 'SHIPPED', 'CONFIRMED', 'PARTIALLY_RECEIVED'].includes(po.status)).length,
+        pendingGrns: receipts.filter((receipt: any) => ['PENDING', 'INSPECTED'].includes(receipt.status)).length,
+        pendingBills: Number(dashboardData.pendingBills) || bills.filter((bill: any) => bill.status === 'PENDING').length,
+        totalSpendThisMonth: paidThisMonth.reduce((sum: number, bill: any) => sum + Number(bill.totalAmount || bill.amount || 0), 0),
+        vendorCount: Number(dashboardData.vendorCount) || vendors.length,
+      });
+
+      setRecentPRs(requests.slice(0, 5).map((request: any) => ({
+        id: request.id,
+        item: request.itemName || request.item?.name || '',
+        qty: `${Number(request.quantity) || 0} ${request.unit || ''}`.trim(),
+        project: request.project?.name || '',
+        requestedBy: request.requestedBy?.name || request.requestedBy?.email || '',
+        status: request.status || 'PENDING',
+      })));
+
+      setRecentPOs(orders.slice(0, 5).map((po: any) => {
+        const firstItem = Array.isArray(po.items) ? po.items[0] : null;
+        return {
+          poNumber: po.poNumber || '',
+          vendor: po.vendor?.name || '',
+          material: firstItem?.material || firstItem?.description || po.notes || '',
+          amount: Number(po.totalAmount) || 0,
+          deliveryDate: po.issueDate ? new Date(po.issueDate).toISOString().slice(0, 10) : '',
+          status: po.status || 'SENT',
+        };
+      }));
+
+      const vendorSpend = new Map<string, { spend: number; pos: number }>();
+      orders.forEach((po: any) => {
+        const vendorName = po.vendor?.name;
+        if (!vendorName) return;
+        const current = vendorSpend.get(vendorName) || { spend: 0, pos: 0 };
+        vendorSpend.set(vendorName, {
+          spend: current.spend + Number(po.totalAmount || 0),
+          pos: current.pos + 1,
+        });
+      });
+
+      const ranks: TopVendor['rank'][] = ['L1', 'L2', 'L3'];
+      setTopVendors(Array.from(vendorSpend.entries())
+        .sort((a, b) => b[1].spend - a[1].spend)
+        .slice(0, 3)
+        .map(([name, value], index) => ({ name, spend: value.spend, pos: value.pos, rank: ranks[index] })));
+    } catch (err) {
+      console.error('Failed to fetch procurement dashboard:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, []);
+
+  const kpis = [
+    { label: 'Pending PR Approvals', value: stats.pendingRequests, icon: ClipboardList, color: 'text-amber-500', bg: 'bg-amber-500/10', border: 'border-amber-500/20', isText: false },
+    { label: 'Active Purchase Orders', value: stats.activePOs, icon: ShoppingCart, color: 'text-blue-500', bg: 'bg-blue-500/10', border: 'border-blue-500/20', isText: false },
+    { label: 'GRNs Pending Inspection', value: stats.pendingGrns, icon: PackageCheck, color: 'text-purple-500', bg: 'bg-purple-500/10', border: 'border-purple-500/20', isText: false },
+    { label: 'Vendor Bills Pending', value: stats.pendingBills, icon: Receipt, color: 'text-red-500', bg: 'bg-red-500/10', border: 'border-red-500/20', isText: false },
+    { label: 'Total Spend This Month', value: formatCurrency(stats.totalSpendThisMonth), icon: TrendingUp, color: 'text-emerald-500', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', isText: true },
+    { label: 'Registered Vendors', value: stats.vendorCount, icon: Building, color: 'text-indigo-500', bg: 'bg-indigo-500/10', border: 'border-indigo-500/20', isText: false },
+  ];
 
   return (
     <div className="space-y-6 text-left animate-in fade-in duration-300">
@@ -46,7 +165,7 @@ export default function ProcurementDashboardPage() {
         description="Real-time overview of purchase requests, orders, goods receipts, vendor bills, and spend across all projects."
         actions={
           <button
-            onClick={() => setIsLoading(true)}
+            onClick={fetchDashboardData}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')} />
@@ -105,6 +224,11 @@ export default function ProcurementDashboardPage() {
                 )}>{pr.status}</span>
               </div>
             ))}
+            {recentPRs.length === 0 && (
+              <div className="py-8 text-center text-xs font-semibold text-muted-foreground">
+                No purchase requests found.
+              </div>
+            )}
           </div>
         </div>
 
@@ -136,6 +260,11 @@ export default function ProcurementDashboardPage() {
                 </div>
               </div>
             ))}
+            {recentPOs.length === 0 && (
+              <div className="py-8 text-center text-xs font-semibold text-muted-foreground">
+                No purchase orders found.
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -148,7 +277,7 @@ export default function ProcurementDashboardPage() {
         <div className="space-y-4">
           {topVendors.map((v, i) => {
             const maxSpend = Math.max(...topVendors.map(x => x.spend));
-            const pct = Math.round((v.spend / maxSpend) * 100);
+            const pct = maxSpend > 0 ? Math.round((v.spend / maxSpend) * 100) : 0;
             const rankColors = ['bg-amber-400/20 text-amber-600', 'bg-slate-300/30 text-slate-500', 'bg-orange-300/20 text-orange-600'];
             return (
               <div key={v.name} className="space-y-1.5">
@@ -173,6 +302,11 @@ export default function ProcurementDashboardPage() {
               </div>
             );
           })}
+          {topVendors.length === 0 && (
+            <div className="py-6 text-center text-xs font-semibold text-muted-foreground">
+              No vendor spend yet.
+            </div>
+          )}
         </div>
       </div>
     </div>

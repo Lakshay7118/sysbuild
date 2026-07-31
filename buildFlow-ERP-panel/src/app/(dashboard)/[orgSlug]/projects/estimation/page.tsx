@@ -7,57 +7,61 @@ import {
   Layers, DollarSign, Calculator, Save, CheckCircle2, ShieldCheck, FileCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-
-interface ProjectOption {
-  id: string;
-  name: string;
-  code?: string;
-  budget?: number;
-}
+import { fetchProjectOptions, persistSelectedProjectId, resolveSelectedProjectId, type ProjectOption } from '@/lib/project-flow';
 
 export default function EstimationPage() {
   const [projectsList, setProjectsList] = useState<ProjectOption[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   
-  const [materialCost, setMaterialCost] = useState(850000);
-  const [labourCost, setLabourCost] = useState(250000);
-  const [equipmentCost, setEquipmentCost] = useState(180000);
-  const [transportCost, setTransportCost] = useState(45000);
-  const [overheadCost, setOverheadCost] = useState(120000);
+  const [materialCost, setMaterialCost] = useState(0);
+  const [labourCost, setLabourCost] = useState(0);
+  const [equipmentCost, setEquipmentCost] = useState(0);
+  const [transportCost, setTransportCost] = useState(0);
+  const [overheadCost, setOverheadCost] = useState(0);
   const [profitMargin, setProfitMargin] = useState(15); // %
   const [estimationStatus, setEstimationStatus] = useState<'DRAFT' | 'APPROVED_BASELINE'>('DRAFT');
 
-  useEffect(() => {
-    // Load projects list
-    const stored = localStorage.getItem('buildflow_all_projects');
-    let list: ProjectOption[] = [];
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        list = parsed.map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          code: p.code || p.id,
-          budget: p.budget
-        }));
-      } catch {}
-    }
-    if (list.length === 0) {
-      list = [
-        { id: 'proj-1', name: 'Metro Tower Construction', code: 'PRJ-801', budget: 18500000 },
-        { id: 'proj-2', name: 'Skyline Commercial Hub', code: 'PRJ-802', budget: 9500000 },
-        { id: 'proj-3', name: 'Riverside Residency — Tower A', code: 'PRJ-803', budget: 32000000 }
-      ];
-    }
-    setProjectsList(list);
 
-    const activeId = localStorage.getItem('buildflow_selected_project_id') || list[0]?.id || '';
-    setSelectedProjectId(activeId);
+  useEffect(() => {
+    fetchProjectOptions().then((list) => {
+      setProjectsList(list);
+      setSelectedProjectId(resolveSelectedProjectId(list));
+    });
   }, []);
+
+  useEffect(() => {
+    const loadEstimation = async () => {
+      if (!selectedProjectId) return;
+
+      const res = await fetch(`/api/estimation?projectId=${encodeURIComponent(selectedProjectId)}`);
+      const json = await res.json();
+      const estimate = json?.data;
+
+      if (json?.success && estimate) {
+        setMaterialCost(Number(estimate.materialCost || 0));
+        setLabourCost(Number(estimate.labourCost || 0));
+        setEquipmentCost(Number(estimate.equipmentCost || 0));
+        setTransportCost(Number(estimate.transportCost || 0));
+        setOverheadCost(Number(estimate.overheadCost || 0));
+        setProfitMargin(Number(estimate.profitMargin || 0));
+        setEstimationStatus(estimate.status || 'DRAFT');
+      } else {
+        setMaterialCost(0);
+        setLabourCost(0);
+        setEquipmentCost(0);
+        setTransportCost(0);
+        setOverheadCost(0);
+        setProfitMargin(15);
+        setEstimationStatus('DRAFT');
+      }
+    };
+
+    loadEstimation().catch((err) => console.error('Failed to load estimation:', err));
+  }, [selectedProjectId]);
 
   const handleSelectProject = (id: string) => {
     setSelectedProjectId(id);
-    localStorage.setItem('buildflow_selected_project_id', id);
+    persistSelectedProjectId(id);
   };
 
   const calculateSubtotal = () => {
@@ -72,14 +76,25 @@ export default function EstimationPage() {
 
   const handleSave = async () => {
     try {
-      await fetch('/api/projects', {
-        method: 'PATCH',
+      const res = await fetch('/api/estimation', {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id: selectedProjectId || 'cms06a85w001ym0xckhgn9igg',
-          estimatedCost: calculateGrandTotal()
+          projectId: selectedProjectId,
+          materialCost,
+          labourCost,
+          equipmentCost,
+          transportCost,
+          overheadCost,
+          profitMargin,
+          status: 'DRAFT'
         })
       });
+      if (!res.ok) {
+        const errorBody = await res.json().catch(() => null);
+        throw new Error(errorBody?.error?.message || 'Failed to save estimate');
+      }
+      setEstimationStatus('DRAFT');
       alert(`Cost estimate saved for selected project! Estimated cost updated to ${formatCurrency(calculateGrandTotal())}.`);
     } catch (err) {
       console.error('Failed to save estimate:', err);
@@ -87,16 +102,26 @@ export default function EstimationPage() {
   };
 
   const handleApproveBaseline = async () => {
-    setEstimationStatus('APPROVED_BASELINE');
     try {
-      await fetch('/api/projects', {
-        method: 'PATCH',
+      const res = await fetch('/api/estimation', {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id: selectedProjectId || 'cms06a85w001ym0xckhgn9igg',
-          estimatedCost: calculateGrandTotal()
+          projectId: selectedProjectId,
+          materialCost,
+          labourCost,
+          equipmentCost,
+          transportCost,
+          overheadCost,
+          profitMargin,
+          status: 'APPROVED_BASELINE'
         })
       });
+      if (!res.ok) {
+        const errorBody = await res.json().catch(() => null);
+        throw new Error(errorBody?.error?.message || 'Failed to approve baseline');
+      }
+      setEstimationStatus('APPROVED_BASELINE');
       alert(`PM Sign-off Complete! Cost Estimate of ${formatCurrency(calculateGrandTotal())} locked as contractual V1.0 Baseline for project.`);
     } catch (err) {
       console.error('Failed to approve baseline:', err);

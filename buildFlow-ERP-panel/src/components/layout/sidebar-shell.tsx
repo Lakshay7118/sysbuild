@@ -24,11 +24,9 @@ import {
   ChevronLeft,
   Briefcase,
   FileText,
-  BarChart3,
   ShieldCheck,
   Settings,
   LayoutDashboard,
-  UserPlus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -81,7 +79,6 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
     'site-operations': false,
     'finance': false,
     'documents': false,
-    'analytics': false,
     'administration': false
   });
 
@@ -239,16 +236,6 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       ]
     },
     {
-      name: 'Analytics',
-      slug: 'analytics',
-      icon: BarChart3,
-      submodules: [
-        { name: 'Dashboards', slug: 'dashboards' },
-        { name: 'Reports', slug: 'reports' },
-        { name: 'AI Insights', slug: 'ai-insights' }
-      ]
-    },
-    {
       name: 'Administration',
       slug: 'administration',
       icon: ShieldCheck,
@@ -334,21 +321,6 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
               </div>
             );
           })}
-
-          {/* SUPER ADMIN NEW USER DATA LINK */}
-          <Link
-            href="/admin/signups"
-            className={cn(
-              "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-150",
-              pathname === '/admin/signups'
-                ? "bg-primary text-primary-foreground shadow-md shadow-primary/10"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            )}
-            title={sidebarCollapsed ? 'New User Data' : undefined}
-          >
-            <UserPlus className="h-4.5 w-4.5 shrink-0" />
-            {!sidebarCollapsed && <span>New User Data</span>}
-          </Link>
 
           {/* STANDALONE SETTINGS PAGE LINK (TOP LEVEL ON SIDEBAR) */}
           <Link

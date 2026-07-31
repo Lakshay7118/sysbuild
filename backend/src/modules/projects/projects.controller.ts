@@ -11,6 +11,9 @@ import {
   addMemberSchema,
   createBoqItemSchema,
   updateBoqItemSchema,
+  upsertProjectEstimationSchema,
+  createTenderSchema,
+  updateTenderSchema,
 } from './projects.schema';
 
 export class ProjectsController {
@@ -220,6 +223,56 @@ export class ProjectsController {
     try {
       const boqItem = await ProjectsService.rejectBoq(req.tenantId!, req.params.id as string);
       return sendSuccess(res, boqItem);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Estimation
+  static async getEstimation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const estimation = await ProjectsService.getEstimation(req.tenantId!, req.params.projectId as string);
+      return sendSuccess(res, estimation);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async upsertEstimation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = upsertProjectEstimationSchema.parse({ ...req.body, projectId: req.params.projectId });
+      const estimation = await ProjectsService.upsertEstimation(req.tenantId!, req.params.projectId as string, data);
+      return sendSuccess(res, estimation);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Tenders
+  static async listTenders(req: Request, res: Response, next: NextFunction) {
+    try {
+      const tenders = await ProjectsService.listTenders(req.tenantId!, req.params.projectId as string);
+      return sendSuccess(res, tenders);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async createTender(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = createTenderSchema.parse({ ...req.body, projectId: req.params.projectId });
+      const tender = await ProjectsService.createTender(req.tenantId!, req.params.projectId as string, data);
+      return sendCreated(res, tender);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateTender(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = updateTenderSchema.parse(req.body);
+      const tender = await ProjectsService.updateTender(req.tenantId!, req.params.id as string, data);
+      return sendSuccess(res, tender);
     } catch (error) {
       next(error);
     }

@@ -158,11 +158,15 @@ export class AuthService {
     const activeTenantId = activeMembership?.tenantId;
     const activeRole = activeMembership?.role.slug;
 
+    if (!user.isSuperAdmin && !activeMembership) {
+      throw AppError.forbidden('Your account is not attached to an active organization yet');
+    }
+
     const accessToken = generateAccessToken({
       userId: user.id,
       email: user.email,
       tenantId: activeTenantId,
-      role: activeRole,
+      role: activeRole || (user.isSuperAdmin ? 'super-admin' : undefined),
       isSuperAdmin: user.isSuperAdmin,
     });
 
@@ -182,6 +186,11 @@ export class AuthService {
       },
     });
 
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+
     return {
       user: {
         id: user.id,
@@ -197,6 +206,15 @@ export class AuthService {
         role: m.role.slug,
       })),
       activeTenantId,
+      activeTenant: activeMembership
+        ? {
+            id: activeMembership.tenant.id,
+            name: activeMembership.tenant.name,
+            slug: activeMembership.tenant.slug,
+            role: activeMembership.role.slug,
+          }
+        : null,
+      role: activeRole || (user.isSuperAdmin ? 'super-admin' : undefined),
       accessToken,
       refreshToken: rawRefreshToken,
     };
@@ -213,7 +231,15 @@ export class AuthService {
     const tokenHash = hashToken(rawRefreshToken);
     const storedToken = await prisma.refreshToken.findUnique({
       where: { tokenHash },
-      include: { user: true },
+      include: {
+        user: {
+          include: {
+            memberships: {
+              include: { tenant: true, role: true },
+            },
+          },
+        },
+      },
     });
 
     if (!storedToken || storedToken.isRevoked || storedToken.expiresAt < new Date()) {
@@ -249,9 +275,13 @@ export class AuthService {
       },
     });
 
+    const activeMembership = storedToken.user.memberships.find((m) => m.status === 'active' && m.tenant.isActive);
+
     const accessToken = generateAccessToken({
       userId: storedToken.user.id,
       email: storedToken.user.email,
+      tenantId: activeMembership?.tenantId,
+      role: activeMembership?.role.slug || (storedToken.user.isSuperAdmin ? 'super-admin' : undefined),
       isSuperAdmin: storedToken.user.isSuperAdmin,
     });
 

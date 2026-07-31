@@ -20,6 +20,9 @@ import {
   addMemberSchema,
   createBoqItemSchema,
   updateBoqItemSchema,
+  upsertProjectEstimationSchema,
+  createTenderSchema,
+  updateTenderSchema,
 } from './projects.schema';
 
 const router = Router();
@@ -148,6 +151,33 @@ router.post(
   requirePermission(PERMISSIONS.PROJECTS_WRITE),
   auditLog('BoqItem'),
   ProjectsController.rejectBoq
+);
+
+// Estimation
+router.get('/:projectId/estimation', requirePermission(PERMISSIONS.PROJECTS_READ), ProjectsController.getEstimation);
+router.put(
+  '/:projectId/estimation',
+  requirePermission(PERMISSIONS.PROJECTS_WRITE),
+  validate(upsertProjectEstimationSchema),
+  auditLog('ProjectEstimation'),
+  ProjectsController.upsertEstimation
+);
+
+// Tenders
+router.get('/:projectId/tenders', requirePermission(PERMISSIONS.PROJECTS_READ), ProjectsController.listTenders);
+router.post(
+  '/:projectId/tenders',
+  requirePermission(PERMISSIONS.PROJECTS_WRITE),
+  validate(createTenderSchema),
+  auditLog('ProjectTender'),
+  ProjectsController.createTender
+);
+router.patch(
+  '/tenders/:id',
+  requirePermission(PERMISSIONS.PROJECTS_WRITE),
+  validate(updateTenderSchema),
+  auditLog('ProjectTender'),
+  ProjectsController.updateTender
 );
 
 export const projectsRoutes = router;

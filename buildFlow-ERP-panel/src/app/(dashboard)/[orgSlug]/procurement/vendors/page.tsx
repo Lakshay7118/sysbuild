@@ -21,52 +21,22 @@ interface VendorProfile {
 }
 
 export default function VendorsPage() {
-  const [vendors, setVendors] = useState<VendorProfile[]>([
-    {
-      id: '1',
-      name: 'Apex Concrete Ltd',
-      rating: 4.8,
-      manager: 'John Oakridge',
-      email: 'john@apexconcrete.com.au',
-      phone: '+61-2-9021-3911',
-      materials: ['Ready-mix Concrete G32', 'Portland Cement 50kg Bags', 'Aggregate Gravel'],
-      purchases: [
-        { code: 'PO-2026-102', date: '2026-07-16', value: 27000 }
-      ],
-      payments: [
-        { ref: 'TX-NSW-1002', date: '2026-06-28', amount: 350000, status: 'COMPLETED' }
-      ]
-    },
-    {
-      id: '2',
-      name: 'Sydney Steel Supplies',
-      rating: 4.5,
-      manager: 'Sarah Jenkins',
-      email: 'sarah@sydneysteel.com.au',
-      phone: '+61-2-9801-4402',
-      materials: ['Structural Steel Rebar 12mm', 'Dowel Bars 16mm', 'Steel Wire Mesh'],
-      purchases: [
-        { code: 'PO-2026-103', date: '2026-07-17', value: 102000 }
-      ],
-      payments: []
-    },
-    {
-      id: '3',
-      name: 'Vanguard Timber Mills',
-      rating: 4.2,
-      manager: 'Dave Miller',
-      email: 'dave@vanguardtimber.com.au',
-      phone: '+61-2-9441-2299',
-      materials: ['Formwork Plywood 18mm', 'Pine Joists 4x2', 'Hardwood Beams'],
-      purchases: [],
-      payments: []
-    }
-  ]);
-
-  const [selectedVendor, setSelectedVendor] = useState<VendorProfile>(vendors[0]);
+  const [vendors, setVendors] = useState<VendorProfile[]>([]);
+  const [selectedVendor, setSelectedVendor] = useState<VendorProfile | null>(null);
   const [activeTab, setActiveTab] = useState<'profile' | 'materials' | 'history' | 'payments'>('profile');
   const [modalOpen, setModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const activeVendor: VendorProfile = selectedVendor || {
+    id: '',
+    name: 'No vendor selected',
+    rating: 0,
+    manager: '',
+    email: '',
+    phone: '',
+    materials: [],
+    purchases: [],
+    payments: []
+  };
 
   // Form fields for new Vendor
   const [newVendorName, setNewVendorName] = useState('');
@@ -98,12 +68,13 @@ export default function VendorsPage() {
 
   const handleSaveEditVendor = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedVendor) return;
     const updatedVendors = vendors.map(v => {
       if (v.id !== selectedVendor.id) return v;
       return {
         ...v,
         name: editVendorForm.name,
-        rating: Number(editVendorForm.rating) || 4.5,
+        rating: Number(editVendorForm.rating) || 0,
         manager: editVendorForm.manager,
         email: editVendorForm.email,
         phone: editVendorForm.phone
@@ -124,7 +95,7 @@ export default function VendorsPage() {
           manager: editVendorForm.manager,
           email: editVendorForm.email,
           phone: editVendorForm.phone,
-          rating: Number(editVendorForm.rating) || 4.5
+          rating: Number(editVendorForm.rating) || 0
         })
       });
       fetchVendors();
@@ -146,26 +117,24 @@ export default function VendorsPage() {
           const mapped: VendorProfile[] = list.map((v: any) => ({
             id: v.id,
             name: v.name,
-            rating: Number(v.rating) || 4.8,
-            manager: v.contactPerson || v.manager || 'Account Representative',
-            email: v.email || `${v.name.toLowerCase().replace(/[^a-z]/g, '')}@supplier.com`,
-            phone: v.phone || '+61-2-9021-3911',
-            materials: Array.isArray(v.materials) && v.materials.length > 0 ? v.materials : [v.category || 'General Construction Materials'],
+            rating: Number(v.rating) || 0,
+            manager: v.contactPerson || v.manager || '',
+            email: v.email || '',
+            phone: v.phone || '',
+            materials: Array.isArray(v.materials) && v.materials.length > 0 ? v.materials : (v.category ? [v.category] : []),
             purchases: Array.isArray(v.purchaseOrders) ? v.purchaseOrders.map((p: any) => ({
               code: p.poNumber || `PO-${p.id.slice(0, 6)}`,
-              date: p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '2026-07-28',
-              value: Number(p.totalAmount) || 15000
+              date: p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '',
+              value: Number(p.totalAmount) || 0
             })) : [],
             payments: []
           }));
 
-          setVendors(prev => {
-            const existingNames = new Set(mapped.map(m => m.name.toLowerCase()));
-            const filteredPrev = prev.filter(p => !existingNames.has(p.name.toLowerCase()));
-            const updatedList = [...mapped, ...filteredPrev];
-            if (updatedList.length > 0) setSelectedVendor(updatedList[0]);
-            return updatedList;
-          });
+          setVendors(mapped);
+          setSelectedVendor(current => mapped.find(v => v.id === current?.id) || mapped[0] || null);
+        } else {
+          setVendors([]);
+          setSelectedVendor(null);
         }
       }
     } catch (err) {
@@ -187,10 +156,10 @@ export default function VendorsPage() {
       id: `v_${Date.now()}`,
       name: newVendorName.trim(),
       rating: 5.0,
-      manager: newManager.trim() || 'Account Representative',
-      email: newEmail.trim() || 'contact@vendor.com',
-      phone: newPhone.trim() || '+61-2-0000-0000',
-      materials: newMaterials ? newMaterials.split(',').map(m => m.trim()) : ['General Building Materials'],
+      manager: newManager.trim(),
+      email: newEmail.trim(),
+      phone: newPhone.trim(),
+      materials: newMaterials ? newMaterials.split(',').map(m => m.trim()).filter(Boolean) : [],
       purchases: [],
       payments: []
     };
@@ -263,7 +232,7 @@ export default function VendorsPage() {
                 onClick={() => { setSelectedVendor(v); setActiveTab('profile'); }}
                 className={cn(
                   "p-3 rounded-lg border text-left cursor-pointer transition-all flex items-center justify-between",
-                  selectedVendor.id === v.id 
+                  activeVendor.id === v.id
                     ? "border-primary bg-primary/5 shadow-sm font-bold" 
                     : "border-border hover:bg-secondary/15"
                 )}
@@ -284,18 +253,19 @@ export default function VendorsPage() {
           <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
             <div className="flex items-center gap-2.5">
               <div className="h-9 w-9 rounded-lg bg-[#0F4C81]/15 text-primary flex items-center justify-center font-black text-xs shrink-0">
-                {selectedVendor.name.charAt(0)}
+                {activeVendor.name.charAt(0)}
               </div>
               <div>
-                <h3 className="font-extrabold text-sm text-foreground">{selectedVendor.name}</h3>
+                <h3 className="font-extrabold text-sm text-foreground">{activeVendor.name}</h3>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 shrink-0" />
-                  <span className="text-[10px] text-muted-foreground font-black">{selectedVendor.rating} Rating Stars</span>
+                  <span className="text-[10px] text-muted-foreground font-black">{activeVendor.rating} Rating Stars</span>
                 </div>
               </div>
             </div>
             <button 
-              onClick={() => handleOpenEditVendor(selectedVendor)}
+              onClick={() => selectedVendor && handleOpenEditVendor(selectedVendor)}
+              disabled={!selectedVendor}
               className="px-3 py-1.5 rounded-lg border border-border bg-secondary/30 hover:bg-secondary text-xs font-bold text-foreground transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -306,7 +276,7 @@ export default function VendorsPage() {
           {/* Tabs */}
           <div className="flex border-b border-border text-[9px] font-black uppercase tracking-wider gap-4 pb-2 select-none overflow-x-auto">
             <button onClick={() => setActiveTab('profile')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'profile' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Profile</button>
-            <button onClick={() => setActiveTab('materials')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'materials' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Materials ({selectedVendor.materials.length})</button>
+            <button onClick={() => setActiveTab('materials')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'materials' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Materials ({activeVendor.materials.length})</button>
             <button onClick={() => setActiveTab('history')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'history' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Purchase History</button>
             <button onClick={() => setActiveTab('payments')} className={cn("pb-1.5 border-b-2 px-0.5 cursor-pointer", activeTab === 'payments' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>Payments History</button>
           </div>
@@ -318,7 +288,7 @@ export default function VendorsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><User className="h-3 w-3" /> Sales Representative</span>
-                    <span className="font-semibold text-foreground block">{selectedVendor.manager}</span>
+                    <span className="font-semibold text-foreground block">{activeVendor.manager || '-'}</span>
                   </div>
                   <div className="space-y-1">
                     <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><Building className="h-3 w-3" /> Supplier Type</span>
@@ -328,11 +298,11 @@ export default function VendorsPage() {
                 <div className="grid grid-cols-2 gap-4 pt-3 border-t border-border/80">
                   <div className="space-y-1">
                     <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><Mail className="h-3 w-3" /> Email Address</span>
-                    <span className="font-semibold text-foreground block">{selectedVendor.email}</span>
+                    <span className="font-semibold text-foreground block">{activeVendor.email || '-'}</span>
                   </div>
                   <div className="space-y-1">
                     <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><Phone className="h-3 w-3" /> Telephone Contact</span>
-                    <span className="font-semibold text-foreground block">{selectedVendor.phone}</span>
+                    <span className="font-semibold text-foreground block">{activeVendor.phone || '-'}</span>
                   </div>
                 </div>
               </div>
@@ -340,7 +310,7 @@ export default function VendorsPage() {
 
             {activeTab === 'materials' && (
               <div className="space-y-2">
-                {selectedVendor.materials.map((m, i) => (
+                {activeVendor.materials.length > 0 ? activeVendor.materials.map((m, i) => (
                   <div key={i} className="p-3 border border-border rounded-lg bg-secondary/15 flex items-center justify-between hover:bg-secondary/25 transition-all">
                     <div className="flex items-center gap-2">
                       <ShoppingBag className="h-4.5 w-4.5 text-primary" />
@@ -348,14 +318,16 @@ export default function VendorsPage() {
                     </div>
                     <span className="text-[9px] font-black px-1.5 py-0.5 rounded border bg-secondary/40 border-border uppercase">Active SKU</span>
                   </div>
-                ))}
+                )) : (
+                  <p className="text-muted-foreground text-center py-10">No materials recorded yet.</p>
+                )}
               </div>
             )}
 
             {activeTab === 'history' && (
               <div className="space-y-2">
-                {selectedVendor.purchases.length > 0 ? (
-                  selectedVendor.purchases.map((p, i) => (
+                {activeVendor.purchases.length > 0 ? (
+                  activeVendor.purchases.map((p, i) => (
                     <div key={i} className="p-3 border border-border rounded-lg bg-secondary/15 flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="font-bold text-foreground block">PO: {p.code}</span>
@@ -372,8 +344,8 @@ export default function VendorsPage() {
 
             {activeTab === 'payments' && (
               <div className="space-y-2">
-                {selectedVendor.payments.length > 0 ? (
-                  selectedVendor.payments.map((pay, i) => (
+                {activeVendor.payments.length > 0 ? (
+                  activeVendor.payments.map((pay, i) => (
                     <div key={i} className="p-3 border border-border rounded-lg bg-secondary/15 flex items-center justify-between">
                       <div className="space-y-1">
                         <div className="flex items-center gap-1">
@@ -412,7 +384,7 @@ export default function VendorsPage() {
                 <input 
                   type="text" 
                   required
-                  placeholder="e.g. Apex Steel & Heavy Machinery Ltd"
+                  placeholder="Enter vendor or supplier name"
                   value={newVendorName} 
                   onChange={e => setNewVendorName(e.target.value)} 
                   className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
@@ -484,7 +456,7 @@ export default function VendorsPage() {
         </div>
       )}
       {/* Edit Vendor Profile Modal */}
-      {editVendorModalOpen && (
+      {editVendorModalOpen && selectedVendor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="w-full max-w-lg bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
             <div className="flex items-center justify-between p-5 border-b border-border bg-card">

@@ -7,6 +7,7 @@ import {
   FileText, CheckCircle2, XCircle, Download, Check, X, Search, Plus, Layers, RefreshCw
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { fetchProjectOptions, persistSelectedProjectId, resolveSelectedProjectId, type ProjectOption } from '@/lib/project-flow';
 
 interface BoqItem {
   id: string;
@@ -19,22 +20,11 @@ interface BoqItem {
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
-interface ProjectOption {
-  id: string;
-  name: string;
-  code?: string;
-}
-
 export default function BoqPage() {
   const [projectsList, setProjectsList] = useState<ProjectOption[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
 
-  const [items, setItems] = useState<BoqItem[]>([
-    { id: '1', category: 'Structural', item: 'Portland Cement Bags', quantity: 12000, unit: 'Bags', rate: 15, tax: 10, status: 'APPROVED' },
-    { id: '2', category: 'Structural', item: 'Deformed Steel Rebar 12mm', quantity: 450, unit: 'Tons', rate: 1200, tax: 10, status: 'PENDING' },
-    { id: '3', category: 'Civil', item: 'Granular Pit Sand Fill', quantity: 3800, unit: 'm3', rate: 45, tax: 10, status: 'PENDING' },
-    { id: '4', category: 'Architectural', item: 'Double-glazed glass cladding panels', quantity: 85, unit: 'Panels', rate: 2400, tax: 10, status: 'APPROVED' }
-  ]);
+  const [items, setItems] = useState<BoqItem[]>([]);
 
   const [isLoading, setIsLoading] = useState(false);
   const [activeCategory, setActiveCategory] = useState<'ALL' | 'Structural' | 'Civil' | 'Architectural'>('ALL');
@@ -48,47 +38,33 @@ export default function BoqPage() {
   const [newRate, setNewRate] = useState(50);
   const [newTax, setNewTax] = useState(10);
 
-  useEffect(() => {
-    const stored = localStorage.getItem('buildflow_all_projects');
-    let list: ProjectOption[] = [];
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        list = parsed.map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          code: p.code || p.id
-        }));
-      } catch {}
-    }
-    if (list.length === 0) {
-      list = [
-        { id: 'proj-1', name: 'Metro Tower Construction', code: 'PRJ-801' },
-        { id: 'proj-2', name: 'Skyline Commercial Hub', code: 'PRJ-802' },
-        { id: 'proj-3', name: 'Riverside Residency — Tower A', code: 'PRJ-803' }
-      ];
-    }
-    setProjectsList(list);
 
-    const activeId = localStorage.getItem('buildflow_selected_project_id') || list[0]?.id || '';
-    setSelectedProjectId(activeId);
+  useEffect(() => {
+    fetchProjectOptions().then((list) => {
+      setProjectsList(list);
+      setSelectedProjectId(resolveSelectedProjectId(list));
+    });
   }, []);
 
   const handleSelectProject = (id: string) => {
     setSelectedProjectId(id);
-    localStorage.setItem('buildflow_selected_project_id', id);
+    persistSelectedProjectId(id);
   };
 
   // Fetch real BOQ items from Database via API
   const fetchBoqs = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/boq');
+      if (!selectedProjectId) {
+        setItems([]);
+        return;
+      }
+      const res = await fetch(`/api/boq?projectId=${encodeURIComponent(selectedProjectId)}`);
       const contentType = res.headers.get('content-type');
       if (res.ok && contentType && contentType.includes('application/json')) {
         const json = await res.json();
         const backendItems = json.data;
-        if (backendItems.length > 0) {
+        if (Array.isArray(backendItems)) {
           const mappedItems = backendItems.map((b: any) => {
             const desc = (b.description || b.item || '').toLowerCase();
             const code = (b.code || '').toLowerCase();
@@ -124,7 +100,7 @@ export default function BoqPage() {
 
   useEffect(() => {
     fetchBoqs();
-  }, []);
+  }, [selectedProjectId]);
 
   const setApproval = async (id: string, stat: BoqItem['status']) => {
     // Optimistic UI update
@@ -158,28 +134,14 @@ export default function BoqPage() {
     e.preventDefault();
     if (!newItem.trim()) return;
 
-    const createdItem: BoqItem = {
-      id: Date.now().toString(),
-      category: newCategory,
-      item: newItem.trim(),
-      quantity: Number(newQuantity),
-      unit: newUnit.trim() || 'Units',
-      rate: Number(newRate),
-      tax: Number(newTax),
-      status: 'PENDING'
-    };
-
-    // Update UI immediately
-    setItems(prev => [createdItem, ...prev]);
-    setModalOpen(false);
-
     try {
       const codePrefix = newCategory.toUpperCase().slice(0, 4);
-      await fetch('/api/boq', {
+      const res = await fetch('/api/boq', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: `${codePrefix}-${Math.floor(Math.random() * 900) + 100}`,
+          projectId: selectedProjectId,
           description: newItem.trim(),
           unit: newUnit.trim() || 'Units',
           quantity: Number(newQuantity),
@@ -191,6 +153,8 @@ export default function BoqPage() {
           subcontractCost: 0
         })
       });
+      if (!res.ok) throw new Error('Failed to save BOQ item');
+      setModalOpen(false);
       fetchBoqs();
     } catch (err) {
       console.error('Failed to save BOQ to database:', err);

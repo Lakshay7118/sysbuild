@@ -27,61 +27,22 @@ interface SupplierQuote {
   status: 'OPEN' | 'AWARDED';
 }
 
-const initialQuotations: SupplierQuote[] = [
-  {
-    id: '1',
-    rfqNumber: 'RFQ-2026-089',
-    materialName: 'Deformed Rebar 16mm (Fe 500D)',
-    quantity: 85,
-    unit: 'Tons',
-    project: 'Metro Tower Construction',
-    status: 'OPEN',
-    quotes: [
-      { vendorName: 'Sydney Steel Supplies', unitRate: 1200, totalAmount: 102000, deliveryDays: 3, validUntil: '2026-08-15', rank: 'L1' },
-      { vendorName: 'Apex Metals Co', unitRate: 1250, totalAmount: 106250, deliveryDays: 5, validUntil: '2026-08-20', rank: 'L2' },
-      { vendorName: 'Vanguard Industrial Steel', unitRate: 1310, totalAmount: 111350, deliveryDays: 2, validUntil: '2026-08-10', rank: 'L3' },
-    ],
-  },
-  {
-    id: '2',
-    rfqNumber: 'RFQ-2026-084',
-    materialName: 'Ready-mix Concrete (Grade 40)',
-    quantity: 180,
-    unit: 'm3',
-    project: 'Vanguard Office Park',
-    status: 'AWARDED',
-    quotes: [
-      { vendorName: 'Apex Concrete Ltd', unitRate: 150, totalAmount: 27000, deliveryDays: 1, validUntil: '2026-08-01', rank: 'L1', isWinner: true },
-      { vendorName: 'CityReady Concrete', unitRate: 165, totalAmount: 29700, deliveryDays: 2, validUntil: '2026-08-05', rank: 'L2' },
-      { vendorName: 'Southern Aggregates', unitRate: 172, totalAmount: 30960, deliveryDays: 1, validUntil: '2026-08-01', rank: 'L3' },
-    ],
-  },
-];
-
 export default function SupplierQuotationsPage() {
-  const [rfqs, setRfqs] = useState<SupplierQuote[]>(initialQuotations);
+  const [rfqs, setRfqs] = useState<SupplierQuote[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [vendorOptions, setVendorOptions] = useState<string[]>([
-    'Sydney Steel Supplies',
-    'Apex Concrete Ltd',
-    'Apex Metals Co',
-    'Vanguard Industrial Steel',
-    'Vanguard Timber Mills',
-    'CityReady Concrete',
-    'Southern Aggregates'
-  ]);
+  const [vendorOptions, setVendorOptions] = useState<string[]>([]);
 
   const [form, setForm] = useState({
     materialName: '',
-    quantity: '100',
-    unit: 'Bags',
-    project: 'Metro Tower Construction',
-    vendor1: 'Sydney Steel Supplies',
+    quantity: '',
+    unit: '',
+    project: '',
+    vendor1: '',
     rate1: '',
-    vendor2: 'Apex Metals Co',
+    vendor2: '',
     rate2: '',
-    vendor3: 'Vanguard Industrial Steel',
+    vendor3: '',
     rate3: '',
   });
 
@@ -92,12 +53,9 @@ export default function SupplierQuotationsPage() {
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);
-        if (list.length > 0) {
-          const names: string[] = list.map((v: any) => v.name).filter(Boolean);
-          setVendorOptions(prev => {
-            const merged = Array.from(new Set([...names, ...prev]));
-            return merged;
-          });
+        const names: string[] = list.map((v: any) => v.name).filter(Boolean);
+        setVendorOptions(names);
+        if (names.length > 0) {
           if (names.length >= 1) setForm(f => ({ ...f, vendor1: names[0] }));
           if (names.length >= 2) setForm(f => ({ ...f, vendor2: names[1] }));
           if (names.length >= 3) setForm(f => ({ ...f, vendor3: names[2] }));
@@ -112,26 +70,10 @@ export default function SupplierQuotationsPage() {
 
   useEffect(() => {
     fetchVendorsFromDb();
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('buildflow_quotations_rfqs');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setRfqs(parsed);
-          }
-        } catch (e) {
-          console.error('Error parsing stored RFQs:', e);
-        }
-      }
-    }
   }, []);
 
   const saveRfqsToStorage = (updated: SupplierQuote[]) => {
     setRfqs(updated);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('buildflow_quotations_rfqs', JSON.stringify(updated));
-    }
   };
 
   const handleAwardQuote = (rfqId: string, vendorName: string) => {
@@ -155,18 +97,19 @@ export default function SupplierQuotationsPage() {
     const r2 = Number(form.rate2) || 0;
     const r3 = Number(form.rate3) || 0;
 
+    const validUntil = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
     const rawQuotes = [
-      { vendorName: form.vendor1, unitRate: r1, totalAmount: r1 * qty, deliveryDays: 3, validUntil: '2026-08-30' },
-      { vendorName: form.vendor2, unitRate: r2, totalAmount: r2 * qty, deliveryDays: 4, validUntil: '2026-08-30' },
-      { vendorName: form.vendor3, unitRate: r3, totalAmount: r3 * qty, deliveryDays: 2, validUntil: '2026-08-30' },
-    ].sort((a, b) => a.unitRate - b.unitRate);
+      { vendorName: form.vendor1, unitRate: r1, totalAmount: r1 * qty, deliveryDays: 0, validUntil },
+      { vendorName: form.vendor2, unitRate: r2, totalAmount: r2 * qty, deliveryDays: 0, validUntil },
+      { vendorName: form.vendor3, unitRate: r3, totalAmount: r3 * qty, deliveryDays: 0, validUntil },
+    ].filter(q => q.vendorName && q.unitRate > 0).sort((a, b) => a.unitRate - b.unitRate);
 
     const ranks: ('L1' | 'L2' | 'L3')[] = ['L1', 'L2', 'L3'];
     const sortedQuotes = rawQuotes.map((q, idx) => ({ ...q, rank: ranks[idx] }));
 
     const newRfq: SupplierQuote = {
       id: String(Date.now()),
-      rfqNumber: `RFQ-2026-${String(rfqs.length + 90).padStart(3, '0')}`,
+      rfqNumber: `RFQ-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(rfqs.length + 1).padStart(3, '0')}`,
       materialName: form.materialName,
       quantity: qty,
       unit: form.unit,
@@ -292,6 +235,11 @@ export default function SupplierQuotationsPage() {
             </div>
           </div>
         ))}
+        {rfqs.length === 0 && (
+          <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center text-xs font-semibold text-muted-foreground">
+            No quotation comparisons found. Add vendor quotes manually after receiving supplier rates.
+          </div>
+        )}
       </div>
 
       {/* Add Quote Comparison Modal */}
@@ -335,6 +283,7 @@ export default function SupplierQuotationsPage() {
                     onChange={e => setForm(f => ({ ...f, vendor1: e.target.value }))} 
                     className="px-2.5 py-1.5 rounded border border-border text-xs bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
                   >
+                    <option value="">Select vendor</option>
                     {vendorOptions.map(v => (
                       <option key={`v1_${v}`} value={v}>{v}</option>
                     ))}
@@ -349,6 +298,7 @@ export default function SupplierQuotationsPage() {
                     onChange={e => setForm(f => ({ ...f, vendor2: e.target.value }))} 
                     className="px-2.5 py-1.5 rounded border border-border text-xs bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
                   >
+                    <option value="">Select vendor</option>
                     {vendorOptions.map(v => (
                       <option key={`v2_${v}`} value={v}>{v}</option>
                     ))}
@@ -363,6 +313,7 @@ export default function SupplierQuotationsPage() {
                     onChange={e => setForm(f => ({ ...f, vendor3: e.target.value }))} 
                     className="px-2.5 py-1.5 rounded border border-border text-xs bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
                   >
+                    <option value="">Select vendor</option>
                     {vendorOptions.map(v => (
                       <option key={`v3_${v}`} value={v}>{v}</option>
                     ))}
@@ -373,7 +324,7 @@ export default function SupplierQuotationsPage() {
             </div>
             <div className="flex gap-2 pt-2">
               <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
-              <button onClick={handleCreateRfq} disabled={!form.materialName || !form.rate1} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Auto-Rank L1/L2/L3</button>
+              <button onClick={handleCreateRfq} disabled={!form.materialName || !form.vendor1 || !form.rate1} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Auto-Rank L1/L2/L3</button>
             </div>
           </div>
         </div>

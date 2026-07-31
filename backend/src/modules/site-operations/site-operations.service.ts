@@ -2,6 +2,24 @@ import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
 
 export class SiteOperationsService {
+  private static async resolveActorId(tenantId: string, requestedUserId: string) {
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: requestedUserId },
+          { memberships: { some: { tenantId } } },
+        ],
+      },
+      select: { id: true },
+    });
+
+    if (!user) {
+      throw AppError.badRequest('A valid site operations user is required');
+    }
+
+    return user.id;
+  }
+
   static async listSiteLogs(tenantId: string, projectId?: string, startDate?: Date, endDate?: Date) {
     const where: any = { tenantId };
     if (projectId) where.projectId = projectId;
@@ -41,8 +59,11 @@ export class SiteOperationsService {
   }
 
   static async createIssueTicket(tenantId: string, loggedById: string, data: any) {
+    const actorId = await this.resolveActorId(tenantId, loggedById);
+
     return prisma.issueTicket.create({
-      data: { ...data, tenantId, loggedById, status: 'OPEN' },
+      data: { ...data, tenantId, loggedById: actorId, status: 'OPEN' },
+      include: { loggedBy: true },
     });
   }
 
@@ -76,8 +97,11 @@ export class SiteOperationsService {
   }
 
   static async createInspection(tenantId: string, inspectorId: string, data: any) {
+    const actorId = await this.resolveActorId(tenantId, inspectorId);
+
     return prisma.inspection.create({
-      data: { ...data, tenantId, inspectorId, status: 'SCHEDULED' },
+      data: { ...data, tenantId, inspectorId: actorId, status: 'SCHEDULED' },
+      include: { inspector: true },
     });
   }
 

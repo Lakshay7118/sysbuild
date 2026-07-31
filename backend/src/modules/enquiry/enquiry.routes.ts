@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { EnquiryController } from './enquiry.controller';
-import { validate } from '../../shared/middlewares';
+import { authenticate, requireSuperAdmin, validate } from '../../shared/middlewares';
 import { submitEnquirySchema, updateEnquirySchema } from './enquiry.schema';
 
 // ─── Public Enquiry Router ──────────────────────────────────────────────────
@@ -30,6 +30,7 @@ publicEnquiryRouter.post(
 
 // ─── Super Admin Enquiry Router ──────────────────────────────────────────────
 const adminEnquiryRouter = Router();
+adminEnquiryRouter.use(authenticate, requireSuperAdmin);
 
 // GET enquiries directly from PostgreSQL database
 adminEnquiryRouter.get('/', EnquiryController.listEnquiries);

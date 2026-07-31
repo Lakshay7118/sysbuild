@@ -65,3 +65,34 @@ export const createBoqItemSchema = z.object({
 });
 
 export const updateBoqItemSchema = createBoqItemSchema.omit({ projectId: true }).partial();
+
+export const upsertProjectEstimationSchema = z.object({
+  projectId: z.string().optional(),
+  materialCost: z.coerce.number().min(0).optional(),
+  labourCost: z.coerce.number().min(0).optional(),
+  equipmentCost: z.coerce.number().min(0).optional(),
+  transportCost: z.coerce.number().min(0).optional(),
+  overheadCost: z.coerce.number().min(0).optional(),
+  profitMargin: z.coerce.number().min(0).max(100).optional(),
+  status: z.enum(['DRAFT', 'APPROVED_BASELINE']).optional(),
+});
+
+export const createTenderSchema = z.object({
+  projectId: z.string().optional(),
+  reference: z.string().optional(),
+  title: z.string().min(1, 'Title is required'),
+  boqCategory: z.string().optional(),
+  closingDate: z.string().optional(),
+  estimatedBudget: z.coerce.number().min(0).optional(),
+  status: z.enum(['OPEN', 'EVALUATING', 'AWARDED']).optional(),
+  bids: z.array(z.object({
+    vendorId: z.string().optional(),
+    vendorName: z.string().min(1),
+    bidRate: z.coerce.number().min(0),
+    completionDays: z.coerce.number().int().min(0).optional(),
+    qualityRating: z.coerce.number().min(0).max(5).optional(),
+    status: z.enum(['PENDING', 'AWARDED', 'REJECTED']).optional(),
+  })).optional(),
+});
+
+export const updateTenderSchema = createTenderSchema.omit({ projectId: true }).partial();

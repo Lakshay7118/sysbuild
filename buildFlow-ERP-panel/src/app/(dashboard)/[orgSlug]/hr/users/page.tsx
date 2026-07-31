@@ -31,15 +31,14 @@ const ALL_ERP_MODULES = [
   { id: 'site-operations', name: 'Site Operations', desc: 'DPR, Work Orders, Safety, Quality' },
   { id: 'finance', name: 'Finance', desc: 'Billing, Expenses, Payments, Budget' },
   { id: 'documents', name: 'Documents', desc: 'Drawings, Contracts, Site Photos' },
-  { id: 'analytics', name: 'Analytics', desc: 'Dashboards, Reports, Insights' },
   { id: 'administration', name: 'Administration', desc: 'Audit Logs, Notifications, Settings' },
 ];
 
 const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
-  PROJECT_MANAGER: ['dashboard', 'crm', 'projects', 'procurement', 'resources', 'site-operations', 'finance', 'documents', 'analytics'],
+  PROJECT_MANAGER: ['dashboard', 'crm', 'projects', 'procurement', 'resources', 'site-operations', 'finance', 'documents'],
   SITE_ENGINEER: ['dashboard', 'projects', 'resources', 'site-operations', 'documents'],
   SUBCONTRACTOR: ['site-operations', 'documents'],
-  FINANCE: ['dashboard', 'procurement', 'finance', 'analytics', 'documents']
+  FINANCE: ['dashboard', 'procurement', 'finance', 'documents']
 };
 
 const DEMO_USERS: OrgUser[] = [
@@ -54,7 +53,7 @@ const DEMO_USERS: OrgUser[] = [
     department: 'Executive Operations', 
     status: 'ACTIVE',
     lastLogin: 'Today, 09:15 AM',
-    permissions: ['dashboard', 'crm', 'projects', 'procurement', 'resources', 'hr', 'site-operations', 'finance', 'documents', 'analytics', 'administration']
+    permissions: ['dashboard', 'crm', 'projects', 'procurement', 'resources', 'hr', 'site-operations', 'finance', 'documents', 'administration']
   },
   { 
     id: 'usr_2', 
@@ -67,7 +66,7 @@ const DEMO_USERS: OrgUser[] = [
     department: 'Sydney Project Operations', 
     status: 'ACTIVE',
     lastLogin: 'Today, 08:30 AM',
-    permissions: ['dashboard', 'crm', 'projects', 'procurement', 'resources', 'site-operations', 'finance', 'documents', 'analytics']
+    permissions: ['dashboard', 'crm', 'projects', 'procurement', 'resources', 'site-operations', 'finance', 'documents']
   },
   { 
     id: 'usr_3', 
@@ -106,7 +105,7 @@ const DEMO_USERS: OrgUser[] = [
     department: 'Cost Control & Billing', 
     status: 'ACTIVE',
     lastLogin: 'Today, 10:05 AM',
-    permissions: ['dashboard', 'procurement', 'finance', 'analytics', 'documents']
+    permissions: ['dashboard', 'procurement', 'finance', 'documents']
   },
 ];
 

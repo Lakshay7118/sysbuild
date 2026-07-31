@@ -33,27 +33,19 @@ export default function PurchaseOrdersPage() {
   const params = useParams();
   const slug = (params?.orgSlug as string) || 'buildco';
 
-  const [orders, setOrders] = useState<PurchaseOrder[]>([
-    { id: '1', poNumber: 'PO-2026-102', vendorName: 'Apex Concrete Ltd', material: 'Concrete Slab Mix Grade 40', cost: 27000, deliveryDate: '2026-07-20', status: 'SHIPPED', invoiceMatched: true, paymentTerms: { advancePct: 30, deliveryPct: 60, retentionPct: 10 } },
-    { id: '2', poNumber: 'PO-2026-103', vendorName: 'Sydney Steel Supplies', material: 'Reinforced Rebar 16mm', cost: 102000, deliveryDate: '2026-07-28', status: 'SENT', invoiceMatched: false, paymentTerms: { advancePct: 20, deliveryPct: 70, retentionPct: 10 } },
-    { id: '3', poNumber: 'PO-2026-106', vendorName: 'Apex Concrete Ltd', material: 'Ready-mix Concrete G30', cost: 15000, deliveryDate: '2026-07-25', status: 'SENT', invoiceMatched: false, paymentTerms: { advancePct: 0, deliveryPct: 100, retentionPct: 0 } }
-  ]);
+  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
 
-  const [vendorOptions, setVendorOptions] = useState<string[]>([
-    'Apex Concrete Ltd',
-    'Sydney Steel Supplies',
-    'Vanguard Timber Mills'
-  ]);
+  const [vendorOptions, setVendorOptions] = useState<string[]>([]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [vendorModalOpen, setVendorModalOpen] = useState(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   
   // PO Builder inputs
-  const [vendorName, setVendorName] = useState('Apex Concrete Ltd');
+  const [vendorName, setVendorName] = useState('');
   const [material, setMaterial] = useState('');
-  const [cost, setCost] = useState(15000);
-  const [deliveryDate, setDeliveryDate] = useState('2026-07-25');
+  const [cost, setCost] = useState(0);
+  const [deliveryDate, setDeliveryDate] = useState(new Date().toISOString().slice(0, 10));
   const [invoiceMatched, setInvoiceMatched] = useState(false);
   const [advancePct, setAdvancePct] = useState(30);
   const [deliveryPct, setDeliveryPct] = useState(60);
@@ -69,8 +61,8 @@ export default function PurchaseOrdersPage() {
     poNumber: '',
     vendorName: '',
     material: '',
-    cost: 15000,
-    deliveryDate: '2026-07-25',
+    cost: 0,
+    deliveryDate: new Date().toISOString().slice(0, 10),
     status: 'SENT' as 'SENT' | 'SHIPPED' | 'DELIVERED'
   });
 
@@ -130,23 +122,18 @@ export default function PurchaseOrdersPage() {
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);
-        if (list.length > 0) {
-          const mapped: PurchaseOrder[] = list.map((po: any) => ({
+        const mapped: PurchaseOrder[] = list.map((po: any) => ({
             id: po.id,
             poNumber: po.poNumber || `PO-${po.id.slice(0, 6)}`,
-            vendorName: po.vendor?.name || 'Apex Concrete Ltd',
-            material: po.notes || (Array.isArray(po.items) && po.items[0]?.material) || 'General Construction Materials',
+            vendorName: po.vendor?.name || '',
+            material: po.notes || (Array.isArray(po.items) && po.items[0]?.material) || '',
             cost: Number(po.totalAmount) || 0,
-            deliveryDate: po.createdAt ? new Date(po.createdAt).toISOString().slice(0, 10) : '2026-07-28',
+            deliveryDate: po.createdAt ? new Date(po.createdAt).toISOString().slice(0, 10) : '',
             status: po.status === 'DRAFT' ? 'SENT' : (po.status || 'SENT'),
             invoiceMatched: false,
             paymentTerms: { advancePct: 30, deliveryPct: 60, retentionPct: 10 }
           }));
-          setOrders(prev => {
-            const dbNos = new Set(mapped.map(m => m.poNumber));
-            return [...mapped, ...prev.filter(p => !dbNos.has(p.poNumber))];
-          });
-        }
+        setOrders(mapped);
       }
     } catch (err) {
       console.error('Failed to fetch DB orders:', err);
@@ -158,10 +145,9 @@ export default function PurchaseOrdersPage() {
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);
-        if (list.length > 0) {
-          const dbNames: string[] = list.map((v: any) => v.name).filter(Boolean);
-          setVendorOptions(prev => Array.from(new Set([...dbNames, ...prev])));
-        }
+        const dbNames: string[] = list.map((v: any) => v.name).filter(Boolean);
+        setVendorOptions(dbNames);
+        setVendorName(current => current || dbNames[0] || '');
       }
     } catch (err) {
       console.error('Failed to fetch DB vendors for PO page:', err);
@@ -201,27 +187,13 @@ export default function PurchaseOrdersPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const poNum = `PO-2026-${100 + orders.length + 4}`;
-    const newPO: PurchaseOrder = {
-      id: `po_${Date.now()}`,
-      poNumber: poNum,
-      vendorName,
-      material: material || 'General Construction Materials',
-      cost: Number(cost),
-      deliveryDate,
-      status: 'SENT',
-      invoiceMatched,
-      paymentTerms: { advancePct, deliveryPct, retentionPct }
-    };
-    setOrders([newPO, ...orders]);
+    if (!vendorName) return;
     setModalOpen(false);
 
     // Clean URL query params if any
     if (typeof window !== 'undefined') {
       window.history.replaceState({}, '', window.location.pathname);
     }
-
-    setSuccessBanner(`Purchase Order (${poNum}) saved successfully in database! Next Step: Log Goods Receipt (GRN) when materials are delivered.`);
 
     try {
       // First find or create vendor
@@ -241,7 +213,7 @@ export default function PurchaseOrdersPage() {
       }
 
       if (targetVendor?.id) {
-        await fetch('/api/procurement/orders', {
+        const res = await fetch('/api/procurement/orders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -251,6 +223,9 @@ export default function PurchaseOrdersPage() {
             notes: material
           })
         });
+        const json = await res.json();
+        const savedPo = json?.data;
+        setSuccessBanner(`Purchase Order (${savedPo?.poNumber || 'new PO'}) saved successfully. Next Step: Log Goods Receipt (GRN) when materials are delivered.`);
         fetchOrders();
       }
     } catch (err) {
@@ -258,17 +233,25 @@ export default function PurchaseOrdersPage() {
     }
   };
 
-  const handleQuickAddVendor = (e: React.FormEvent) => {
+  const handleQuickAddVendor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newVendorName.trim()) return;
 
     const trimmed = newVendorName.trim();
-    if (!vendorOptions.includes(trimmed)) {
-      setVendorOptions([...vendorOptions, trimmed]);
+    try {
+      const res = await fetch('/api/procurement/vendors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed, category: 'General Supplier' })
+      });
+      if (!res.ok) throw new Error('Failed to create vendor');
+      await fetchVendorsFromDb();
+      setVendorName(trimmed);
+      setVendorModalOpen(false);
+      setNewVendorName('');
+    } catch (err) {
+      console.error('Failed to save vendor:', err);
     }
-    setVendorName(trimmed);
-    setVendorModalOpen(false);
-    setNewVendorName('');
   };
 
   const toggleInvoiceMatch = (id: string) => {
@@ -282,7 +265,7 @@ export default function PurchaseOrdersPage() {
         description="Draft purchase orders with payment schedules, track vendor deliveries, and transition orders through GRN, 3-Way Match, and Vendor Bills."
         actions={
           <button 
-            onClick={() => { setMaterial(''); setCost(15000); setModalOpen(true); }}
+            onClick={() => { setMaterial(''); setCost(0); setModalOpen(true); }}
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md cursor-pointer"
           >
             <Plus className="h-4 w-4" />
@@ -393,7 +376,7 @@ export default function PurchaseOrdersPage() {
 
       {/* Grid listing */}
       <div className="grid gap-6 md:grid-cols-2">
-        {orders.map((po) => (
+        {orders.length > 0 ? orders.map((po) => (
           <div key={po.id} className="p-5 rounded-xl border border-border bg-card shadow-sm flex flex-col space-y-4 hover:border-primary/20 transition-all text-left">
             <div className="flex items-start justify-between border-b border-border pb-3">
               <div className="space-y-1">
@@ -497,7 +480,11 @@ export default function PurchaseOrdersPage() {
               </div>
             </div>
           </div>
-        ))}
+        )) : (
+          <div className="md:col-span-2 rounded-xl border border-dashed border-border bg-card p-10 text-center text-xs font-semibold text-muted-foreground">
+            No purchase orders found. Create one manually or convert an approved purchase request.
+          </div>
+        )}
       </div>
 
       {/* Create PO Modal */}
@@ -528,6 +515,7 @@ export default function PurchaseOrdersPage() {
                   onChange={e => setVendorName(e.target.value)} 
                   className="w-full px-2 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none text-foreground"
                 >
+                  <option value="">Select vendor</option>
                   {vendorOptions.map(v => (
                     <option key={v} value={v}>{v}</option>
                   ))}
@@ -615,7 +603,7 @@ export default function PurchaseOrdersPage() {
                 <input 
                   type="text" 
                   required
-                  placeholder="e.g. Apex Structural Steel Works"
+                  placeholder="Enter vendor or supplier name"
                   value={newVendorName} 
                   onChange={e => setNewVendorName(e.target.value)} 
                   className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" 

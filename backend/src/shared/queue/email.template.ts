@@ -24,7 +24,7 @@ const BASE_STYLES = `
 `;
 
 export function generateWelcomeEmailHtml(data: WelcomeEmailPayload): string {
-  const loginUrl = `${env.FRONTEND_URL.replace(/\/$/, '')}/${data.slug}`;
+  const loginUrl = `${env.FRONTEND_URL.replace(/\/$/, '')}/login?next=/${data.slug}`;
 
   return `
 <!DOCTYPE html>
