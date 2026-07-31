@@ -8,73 +8,7 @@ import {
   MapPin, CreditCard, Calculator, CheckCircle2, ChevronRight, ChevronLeft, Sparkles, Building2, Search, UserPlus, Trash2, Edit, Eye, EyeOff, Lock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-
-interface ICountry {
-  name: string;
-  isoCode: string;
-  flag?: string;
-}
-
-interface IState {
-  name: string;
-  isoCode: string;
-  countryCode: string;
-}
-
-interface ICity {
-  name: string;
-  stateCode: string;
-  countryCode: string;
-}
-
-const LOCATION_DATA = {
-  countries: [
-    { name: 'India', isoCode: 'IN', flag: 'IN' },
-    { name: 'Australia', isoCode: 'AU', flag: 'AU' },
-    { name: 'United Arab Emirates', isoCode: 'AE', flag: 'AE' },
-    { name: 'United States', isoCode: 'US', flag: 'US' },
-  ] satisfies ICountry[],
-  states: [
-    { name: 'Delhi', isoCode: 'DL', countryCode: 'IN' },
-    { name: 'Maharashtra', isoCode: 'MH', countryCode: 'IN' },
-    { name: 'Karnataka', isoCode: 'KA', countryCode: 'IN' },
-    { name: 'Gujarat', isoCode: 'GJ', countryCode: 'IN' },
-    { name: 'New South Wales', isoCode: 'NSW', countryCode: 'AU' },
-    { name: 'Victoria', isoCode: 'VIC', countryCode: 'AU' },
-    { name: 'Dubai', isoCode: 'DU', countryCode: 'AE' },
-    { name: 'Abu Dhabi', isoCode: 'AZ', countryCode: 'AE' },
-    { name: 'California', isoCode: 'CA', countryCode: 'US' },
-    { name: 'Texas', isoCode: 'TX', countryCode: 'US' },
-  ] satisfies IState[],
-  cities: [
-    { name: 'New Delhi', stateCode: 'DL', countryCode: 'IN' },
-    { name: 'Mumbai', stateCode: 'MH', countryCode: 'IN' },
-    { name: 'Pune', stateCode: 'MH', countryCode: 'IN' },
-    { name: 'Bengaluru', stateCode: 'KA', countryCode: 'IN' },
-    { name: 'Ahmedabad', stateCode: 'GJ', countryCode: 'IN' },
-    { name: 'Sydney', stateCode: 'NSW', countryCode: 'AU' },
-    { name: 'Newcastle', stateCode: 'NSW', countryCode: 'AU' },
-    { name: 'Melbourne', stateCode: 'VIC', countryCode: 'AU' },
-    { name: 'Dubai', stateCode: 'DU', countryCode: 'AE' },
-    { name: 'Abu Dhabi', stateCode: 'AZ', countryCode: 'AE' },
-    { name: 'Los Angeles', stateCode: 'CA', countryCode: 'US' },
-    { name: 'Austin', stateCode: 'TX', countryCode: 'US' },
-  ] satisfies ICity[],
-};
-
-const Country = {
-  getAllCountries: () => LOCATION_DATA.countries,
-};
-
-const State = {
-  getStatesOfCountry: (countryCode: string) =>
-    LOCATION_DATA.states.filter((state) => state.countryCode === countryCode),
-};
-
-const City = {
-  getCitiesOfState: (countryCode: string, stateCode: string) =>
-    LOCATION_DATA.cities.filter((city) => city.countryCode === countryCode && city.stateCode === stateCode),
-};
+import { Country, State, City, ICountry, IState, ICity } from 'country-state-city';
 
 interface RoleItem {
   id: string;
@@ -116,6 +50,7 @@ const ALL_ERP_MODULES = [
   { id: 'site-operations', name: 'Site Operations', desc: 'DPR, Work Orders, Safety, Quality' },
   { id: 'finance', name: 'Finance', desc: 'Billing, Expenses, Payments, Budget' },
   { id: 'documents', name: 'Documents', desc: 'Drawings, Contracts, Site Photos' },
+  { id: 'analytics', name: 'Analytics', desc: 'Dashboards, Reports, Insights' },
   { id: 'administration', name: 'Administration', desc: 'Audit Logs, Notifications, Settings' },
 ];
 
@@ -138,7 +73,7 @@ const INITIAL_USERS: UserItem[] = [
     bankName: 'State Bank of India',
     accountNumber: '1020304050',
     status: 'ACTIVE',
-    permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents']
+    permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents', 'analytics']
   },
   {
     id: 'u-2',
@@ -194,7 +129,7 @@ export default function UsersRolesSubmodulePage() {
 
   // Roles list
   const [roles, setRoles] = useState<RoleItem[]>([
-    { id: 'r-1', name: 'HR Admin', slug: 'hr-admin', description: 'Full HR & Payroll access', permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents'] },
+    { id: 'r-1', name: 'HR Admin', slug: 'hr-admin', description: 'Full HR & Payroll access', permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents', 'analytics'] },
     { id: 'r-2', name: 'Department Lead', slug: 'dept-lead', description: 'Department attendance & team view', permissions: ['dashboard', 'crm', 'projects', 'hr', 'documents'] },
     { id: 'r-3', name: 'Staff Member', slug: 'staff-member', description: 'Self profile and leave request', permissions: ['dashboard', 'documents'] },
   ]);
@@ -232,7 +167,7 @@ export default function UsersRolesSubmodulePage() {
 
   // STEP 2: Selected Permissions Matrix State
   const [userPermissions, setUserPermissions] = useState<string[]>([
-    'dashboard', 'crm', 'projects', 'hr', 'finance', 'documents'
+    'dashboard', 'crm', 'projects', 'hr', 'finance', 'documents', 'analytics'
   ]);
 
   // Dynamic Role Modal State
@@ -813,7 +748,7 @@ export default function UsersRolesSubmodulePage() {
                 <div className="space-y-4 pt-2 border-t border-border">
                   <div className="flex items-center gap-2 text-foreground font-extrabold text-sm">
                     <MapPin className="w-4 h-4 text-primary" />
-                    Address & Location Info
+                    Address & Location Info (Powered by Country-State-City)
                   </div>
                   
                   <div className="grid gap-4 sm:grid-cols-3">
