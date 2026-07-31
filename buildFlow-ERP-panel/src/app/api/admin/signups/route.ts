@@ -10,7 +10,6 @@ export async function GET(request: Request) {
     const res = await fetch(targetUrl, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
       },
       cache: 'no-store',
     });

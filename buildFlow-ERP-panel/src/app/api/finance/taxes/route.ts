@@ -9,7 +9,6 @@ export async function GET(request: Request) {
     const res = await fetch(`${BACKEND_URL}/finance/taxes`, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': tenantId,
       },
       cache: 'no-store',
@@ -33,7 +32,6 @@ export async function POST(request: Request) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': tenantId,
       },
       body: JSON.stringify(body),

@@ -43,6 +43,8 @@ export const createEmployeeSchema = z.object({
   accountNumber: z.string().optional(),
   ifscCode: z.string().optional(),
   upiId: z.string().optional(),
+  password: z.string().min(8).optional(),
+  createLogin: z.boolean().optional().default(true),
 });
 
 export const updateEmployeeSchema = createEmployeeSchema.partial();
@@ -88,6 +90,14 @@ export const employeePaymentSchema = z.object({
   month: z.number().int().min(1).max(12).optional(),
   year: z.number().int().positive().optional(),
   details: z.string().optional(),
+});
+
+export const createLoanSchema = z.object({
+  employeeId: z.string().min(1, 'Employee is required'),
+  bankAccountId: z.string().min(1, 'Bank account is required'),
+  totalAmount: z.number().positive('Loan amount must be positive'),
+  monthlyEmi: z.number().positive('Monthly EMI must be positive'),
+  notes: z.string().optional(),
 });
 
 export const createLeaveRequestSchema = z.object({

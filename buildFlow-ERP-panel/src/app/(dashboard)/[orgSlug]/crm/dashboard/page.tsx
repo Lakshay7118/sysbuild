@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { cn, formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { 
@@ -24,13 +25,13 @@ export default function CrmDashboardPage() {
   const [loading, setLoading] = useState(true);
 
   // CRM & Pipeline Metrics State
-  const [revenuePipeline, setRevenuePipeline] = useState(25400000);
-  const [totalSales, setTotalSales] = useState(38400000);
-  const [salesTarget, setSalesTarget] = useState(45000000);
-  const [avgDealSize, setAvgDealSize] = useState(4250000);
-  const [winRate, setWinRate] = useState(42.8);
-  const [leadConversionRate, setLeadConversionRate] = useState(35.5);
-  const [dealsWonCount, setDealsWonCount] = useState(18);
+  const [revenuePipeline, setRevenuePipeline] = useState(0);
+  const [totalSales, setTotalSales] = useState(0);
+  const [salesTarget, setSalesTarget] = useState(0);
+  const [avgDealSize, setAvgDealSize] = useState(0);
+  const [winRate, setWinRate] = useState(0);
+  const [leadConversionRate, setLeadConversionRate] = useState(0);
+  const [dealsWonCount, setDealsWonCount] = useState(0);
 
   // Lists & Graphs Data
   const [recentLeads, setRecentLeads] = useState<any[]>([]);
@@ -44,11 +45,11 @@ export default function CrmDashboardPage() {
     setLoading(true);
     try {
       const [leadsRes, oppsRes, activitiesRes, quotesRes, custRes] = await Promise.all([
-        fetch('/api/crm/leads'),
-        fetch('/api/crm/opportunities'),
-        fetch('/api/crm/activities'),
-        fetch('/api/crm/quotations'),
-        fetch('/api/crm/customers')
+        authFetch('/api/crm/leads'),
+        authFetch('/api/crm/opportunities'),
+        authFetch('/api/crm/activities'),
+        authFetch('/api/crm/quotations'),
+        authFetch('/api/crm/customers')
       ]);
 
       const getJson = async (res: Response) => {
@@ -80,34 +81,34 @@ export default function CrmDashboardPage() {
       // 2. Base Totals Calculations
       const totalOppValue = opps.reduce((sum: number, o: any) => sum + (Number(o.expectedRevenue) || Number(o.value) || 0), 0);
       const totalQuoteValue = quotes.reduce((sum: number, q: any) => sum + (Number(q.totalAmount) || 0), 0);
-      const totalLeadValue = leads.reduce((sum: number, l: any) => sum + (Number(l.estimatedValue) || 1000000), 0);
+      const totalLeadValue = leads.reduce((sum: number, l: any) => sum + (Number(l.estimatedValue) || 0), 0);
       
-      const rawPipeline = (totalOppValue + totalQuoteValue + totalLeadValue) || 25400000;
+      const rawPipeline = totalOppValue + totalQuoteValue + totalLeadValue;
       const scaledPipeline = Math.round(rawPipeline * scaleMultiplier);
       setRevenuePipeline(scaledPipeline);
 
       const wonOpps = opps.filter((o: any) => o.stage === 'CLOSED_WON' || o.stage === 'WON');
-      const wonValue = wonOpps.reduce((sum: number, o: any) => sum + (Number(o.expectedRevenue) || 5000000), 0) || 38400000;
+      const wonValue = wonOpps.reduce((sum: number, o: any) => sum + (Number(o.expectedRevenue) || 0), 0);
       const scaledSales = Math.round(wonValue * scaleMultiplier);
       setTotalSales(scaledSales);
       setSalesTarget(Math.round(scaledSales * 1.25));
 
       if (opps.length > 0) {
-        setAvgDealSize(Math.round((totalOppValue || 4250000) / opps.length));
-        setWinRate(Math.round((wonOpps.length / opps.length) * 100 * 10) / 10 || 42.8);
+        setAvgDealSize(Math.round(totalOppValue / opps.length));
+        setWinRate(Math.round((wonOpps.length / opps.length) * 100 * 10) / 10);
       } else {
-        setAvgDealSize(4250000);
-        setWinRate(42.8);
+        setAvgDealSize(0);
+        setWinRate(0);
       }
 
-      setDealsWonCount(Math.round((wonOpps.length || 18) * scaleMultiplier));
+      setDealsWonCount(Math.round(wonOpps.length * scaleMultiplier));
 
       if (leads.length > 0) {
         const converted = leads.filter((l: any) => l.stage === 'WON' || l.stage === 'CONVERTED' || l.convertedAt).length;
         const rate = Math.round((converted / leads.length) * 100 * 10) / 10;
-        setLeadConversionRate(rate > 0 ? rate : 35.5);
+        setLeadConversionRate(rate);
       } else {
-        setLeadConversionRate(35.5);
+        setLeadConversionRate(0);
       }
 
       // 3. Graph 1: Monthly Sales Trend (Area Chart)
@@ -143,19 +144,25 @@ export default function CrmDashboardPage() {
 
       // 5. Graph 3: Pipeline Stage Funnel Breakdown
       setPipelineBreakdown([
-        { name: 'Leads', value: Math.round((totalLeadValue || 12000000) * scaleMultiplier), color: '#3B82F6' },
-        { name: 'Qualified', value: Math.round((totalOppValue || 15000000) * 0.4 * scaleMultiplier), color: '#6366F1' },
-        { name: 'Proposals', value: Math.round((totalQuoteValue || 18000000) * scaleMultiplier), color: '#8B5CF6' },
-        { name: 'Negotiation', value: Math.round((totalOppValue || 15000000) * 0.6 * scaleMultiplier), color: '#EC4899' },
+        { name: 'Leads', value: Math.round(totalLeadValue * scaleMultiplier), color: '#3B82F6' },
+        { name: 'Qualified', value: Math.round(totalOppValue * 0.4 * scaleMultiplier), color: '#6366F1' },
+        { name: 'Proposals', value: Math.round(totalQuoteValue * scaleMultiplier), color: '#8B5CF6' },
+        { name: 'Negotiation', value: Math.round(totalOppValue * 0.6 * scaleMultiplier), color: '#EC4899' },
         { name: 'Closed Won', value: scaledSales, color: '#10B981' }
       ]);
 
-      // 6. Graph 4: Deal Category Distribution (Pie Chart)
+      // 6. Graph 4: Deal Source Distribution (Pie Chart)
+      const sourceCounts = leads.reduce((acc: Record<string, number>, lead: any) => {
+        const source = lead.source || 'Unspecified';
+        acc[source] = (acc[source] || 0) + 1;
+        return acc;
+      }, {});
       setCategoryDistribution([
-        { name: 'Commercial Construction', value: 45, color: '#0F4C81' },
-        { name: 'Residential Infra', value: 25, color: '#3B82F6' },
-        { name: 'Industrial BOQ', value: 20, color: '#10B981' },
-        { name: 'Renovation & Maintenance', value: 10, color: '#F59E0B' }
+        ...Object.entries(sourceCounts).map(([name, value], index) => ({
+          name,
+          value,
+          color: ['#0F4C81', '#3B82F6', '#10B981', '#F59E0B'][index % 4],
+        }))
       ]);
 
       // 7. Recent Inbound Leads
@@ -167,13 +174,7 @@ export default function CrmDashboardPage() {
           value: Number(l.estimatedValue) || Number(l.value) || 2500000,
           stage: l.status || l.stage || 'NEW'
         })));
-      } else {
-        setRecentLeads([
-          { id: '1', company: 'Apex Developments', owner: 'Alex Vance', value: 4500000, stage: 'QUALIFIED' },
-          { id: '2', company: 'Vortex Cubes Co', owner: 'Robert Dow', value: 8900000, stage: 'CONTACTED' },
-          { id: '3', company: 'Mehta Infrastructure', owner: 'Rajesh Kumar', value: 18500000, stage: 'PROPOSAL' }
-        ]);
-      }
+      } else setRecentLeads([]);
 
       // 8. Follow-ups Checklist
       if (activities.length > 0) {
@@ -185,13 +186,7 @@ export default function CrmDashboardPage() {
           desc: a.subject || a.notes || 'Outreach & proposal discussion',
           done: a.status === 'COMPLETED'
         })));
-      } else {
-        setFollowups([
-          { id: '1', client: 'Apex Developments', type: 'CALL', time: 'Today, 2:30 PM', desc: 'Discuss BOQ revision & discount structure', done: false },
-          { id: '2', client: 'Metro Transit Hub', type: 'MEETING', time: 'Tomorrow', desc: 'Technical scope alignment conference', done: false },
-          { id: '3', client: 'Directorate of Roads', type: 'CALL', time: '15 Aug', desc: 'Follow up on asphalt tender quotation QT-2026-021', done: false }
-        ]);
-      }
+      } else setFollowups([]);
 
     } catch (err) {
       console.error('Error fetching CRM dashboard data:', err);
@@ -208,7 +203,7 @@ export default function CrmDashboardPage() {
     setFollowups(prev => prev.map(f => f.id === id ? { ...f, done: !f.done } : f));
   };
 
-  const targetProgress = Math.min(Math.round((totalSales / salesTarget) * 100), 100);
+  const targetProgress = salesTarget > 0 ? Math.min(Math.round((totalSales / salesTarget) * 100), 100) : 0;
 
   return (
     <div className="space-y-6 text-left animate-in fade-in duration-300">

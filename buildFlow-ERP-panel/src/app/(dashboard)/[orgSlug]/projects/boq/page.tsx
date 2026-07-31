@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fetchProjectOptions, persistSelectedProjectId, resolveSelectedProjectId, type ProjectOption } from '@/lib/project-flow';
+import { authFetch } from '@/lib/auth-fetch';
 
 interface BoqItem {
   id: string;
@@ -59,7 +60,7 @@ export default function BoqPage() {
         setItems([]);
         return;
       }
-      const res = await fetch(`/api/boq?projectId=${encodeURIComponent(selectedProjectId)}`);
+      const res = await authFetch(`/api/boq?projectId=${encodeURIComponent(selectedProjectId)}`);
       const contentType = res.headers.get('content-type');
       if (res.ok && contentType && contentType.includes('application/json')) {
         const json = await res.json();
@@ -107,12 +108,16 @@ export default function BoqPage() {
     setItems(prev => prev.map(item => item.id === id ? { ...item, status: stat } : item));
 
     try {
-      await fetch('/api/boq', {
+      const res = await authFetch('/api/boq', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, status: stat })
       });
-      fetchBoqs();
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        throw new Error(payload?.error?.message || 'Failed to update BOQ status');
+      }
+      await fetchBoqs();
     } catch (err) {
       console.error('Error updating BOQ status:', err);
     }
@@ -133,10 +138,14 @@ export default function BoqPage() {
   const handleAddItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItem.trim()) return;
+    if (!selectedProjectId) {
+      alert('Select a database project before adding BOQ items.');
+      return;
+    }
 
     try {
       const codePrefix = newCategory.toUpperCase().slice(0, 4);
-      const res = await fetch('/api/boq', {
+      const res = await authFetch('/api/boq', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -153,11 +162,15 @@ export default function BoqPage() {
           subcontractCost: 0
         })
       });
-      if (!res.ok) throw new Error('Failed to save BOQ item');
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        throw new Error(payload?.error?.message || 'Failed to save BOQ item');
+      }
       setModalOpen(false);
-      fetchBoqs();
+      await fetchBoqs();
     } catch (err) {
       console.error('Failed to save BOQ to database:', err);
+      alert(err instanceof Error ? err.message : 'Failed to save BOQ item');
     }
     
     // Reset form defaults

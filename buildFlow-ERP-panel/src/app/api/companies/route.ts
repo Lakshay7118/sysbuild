@@ -6,7 +6,6 @@ export async function GET(request: Request) {
     const res = await fetch(`${BACKEND_URL}/super-admin/tenants`, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
       },
       cache: 'no-store',
     });
@@ -29,7 +28,6 @@ export async function PATCH(request: Request) {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
       },
       body: JSON.stringify(body),
     });

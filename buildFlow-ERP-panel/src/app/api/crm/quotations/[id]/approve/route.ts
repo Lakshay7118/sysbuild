@@ -1,9 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
 export async function POST(
-  request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -15,26 +15,20 @@ export async function POST(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
       },
       body: JSON.stringify(body),
     });
 
-    if (res.ok) {
-      const data = await res.json();
-      return NextResponse.json(data);
+    const text = await res.text();
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json') && text) {
+      return NextResponse.json(JSON.parse(text), { status: res.status });
     }
 
-    const updatedStatus = body.action === 'APPROVE' ? 'APPROVED' : 'DECLINED';
-    return NextResponse.json({
-      success: true,
-      data: {
-        id,
-        status: updatedStatus,
-        adminNote: body.adminNote || 'Processed by Admin',
-        updatedAt: new Date().toISOString()
-      }
+    return new NextResponse(text, {
+      status: res.status,
+      headers: { 'content-type': contentType || 'text/plain' },
     });
   } catch (err: any) {
     return NextResponse.json(

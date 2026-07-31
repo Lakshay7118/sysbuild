@@ -3,9 +3,11 @@ import { BillingController } from './billing.controller';
 import { optionalAuth } from '../../shared/middlewares/auth.middleware';
 import { AppError } from '../../shared/utils/errors';
 import { Request, Response, NextFunction } from 'express';
+import { env } from '../../shared/config/env';
 
 // Super Admin guard middleware
 function requireSuperAdmin(req: Request, _res: Response, next: NextFunction) {
+  if (env.DISABLE_AUTH && env.NODE_ENV !== 'production') return next();
   if (!req.user) return next(AppError.unauthorized());
   if (!req.user.isSuperAdmin) return next(AppError.forbidden('Super Admin access required'));
   next();

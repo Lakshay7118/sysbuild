@@ -11,8 +11,6 @@ function storeSession(session: any) {
   const activeTenantId = session.activeTenantId || session.activeTenant?.id || '';
   const activeTenantSlug = session.activeTenant?.slug || session.tenants?.[0]?.slug || '';
 
-  localStorage.setItem('access_token', session.accessToken);
-  localStorage.setItem('refresh_token', session.refreshToken || '');
   localStorage.setItem('active_tenant_id', activeTenantId);
   localStorage.setItem('active_tenant_slug', activeTenantSlug);
   localStorage.setItem('buildflow_user', JSON.stringify({
@@ -24,7 +22,11 @@ function storeSession(session: any) {
   }));
 }
 
+<<<<<<< HEAD
 function LoginContent() {
+=======
+function ErpLoginContent() {
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -139,13 +141,13 @@ function LoginContent() {
         <div className="relative max-w-xl space-y-5">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-300">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            JWT tenant isolation active
+            Open testing mode active
           </div>
           <h1 className="text-4xl font-black leading-tight">
             Sign in once. Work inside the right company every time.
           </h1>
           <p className="text-sm leading-6 text-slate-300">
-            Approved company admins can use the credentials sent by email. The access token carries the organization context so backend requests stay scoped to that company.
+            Approved users can still sign in for navigation, but API requests are open while the full ERP flow is being tested.
           </p>
         </div>
 
@@ -156,7 +158,7 @@ function LoginContent() {
           </div>
           <div>
             <div className="font-black">Rotated</div>
-            <div className="text-slate-400">Refresh tokens</div>
+            <div className="text-slate-400">Open APIs</div>
           </div>
           <div>
             <div className="font-black">Guarded</div>
@@ -256,8 +258,13 @@ function LoginContent() {
 
 export default function ErpLoginPage() {
   return (
+<<<<<<< HEAD
     <Suspense fallback={null}>
       <LoginContent />
+=======
+    <Suspense fallback={<main className="min-h-screen bg-[#EDF2F9]" />}>
+      <ErpLoginContent />
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
     </Suspense>
   );
 }

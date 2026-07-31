@@ -10,7 +10,6 @@ export async function GET(request: Request) {
     const res = await fetch(targetUrl, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
       },
       cache: 'no-store',
@@ -69,7 +68,6 @@ export async function PATCH(request: Request) {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
       },
       body: JSON.stringify(updateData),

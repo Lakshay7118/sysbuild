@@ -45,6 +45,12 @@ model Tenant {
   expenses             Expense[]
   fuelLogs             FuelLog[]
   goodsReceipts        GoodsReceipt[]
+<<<<<<< HEAD
+=======
+  hrBankAccounts       HrBankAccount[]
+  hrBankTransactions   HrBankTransaction[]
+  hrLoans              HrLoan[]
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   inspections          Inspection[]
   inventoryItems       InventoryItem[]
   invoicePayments      InvoicePayment[]
@@ -54,6 +60,7 @@ model Tenant {
   notifications        Notification[]
   paymentLogs          PaymentLog[]
   paymentTransactions  PaymentTransaction[]
+  payrollSettings      PayrollSetting[]
   payrolls             Payroll[]
   projectMembers       ProjectMember[]
   projectMilestones    ProjectMilestone[]
@@ -88,12 +95,18 @@ model User {
   avatar              String?
   phone               String?
   isEmailVerified     Boolean           @default(false) @map("is_email_verified")
+<<<<<<< HEAD
+=======
+  emailVerified       Boolean           @default(false) @map("email_verified")
+  emailVerifiedAt     DateTime?         @map("email_verified_at")
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   isSuperAdmin        Boolean           @default(false) @map("is_super_admin")
   twoFactorEnabled    Boolean           @default(false) @map("two_factor_enabled")
   twoFactorSecret     String?           @map("two_factor_secret")
   status              String            @default("active")
   lastLoginAt         DateTime?         @map("last_login_at")
   lastLoginIp         String?           @map("last_login_ip")
+<<<<<<< HEAD
   createdAt           DateTime          @default(now()) @map("created_at")
   updatedAt           DateTime          @updatedAt @map("updated_at")
   deletedAt           DateTime?         @map("deleted_at")
@@ -105,6 +118,17 @@ model User {
   passwordChangedAt   DateTime?         @map("password_changed_at")
   refreshTokenVersion Int               @default(1) @map("refresh_token_version")
   updatedBy           String?           @map("updated_by")
+=======
+  passwordChangedAt   DateTime?         @map("password_changed_at")
+  failedLoginAttempts Int               @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?         @map("locked_until")
+  refreshTokenVersion Int               @default(1) @map("refresh_token_version")
+  createdBy           String?           @map("created_by")
+  updatedBy           String?           @map("updated_by")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  deletedAt           DateTime?         @map("deleted_at")
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   auditLogs           AuditLog[]
   crmActivities       CrmActivity[]
   ownedLeads          CrmLead[]         @relation("LeadOwner")
@@ -157,6 +181,10 @@ model Role {
   isSystem    Boolean      @default(false) @map("is_system")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
+<<<<<<< HEAD
+=======
+  employees   Employee[]
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantUsers TenantUser[]
 
@@ -573,6 +601,7 @@ model BoqItem {
 }
 
 model Department {
+<<<<<<< HEAD
   id           String        @id @default(cuid())
   tenantId     String        @map("tenant_id")
   name         String
@@ -583,6 +612,23 @@ model Department {
   designations Designation[]
   employees    Employee[]
   tenantUsers  TenantUser[]
+=======
+  id                  String        @id @default(cuid())
+  tenantId            String        @map("tenant_id")
+  name                String
+  code                String
+  description         String?
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+  offDays             Json          @default("[\"Sun\"]") @map("off_days")
+  paidLeavesPerCycle  Int           @default(1) @map("paid_leaves_per_cycle")
+  shortLeavesPerCycle Int           @default(2) @map("short_leaves_per_cycle")
+  shifts              Json          @default("[]")
+  tenant              Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  designations        Designation[]
+  employees           Employee[]
+  tenantUsers         TenantUser[]
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -607,6 +653,7 @@ model Designation {
 }
 
 model Employee {
+<<<<<<< HEAD
   id            String         @id @default(cuid())
   tenantId      String         @map("tenant_id")
   userId        String?        @unique @map("user_id")
@@ -630,6 +677,47 @@ model Employee {
   user          User?          @relation(fields: [userId], references: [id])
   leaves        LeaveRequest[]
   payrolls      Payroll[]
+=======
+  id               String              @id @default(cuid())
+  tenantId         String              @map("tenant_id")
+  userId           String?             @unique @map("user_id")
+  employeeCode     String              @map("employee_code")
+  name             String
+  email            String
+  phone            String?
+  departmentId     String              @map("department_id")
+  designationId    String?             @map("designation_id")
+  salary           Decimal             @default(0) @db.Decimal(15, 2)
+  joiningDate      DateTime            @map("joining_date")
+  exitDate         DateTime?           @map("exit_date")
+  status           String              @default("ACTIVE")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+  deletedAt        DateTime?           @map("deleted_at")
+  roleId           String?             @map("role_id")
+  salaryBasis      String              @default("MONTHLY") @map("salary_basis")
+  dailyWorkHours   Decimal             @default(8.0) @map("daily_work_hours") @db.Decimal(4, 2)
+  payrollCycle     String              @default("MONTHLY") @map("payroll_cycle")
+  country          String?
+  state            String?
+  city             String?
+  address          String?
+  bankName         String?             @map("bank_name")
+  accountNumber    String?             @map("account_number")
+  ifscCode         String?             @map("ifsc_code")
+  upiId            String?             @map("upi_id")
+  advanceBalance   Decimal             @default(0) @map("advance_balance") @db.Decimal(15, 2)
+  attendances      Attendance[]
+  department       Department          @relation(fields: [departmentId], references: [id])
+  designation      Designation?        @relation(fields: [designationId], references: [id])
+  role             Role?               @relation(fields: [roleId], references: [id])
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user             User?               @relation(fields: [userId], references: [id])
+  leaves           LeaveRequest[]
+  loans            HrLoan[]
+  payrolls         Payroll[]
+  bankTransactions HrBankTransaction[]
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
 
   @@unique([tenantId, employeeCode])
   @@index([tenantId])
@@ -638,6 +726,7 @@ model Employee {
 }
 
 model Attendance {
+<<<<<<< HEAD
   id          String    @id @default(cuid())
   tenantId    String    @map("tenant_id")
   employeeId  String    @map("employee_id")
@@ -651,6 +740,24 @@ model Attendance {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+=======
+  id             String    @id @default(cuid())
+  tenantId       String    @map("tenant_id")
+  employeeId     String    @map("employee_id")
+  date           DateTime  @db.Date
+  checkIn        DateTime? @map("check_in")
+  checkOut       DateTime? @map("check_out")
+  status         String    @default("PRESENT")
+  hoursWorked    Decimal?  @map("hours_worked") @db.Decimal(5, 2)
+  notes          String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  overtimeHours  Decimal   @default(0) @map("overtime_hours") @db.Decimal(5, 2)
+  overtimeAmount Decimal   @default(0) @map("overtime_amount") @db.Decimal(15, 2)
+  fineAmount     Decimal   @default(0) @map("fine_amount") @db.Decimal(15, 2)
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
 
   @@unique([employeeId, date])
   @@index([tenantId])
@@ -682,6 +789,7 @@ model LeaveRequest {
 }
 
 model Payroll {
+<<<<<<< HEAD
   id          String    @id @default(cuid())
   tenantId    String    @map("tenant_id")
   employeeId  String    @map("employee_id")
@@ -697,12 +805,138 @@ model Payroll {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+=======
+  id                    String              @id @default(cuid())
+  tenantId              String              @map("tenant_id")
+  employeeId            String              @map("employee_id")
+  month                 Int
+  year                  Int
+  basicSalary           Decimal             @map("basic_salary") @db.Decimal(15, 2)
+  allowances            Decimal             @default(0) @db.Decimal(15, 2)
+  deductions            Decimal             @default(0) @db.Decimal(15, 2)
+  presentDays           Int                 @default(0) @map("present_days")
+  absentDays            Int                 @default(0) @map("absent_days")
+  halfDays              Int                 @default(0) @map("half_days")
+  paidLeaves            Int                 @default(0) @map("paid_leaves")
+  weeklyOffs            Int                 @default(0) @map("weekly_offs")
+  unpaidLeaves          Int                 @default(0) @map("unpaid_leaves")
+  overtimeAmount        Decimal             @default(0) @map("overtime_amount") @db.Decimal(15, 2)
+  fineDeductions        Decimal             @default(0) @map("fine_deductions") @db.Decimal(15, 2)
+  paidLeaveDeductions   Decimal             @default(0) @map("paid_leave_deductions") @db.Decimal(15, 2)
+  absentDeductionTotal  Decimal             @default(0) @map("absent_deduction_total") @db.Decimal(15, 2)
+  halfDayDeductionTotal Decimal             @default(0) @map("half_day_deduction_total") @db.Decimal(15, 2)
+  unpaidLeaveDeductionTotal Decimal         @default(0) @map("unpaid_leave_deduction_total") @db.Decimal(15, 2)
+  otherDeductions       Decimal             @default(0) @map("other_deductions") @db.Decimal(15, 2)
+  advanceDeducted       Decimal             @default(0) @map("advance_deducted") @db.Decimal(15, 2)
+  hasDeductionOverflow  Boolean             @default(false) @map("has_deduction_overflow")
+  netSalary             Decimal             @map("net_salary") @db.Decimal(15, 2)
+  status                String              @default("DRAFT")
+  paidAt                DateTime?           @map("paid_at")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+  bankAccountId         String?             @map("bank_account_id")
+  bankAccount           HrBankAccount?      @relation(fields: [bankAccountId], references: [id])
+  employee              Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bankTransactions      HrBankTransaction[]
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
 
   @@unique([employeeId, month, year])
   @@index([tenantId])
   @@map("payrolls")
 }
 
+<<<<<<< HEAD
+=======
+model HrBankAccount {
+  id            String              @id @default(cuid())
+  tenantId      String              @map("tenant_id")
+  accountName   String              @map("account_name")
+  bankName      String              @map("bank_name")
+  accountNumber String              @map("account_number")
+  ifscCode      String?             @map("ifsc_code")
+  balance       Decimal             @default(0) @db.Decimal(15, 2)
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payrolls      Payroll[]
+  transactions  HrBankTransaction[]
+  loans         HrLoan[]
+
+  @@index([tenantId])
+  @@map("hr_bank_accounts")
+}
+
+model HrBankTransaction {
+  id              String   @id @default(cuid())
+  tenantId        String   @map("tenant_id")
+  bankAccountId   String   @map("bank_account_id")
+  employeeId      String?  @map("employee_id")
+  payrollId       String?  @map("payroll_id")
+  loanId          String?  @map("loan_id")
+  partyName       String   @map("party_name")
+  details         String
+  subDetails      String?  @map("sub_details")
+  type            String // IN, OUT
+  category        String? // BANK_DEPOSIT, SALARY_PAYMENT, ADVANCE_PAYMENT
+  amount          Decimal  @db.Decimal(15, 2)
+  balanceAfter    Decimal  @map("balance_after") @db.Decimal(15, 2)
+  transactionDate DateTime @default(now()) @map("transaction_date")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bankAccount HrBankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  employee    Employee?     @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  payroll     Payroll?      @relation(fields: [payrollId], references: [id], onDelete: SetNull)
+  loan        HrLoan?       @relation(fields: [loanId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([bankAccountId])
+  @@index([employeeId])
+  @@map("hr_bank_transactions")
+}
+
+model HrLoan {
+  id                 String              @id @default(cuid())
+  tenantId           String              @map("tenant_id")
+  employeeId         String              @map("employee_id")
+  bankAccountId      String              @map("bank_account_id")
+  totalAmount        Decimal             @map("total_amount") @db.Decimal(15, 2)
+  outstandingBalance Decimal             @map("outstanding_balance") @db.Decimal(15, 2)
+  monthlyEmi         Decimal             @map("monthly_emi") @db.Decimal(15, 2)
+  status             String              @default("ACTIVE")
+  issuedAt           DateTime            @default(now()) @map("issued_at")
+  closedAt           DateTime?           @map("closed_at")
+  notes              String?
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee           Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  bankAccount        HrBankAccount       @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  transactions       HrBankTransaction[]
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@index([bankAccountId])
+  @@map("hr_loans")
+}
+
+model PayrollSetting {
+  id                                String   @id @default(cuid())
+  tenantId                          String   @map("tenant_id")
+  defaultAbsentDeductionAmount      Decimal  @default(0) @map("default_absent_deduction_amount") @db.Decimal(15, 2)
+  defaultHalfDayDeductionAmount     Decimal  @default(0) @map("default_half_day_deduction_amount") @db.Decimal(15, 2)
+  defaultUnpaidLeaveDeductionAmount Decimal  @default(0) @map("default_unpaid_leave_deduction_amount") @db.Decimal(15, 2)
+  createdAt                         DateTime @default(now()) @map("created_at")
+  updatedAt                         DateTime @updatedAt @map("updated_at")
+  tenant                            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId])
+  @@map("payroll_settings")
+}
+
+>>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
 model Account {
   id        String   @id @default(cuid())
   tenantId  String   @map("tenant_id")

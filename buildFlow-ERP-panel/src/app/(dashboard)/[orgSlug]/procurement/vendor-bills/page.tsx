@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import {
   Receipt, Plus, Check, X, CreditCard, Calendar, Building, Eye, AlertCircle, RefreshCw
 } from 'lucide-react';
@@ -39,8 +40,8 @@ export default function VendorBillsPage() {
     try {
       setIsLoading(true);
       const [billRes, poRes] = await Promise.all([
-        fetch('/api/procurement/bills'),
-        fetch('/api/procurement/orders'),
+        authFetch('/api/procurement/bills'),
+        authFetch('/api/procurement/orders'),
       ]);
 
       const billJson = billRes.ok ? await billRes.json() : [];
@@ -100,7 +101,7 @@ export default function VendorBillsPage() {
       const selectedPo = purchaseOrderOptions.find(po => po.poNumber === form.poNumber);
 
       if (selectedPo?.vendorId) {
-        await fetch('/api/procurement/bills', {
+        await authFetch('/api/procurement/bills', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

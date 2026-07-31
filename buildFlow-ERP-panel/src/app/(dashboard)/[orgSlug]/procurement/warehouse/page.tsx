@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   Building, ChevronRight, X, ArrowLeftRight, Plus, RefreshCw, Warehouse as WarehouseIcon, Pencil
 } from 'lucide-react';
@@ -69,8 +70,8 @@ export default function WarehousePage() {
     try {
       setIsLoading(true);
       const [wRes, rRes] = await Promise.all([
-        fetch('/api/procurement/warehouses'),
-        fetch('/api/procurement/receipts')
+        authFetch('/api/procurement/warehouses'),
+        authFetch('/api/procurement/receipts')
       ]);
 
       const wJson = wRes.ok ? await wRes.json() : [];
@@ -214,7 +215,7 @@ export default function WarehousePage() {
 
     try {
       const codeStr = `WH-${newDepotName.trim().replace(/[^a-zA-Z]/g, '').substring(0, 6).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
-      await fetch('/api/procurement/warehouses', {
+      await authFetch('/api/procurement/warehouses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

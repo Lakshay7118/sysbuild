@@ -13,6 +13,7 @@ import {
   createBankSchema,
   depositBankSchema,
   employeePaymentSchema,
+  createLoanSchema,
 } from './hr.schema';
 
 export class HrController {
@@ -209,7 +210,37 @@ export class HrController {
     }
   }
 
+  static async payPayroll(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { bankAccountId, details } = req.body;
+      const result = await HrService.payPayroll(req.tenantId!, req.params.id as string, bankAccountId, details);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   // Banks & Advances (Cash & Bank)
+  static async listLoans(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { employeeId } = req.query as any;
+      const data = await HrService.listLoans(req.tenantId!, employeeId as string);
+      return sendSuccess(res, data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async issueLoan(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = createLoanSchema.parse(req.body);
+      const result = await HrService.issueLoan(req.tenantId!, data);
+      return sendCreated(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async listBankAccounts(req: Request, res: Response, next: NextFunction) {
     try {
       const data = await HrService.listBankAccounts(req.tenantId!);

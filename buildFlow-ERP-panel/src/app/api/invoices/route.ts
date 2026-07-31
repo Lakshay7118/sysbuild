@@ -8,7 +8,6 @@ export async function GET(request: Request) {
     const res = await fetch(`${BACKEND_URL}/finance/invoices`, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || companyId,
       },
       cache: 'no-store',

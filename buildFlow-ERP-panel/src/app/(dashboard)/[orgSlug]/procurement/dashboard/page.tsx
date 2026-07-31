@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import {
   ClipboardList, ShoppingCart, PackageCheck, Receipt, TrendingUp,
   Building, Truck, BarChart3, RefreshCw
@@ -61,12 +62,12 @@ export default function ProcurementDashboardPage() {
     try {
       setIsLoading(true);
       const [dashboardRes, requestsRes, ordersRes, receiptsRes, billsRes, vendorsRes] = await Promise.all([
-        fetch('/api/procurement/dashboard'),
-        fetch('/api/procurement'),
-        fetch('/api/procurement/orders'),
-        fetch('/api/procurement/receipts'),
-        fetch('/api/procurement/bills'),
-        fetch('/api/procurement/vendors'),
+        authFetch('/api/procurement/dashboard'),
+        authFetch('/api/procurement'),
+        authFetch('/api/procurement/orders'),
+        authFetch('/api/procurement/receipts'),
+        authFetch('/api/procurement/bills'),
+        authFetch('/api/procurement/vendors'),
       ]);
 
       const dashboardJson = dashboardRes.ok ? await dashboardRes.json() : {};

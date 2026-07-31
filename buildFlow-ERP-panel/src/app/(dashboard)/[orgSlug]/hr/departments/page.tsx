@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { HrSubmoduleNav } from '@/components/hr/hr-submodule-nav';
 import { Plus, Edit2, Trash2, Clock, Calendar, CheckCircle2, ShieldCheck, Building2 } from 'lucide-react';
@@ -71,6 +71,7 @@ const INITIAL_DEPARTMENTS: DepartmentItem[] = [
 export default function DepartmentsSubmodulePage() {
   const [departments, setDepartments] = useState<DepartmentItem[]>(INITIAL_DEPARTMENTS);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   // Form State
   const [name, setName] = useState('');
@@ -84,6 +85,36 @@ export default function DepartmentsSubmodulePage() {
   const [shifts, setShifts] = useState<Shift[]>([
     { name: 'Shift 1', startTime: '09:30', endTime: '18:30', breakHours: 1, workHours: 8 },
   ]);
+
+  useEffect(() => {
+    let isMounted = true;
+    setLoading(true);
+    fetch('/api/hr/departments')
+      .then((res) => res.json())
+      .then((payload) => {
+        const rows = Array.isArray(payload?.data) ? payload.data : [];
+        if (isMounted && rows.length > 0) {
+          setDepartments(rows.map((dept: any) => ({
+            id: dept.id,
+            name: dept.name,
+            code: dept.code,
+            description: dept.description || '',
+            offDays: Array.isArray(dept.offDays) ? dept.offDays : ['Sun'],
+            paidLeavesPerCycle: Number(dept.paidLeavesPerCycle ?? 1),
+            shortLeavesPerCycle: Number(dept.shortLeavesPerCycle ?? 2),
+            shifts: Array.isArray(dept.shifts) ? dept.shifts : [],
+          })));
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleAddShift = () => {
     setShifts((prev) => [
@@ -102,11 +133,11 @@ export default function DepartmentsSubmodulePage() {
     setShifts((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !code) return;
 
-    const newDept: DepartmentItem = {
+    const draftDept: DepartmentItem = {
       id: `dept-${Date.now()}`,
       name,
       code: code.toUpperCase(),
@@ -117,7 +148,25 @@ export default function DepartmentsSubmodulePage() {
       shifts,
     };
 
-    setDepartments((prev) => [...prev, newDept]);
+    const response = await fetch('/api/hr/departments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draftDept),
+    });
+    const payload = await response.json();
+    const newDept = payload?.data || draftDept;
+
+    if (!response.ok) {
+      alert(payload?.error?.message || 'Failed to create department');
+      return;
+    }
+
+    setDepartments((prev) => [...prev, {
+      ...draftDept,
+      ...newDept,
+      offDays: Array.isArray(newDept.offDays) ? newDept.offDays : draftDept.offDays,
+      shifts: Array.isArray(newDept.shifts) ? newDept.shifts : draftDept.shifts,
+    }]);
     setShowAddModal(false);
 
     // Reset Form
@@ -130,8 +179,14 @@ export default function DepartmentsSubmodulePage() {
     setShifts([{ name: 'Shift 1', startTime: '09:30', endTime: '18:30', breakHours: 1, workHours: 8 }]);
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this department?')) {
+      const response = await fetch(`/api/hr/departments/${id}`, { method: 'DELETE' });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        alert(payload?.error?.message || 'Failed to delete department');
+        return;
+      }
       setDepartments((prev) => prev.filter((d) => d.id !== id));
     }
   };
@@ -143,6 +198,7 @@ export default function DepartmentsSubmodulePage() {
         <div>
           <h2 className="text-xl font-extrabold text-foreground">Departments</h2>
           <p className="text-xs text-muted-foreground">Manage departments, weekly offs, leave policy, and shift timings.</p>
+          {loading ? <p className="text-[11px] font-bold text-teal-600 mt-1">Syncing HR policies...</p> : null}
         </div>
         <button
           onClick={() => setShowAddModal(true)}

@@ -7,6 +7,7 @@ export interface AccessTokenPayload {
   email: string;
   tenantId?: string;
   role?: string;
+  permissions?: string[];
   isSuperAdmin: boolean;
 }
 

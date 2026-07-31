@@ -4,7 +4,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ path: s
   const { path } = await context.params;
   const pathStr = path ? path.join('/') : '';
   const { searchParams } = new URL(req.url);
-  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
 
   const backendRes = await fetch(`${BACKEND_URL}/api/v1/super-admin/website-pages/${pathStr}?${searchParams.toString()}`, {
     method: 'GET',
@@ -20,7 +20,7 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ path: s
   const { path } = await context.params;
   const pathStr = path ? path.join('/') : '';
   const body = await req.json();
-  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
 
   const backendRes = await fetch(`${BACKEND_URL}/api/v1/super-admin/website-pages/${pathStr}`, {
     method: 'PUT',
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ path: 
   const { path } = await context.params;
   const pathStr = path ? path.join('/') : '';
   const body = await req.json();
-  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
 
   const backendRes = await fetch(`${BACKEND_URL}/api/v1/super-admin/website-pages/${pathStr}`, {
     method: 'POST',

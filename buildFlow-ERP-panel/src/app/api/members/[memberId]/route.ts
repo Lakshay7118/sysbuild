@@ -12,7 +12,6 @@ export async function PATCH(
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
       },
       body: JSON.stringify(body),
@@ -37,7 +36,6 @@ export async function DELETE(
     const res = await fetch(`${BACKEND_URL}/admin/users/${memberId}`, {
       method: 'DELETE',
       headers: {
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
       },
     });

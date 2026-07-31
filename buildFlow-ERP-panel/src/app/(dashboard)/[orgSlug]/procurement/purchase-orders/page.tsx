@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
+import { authFetch } from '@/lib/auth-fetch';
 
 interface PaymentTerms {
   advancePct: number;
@@ -97,7 +98,7 @@ export default function PurchaseOrdersPage() {
     }));
 
     try {
-      await fetch('/api/procurement/orders', {
+      await authFetch('/api/procurement/orders', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -118,7 +119,7 @@ export default function PurchaseOrdersPage() {
   // Auto pre-fill from query params if converted from PR or Quotation
   const fetchOrders = async () => {
     try {
-      const res = await fetch('/api/procurement/orders');
+      const res = await authFetch('/api/procurement/orders');
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);
@@ -141,7 +142,7 @@ export default function PurchaseOrdersPage() {
   };
   const fetchVendorsFromDb = async () => {
     try {
-      const res = await fetch('/api/procurement/vendors');
+      const res = await authFetch('/api/procurement/vendors');
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);
@@ -197,13 +198,13 @@ export default function PurchaseOrdersPage() {
 
     try {
       // First find or create vendor
-      const vRes = await fetch('/api/procurement/vendors');
+      const vRes = await authFetch('/api/procurement/vendors');
       const vJson = await vRes.json();
       const vList = Array.isArray(vJson) ? vJson : (vJson?.data || []);
       let targetVendor = vList.find((v: any) => v.name.toLowerCase() === vendorName.toLowerCase());
 
       if (!targetVendor) {
-        const createVRes = await fetch('/api/procurement/vendors', {
+        const createVRes = await authFetch('/api/procurement/vendors', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: vendorName, category: 'General Supplier' })
@@ -213,7 +214,7 @@ export default function PurchaseOrdersPage() {
       }
 
       if (targetVendor?.id) {
-        const res = await fetch('/api/procurement/orders', {
+        const res = await authFetch('/api/procurement/orders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -239,7 +240,7 @@ export default function PurchaseOrdersPage() {
 
     const trimmed = newVendorName.trim();
     try {
-      const res = await fetch('/api/procurement/vendors', {
+      const res = await authFetch('/api/procurement/vendors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: trimmed, category: 'General Supplier' })

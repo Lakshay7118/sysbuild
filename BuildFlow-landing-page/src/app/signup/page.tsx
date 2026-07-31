@@ -3,8 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Building2, Lock, ShieldCheck, Mail, ArrowRight, 
+import {
+  Building2, Lock, ShieldCheck, Mail, ArrowRight,
   Terminal, Globe, Sparkles, Phone, User, CheckCircle2, RefreshCw, Calendar
 } from 'lucide-react';
 
@@ -136,17 +136,17 @@ export default function SignupPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row relative overflow-hidden font-sans">
-      
+
       {/* LEFT SIDE PANEL (40% width) */}
       <div className="lg:w-[40%] text-white p-8 md:p-12 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-950">
-        
+
         {/* Background Image with soft dark overlay */}
-        <div 
+        <div
           className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-all filter brightness-[0.35] saturate-[0.85] pointer-events-none z-0"
           style={{ backgroundImage: `url('https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=1600')` }}
         />
         <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[1px] pointer-events-none z-0" />
-        
+
         {/* Blueprint dot pattern overlay */}
         <div className="absolute inset-0 bg-dot-pattern opacity-10 pointer-events-none z-0" />
         <div className="absolute top-1/4 right-0 w-[400px] h-[400px] bg-blue-500/10 rounded-full blur-[100px] pointer-events-none z-0" />
@@ -211,10 +211,10 @@ export default function SignupPage() {
       {/* RIGHT SIDE PANEL (60% width) */}
       <div className="flex-1 flex items-center justify-center p-6 md:p-12 relative overflow-hidden bg-dot-pattern bg-slate-50/50">
         <div className="absolute inset-0 bg-gradient-to-tr from-white/90 via-transparent to-slate-100 pointer-events-none" />
-        
+
         <div className="w-full max-w-[540px] bg-white border border-slate-200/80 rounded-3xl p-8 shadow-xl shadow-slate-200/40 relative z-10">
           <AnimatePresence mode="wait">
-            
+
             {/* Step 1: Sign Up Form */}
             {step === 'form' && (
               <motion.div
@@ -363,18 +363,17 @@ export default function SignupPage() {
                         />
                         <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                       </div>
-                      
+
                       {/* Password strength visual indicator */}
                       {password.length > 0 && (
                         <div className="flex gap-1 pt-1 h-1">
                           {[1, 2, 3, 4].map((s) => (
-                            <div 
-                              key={s} 
-                              className={`flex-1 rounded-full h-full transition-all duration-300 ${
-                                s <= passwordStrength 
-                                  ? passwordStrength <= 2 ? 'bg-amber-500' : 'bg-emerald-500'
-                                  : 'bg-slate-100'
-                              }`} 
+                            <div
+                              key={s}
+                              className={`flex-1 rounded-full h-full transition-all duration-300 ${s <= passwordStrength
+                                ? passwordStrength <= 2 ? 'bg-amber-500' : 'bg-emerald-500'
+                                : 'bg-slate-100'
+                                }`}
                             />
                           ))}
                         </div>

@@ -7,6 +7,7 @@ import {
   Plus, Check, X, ClipboardList, AlertCircle, ShoppingCart, User, Archive, Layers, ShieldCheck, RefreshCw, Search, Filter, Pencil
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 
 import { useParams, useRouter } from 'next/navigation';
 
@@ -32,6 +33,7 @@ interface ApprovedBoqOption {
   approvedQty: number;
   usedQty: number;
   projectId?: string;
+  projectName?: string;
 }
 
 export default function PurchaseRequestsPage() {
@@ -97,7 +99,7 @@ export default function PurchaseRequestsPage() {
     }));
 
     try {
-      await fetch('/api/procurement', {
+      await authFetch('/api/procurement', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -121,8 +123,8 @@ export default function PurchaseRequestsPage() {
     try {
       setIsLoading(true);
       const [reqRes, boqRes] = await Promise.all([
-        fetch('/api/procurement'),
-        fetch('/api/boq')
+        authFetch('/api/procurement'),
+        authFetch('/api/boq')
       ]);
 
       const reqJson = await reqRes.json();
@@ -164,11 +166,14 @@ export default function PurchaseRequestsPage() {
               rate: Number(b.rate) || 0,
               approvedQty: Number(b.quantity) || 0,
               usedQty: used,
-              projectId: b.projectId
+              projectId: b.projectId,
+              projectName: b.project?.name || ''
             };
           });
 
         setApprovedBoqs(approvedOnly);
+      } else {
+        setApprovedBoqs([]);
       }
     } catch (err) {
       console.error('Error fetching procurement database data:', err);
@@ -190,6 +195,7 @@ export default function PurchaseRequestsPage() {
     if (boq) {
       setItem(boq.description);
       setUnit(boq.unit);
+      setProject(boq.projectName || boq.projectId || '');
       const remainingQty = boq.approvedQty - boq.usedQty;
       const initialQty = Math.max(1, Math.min(10, remainingQty));
       setQuantity(initialQty);
@@ -242,10 +248,11 @@ export default function PurchaseRequestsPage() {
     setModalOpen(false);
 
     try {
-      const res = await fetch('/api/procurement', {
+      const res = await authFetch('/api/procurement', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          projectId: boq?.projectId || undefined,
           boqItemId: selectedBoqId || undefined,
           itemName: item,
           quantity: Number(quantity),
@@ -271,7 +278,7 @@ export default function PurchaseRequestsPage() {
     setRequests(prev => prev.map(r => r.id === id ? { ...r, status } : r));
 
     try {
-      await fetch('/api/procurement', {
+      await authFetch('/api/procurement', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, status })
@@ -287,7 +294,7 @@ export default function PurchaseRequestsPage() {
       setIsLoading(true);
 
       // Find or create default vendor in DB
-      const vRes = await fetch('/api/procurement/vendors');
+      const vRes = await authFetch('/api/procurement/vendors');
       const vJson = await vRes.json();
       const vList = Array.isArray(vJson) ? vJson : (vJson?.data || []);
       const targetVendor = vList[0];
@@ -297,7 +304,7 @@ export default function PurchaseRequestsPage() {
         return;
       }
 
-      await fetch('/api/procurement/orders', {
+      await authFetch('/api/procurement/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -309,7 +316,7 @@ export default function PurchaseRequestsPage() {
       });
 
       // Update PR status in DB and UI
-      await fetch('/api/procurement', {
+      await authFetch('/api/procurement', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: req.id, status: 'ORDERED' })

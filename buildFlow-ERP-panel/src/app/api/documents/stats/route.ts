@@ -8,7 +8,6 @@ export async function GET(request: Request) {
     const res = await fetch(`${BACKEND_URL}/documents/stats`, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
       },
       cache: 'no-store',

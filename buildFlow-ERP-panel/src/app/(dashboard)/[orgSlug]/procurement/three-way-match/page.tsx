@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useParams, useRouter } from 'next/navigation';
+import { authFetch } from '@/lib/auth-fetch';
 
 interface ThreeWayMatchItem {
   id: string;
@@ -44,9 +45,9 @@ export default function ThreeWayMatchPage() {
     try {
       setIsLoading(true);
       const [poRes, recRes, billRes] = await Promise.all([
-        fetch('/api/procurement/orders'),
-        fetch('/api/procurement/receipts'),
-        fetch('/api/procurement/bills')
+        authFetch('/api/procurement/orders'),
+        authFetch('/api/procurement/receipts'),
+        authFetch('/api/procurement/bills')
       ]);
 
       const poJson = poRes.ok ? await poRes.json() : [];

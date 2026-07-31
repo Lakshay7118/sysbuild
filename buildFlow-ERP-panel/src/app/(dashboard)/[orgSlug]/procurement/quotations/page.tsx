@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import {
   FileText, Plus, CheckCircle2, Award, ShoppingCart, Calendar, Building, X, ChevronRight, RefreshCw
 } from 'lucide-react';
@@ -49,7 +50,7 @@ export default function SupplierQuotationsPage() {
   const fetchVendorsFromDb = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/procurement/vendors');
+      const res = await authFetch('/api/procurement/vendors');
       if (res.ok) {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);

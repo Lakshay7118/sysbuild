@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   Calendar, Clock, User, Plus, Search, Video, 
   Trash2, Edit, CheckCircle, ExternalLink, ShieldAlert, X, Copy, Users, Save 
@@ -18,12 +19,12 @@ interface Meeting {
 }
 
 const AVAILABLE_MEMBERS = [
-  'Alex Vance (Project Manager)',
-  'Sarah Connor (Sales Executive)',
-  'Michael Chen (Structural Lead)',
-  'Robert Dow (Site Engineer)',
-  'Jessica Alba (Commercial Director)',
-  'David Miller (Procurement Head)'
+  'Company Admin',
+  'CRM Manager',
+  'Sales Executive',
+  'Project Manager',
+  'Commercial Manager',
+  'Site Engineer'
 ];
 
 export default function MeetingsPage() {
@@ -38,7 +39,7 @@ export default function MeetingsPage() {
   const [contactName, setContactName] = useState('');
   const [dueDate, setDueDate] = useState(new Date().toISOString().split('T')[0]);
   const [dueTime, setDueTime] = useState('14:30');
-  const [selectedMembers, setSelectedMembers] = useState<string[]>(['Sarah Connor (Sales Executive)']);
+  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
 
   // Edit Meeting / Manage Members Modal State
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -57,14 +58,14 @@ export default function MeetingsPage() {
   const fetchMeetings = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/crm/meetings');
+      const res = await authFetch('/api/crm/meetings');
       const json = await res.json();
       if (json && json.success && Array.isArray(json.data)) {
         const mapped = json.data.map((item: any) => {
           const desc = item.description || '';
-          let contact = item.contactName || 'Client Contact';
+          let contact = item.contactName || '';
           let meet = item.meetLink || '';
-          let members = item.members || ['Sarah Connor (Sales Executive)'];
+          let members = item.members || [];
 
           if (desc.includes('Client Contact:')) {
             const parts = desc.split('|').map((p: string) => p.trim());
@@ -79,34 +80,15 @@ export default function MeetingsPage() {
             id: item.id,
             subject: item.subject || 'Client Meeting',
             contactName: contact,
-            meetLink: meet || 'https://meet.google.com/apx-strc-mty',
-            members: Array.isArray(members) && members.length > 0 ? members : ['Sarah Connor (Sales Executive)'],
+            meetLink: meet,
+            members: Array.isArray(members) ? members.filter(Boolean) : [],
             dueDate: item.dueDate ? new Date(item.dueDate).toISOString() : new Date().toISOString(),
             status: item.status || 'SCHEDULED'
           };
         });
         setMeetings(mapped);
       } else {
-        setMeetings([
-          {
-            id: 'm-1',
-            subject: 'Commercial Terms & Site Structural Audit',
-            contactName: 'Alex Vance',
-            meetLink: 'https://meet.google.com/apx-strc-mty',
-            members: ['Sarah Connor (Sales Executive)', 'Michael Chen (Structural Lead)'],
-            dueDate: new Date(Date.now() + 86400000).toISOString(),
-            status: 'SCHEDULED'
-          },
-          {
-            id: 'm-2',
-            subject: 'Metro Infrastructure Final Scope Review',
-            contactName: 'Sarah Jenkins',
-            meetLink: 'https://meet.google.com/mtr-audt-rvw',
-            members: ['Alex Vance (Project Manager)', 'Robert Dow (Site Engineer)'],
-            dueDate: new Date(Date.now() - 3600000 * 4).toISOString(),
-            status: 'COMPLETED'
-          }
-        ]);
+        setMeetings([]);
       }
     } catch (err) {
       console.error('Failed to fetch meetings:', err);
@@ -134,7 +116,7 @@ export default function MeetingsPage() {
     };
 
     try {
-      const res = await fetch('/api/crm/meetings', {
+      const res = await authFetch('/api/crm/meetings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newMeetingData)
@@ -142,22 +124,11 @@ export default function MeetingsPage() {
 
       if (res.ok) {
         alert(`Google Meet created successfully!\nLink: ${generatedMeetLink}`);
-        setMeetings(prev => [
-          {
-            id: `m-${Date.now()}`,
-            subject,
-            contactName,
-            meetLink: generatedMeetLink,
-            members: selectedMembers,
-            dueDate: new Date(`${dueDate}T${dueTime}:00`).toISOString(),
-            status: 'SCHEDULED'
-          },
-          ...prev
-        ]);
-        fetchMeetings();
+        await fetchMeetings();
         setModalOpen(false);
         setSubject('');
         setContactName('');
+        setSelectedMembers([]);
       } else {
         alert('Failed to save meeting in database');
       }
@@ -193,7 +164,7 @@ export default function MeetingsPage() {
     };
 
     try {
-      const res = await fetch(`/api/crm/meetings?id=${editingMeeting.id}`, {
+      const res = await authFetch(`/api/crm/meetings?id=${editingMeeting.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updatedData)
@@ -218,7 +189,7 @@ export default function MeetingsPage() {
     if (confirm('Are you sure you want to cancel and delete this meeting?')) {
       try {
         setMeetings(prev => prev.filter(m => m.id !== id));
-        const res = await fetch(`/api/crm/meetings?id=${id}`, { method: 'DELETE' });
+        const res = await authFetch(`/api/crm/meetings?id=${id}`, { method: 'DELETE' });
         if (res.ok) {
           fetchMeetings();
         } else {

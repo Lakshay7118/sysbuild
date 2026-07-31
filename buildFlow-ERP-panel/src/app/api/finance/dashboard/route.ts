@@ -9,7 +9,6 @@ export async function GET(request: Request) {
     const res = await fetch(`${BACKEND_URL}/finance/dashboard`, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': tenantId,
       },
       cache: 'no-store',

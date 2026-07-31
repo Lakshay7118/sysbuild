@@ -1,3 +1,5 @@
+import { authFetch } from './auth-fetch';
+
 export interface ProjectOption {
   id: string;
   name: string;
@@ -6,7 +8,7 @@ export interface ProjectOption {
 }
 
 export async function fetchProjectOptions(): Promise<ProjectOption[]> {
-  const res = await fetch('/api/projects', { cache: 'no-store' });
+  const res = await authFetch('/api/projects', { cache: 'no-store' });
   const json = await res.json();
 
   if (!json?.success || !Array.isArray(json.data)) {

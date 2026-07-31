@@ -12,7 +12,6 @@ export class ApiError extends Error {
 }
 
 interface RequestOpts extends RequestInit {
-  token?: string;
   orgId?: string;
   tenantId?: string;
 }
@@ -34,12 +33,7 @@ class ApiClient {
       headers.set('Content-Type', 'application/json');
     }
 
-    const token = opts.token || (typeof window !== 'undefined' ? localStorage.getItem('access_token') : undefined);
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
-    }
-
-    const tenantId = opts.tenantId || opts.orgId || (typeof window !== 'undefined' ? localStorage.getItem('active_tenant_id') : undefined);
+    const tenantId = opts.tenantId || opts.orgId;
     if (tenantId) {
       headers.set('x-tenant-id', tenantId);
       headers.set('x-org-id', tenantId);

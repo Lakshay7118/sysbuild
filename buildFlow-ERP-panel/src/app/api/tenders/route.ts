@@ -18,7 +18,6 @@ export async function GET(request: Request) {
     const res = await fetch(`${BACKEND_URL}/projects/${projectId}/tenders`, {
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
       },
       cache: 'no-store',
@@ -50,7 +49,6 @@ export async function POST(request: Request) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
       },
       body: JSON.stringify(body),
@@ -82,7 +80,6 @@ export async function PATCH(request: Request) {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
       },
       body: JSON.stringify(updateData),

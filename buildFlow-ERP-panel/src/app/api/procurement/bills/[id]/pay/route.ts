@@ -1,30 +1,10 @@
-import { NextResponse } from 'next/server';
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+import { NextRequest } from 'next/server';
+import { proxyBackend } from '../../../_proxy';
 
 export async function PATCH(
-  request: Request,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  try {
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
-    const { id } = await context.params;
-
-    const res = await fetch(`${BACKEND_URL}/procurement/bills/${id}/pay`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
-        'x-tenant-id': tenantId,
-      },
-    });
-
-    const data = await res.json();
-    return NextResponse.json(data, { status: res.status });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to pay vendor bill' } },
-      { status: 500 }
-    );
-  }
+  const { id } = await context.params;
+  return proxyBackend(request, `procurement/bills/${id}/pay`);
 }

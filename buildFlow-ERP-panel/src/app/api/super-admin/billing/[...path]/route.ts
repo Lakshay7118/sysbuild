@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
-type RouteParams = { params: Promise<{ path: string[] }> | { path: string[] } };
+type RouteParams = { params: Promise<{ path: string[] }> };
 
 export async function GET(req: NextRequest, props: RouteParams) {
   const params = await props.params;
@@ -26,16 +26,7 @@ async function proxy(req: NextRequest, pathSegments: string[], method: string) {
     const subPath = pathSegments.join('/');
     const searchParams = req.nextUrl.searchParams.toString();
     const url = `${BACKEND_URL}/super-admin/billing/${subPath}${searchParams ? `?${searchParams}` : ''}`;
-
-    const authHeader = req.headers.get('authorization');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (authHeader) headers['Authorization'] = authHeader;
-
-    // Forward cookie-based token if present
-    const cookieToken = req.cookies.get('access_token')?.value;
-    if (cookieToken && !authHeader) {
-      headers['Authorization'] = `Bearer ${cookieToken}`;
-    }
 
     let body: string | undefined;
     if (method !== 'GET' && method !== 'DELETE') {

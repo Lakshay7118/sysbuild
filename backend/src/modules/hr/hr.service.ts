@@ -1,7 +1,47 @@
 import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
+import { hashPassword } from '../../shared/utils/hashing';
+import { generateRandomToken } from '../../shared/utils/jwt';
 
 export class HrService {
+  private static splitName(name: string) {
+    const parts = name.trim().split(/\s+/);
+    return {
+      firstName: parts[0] || 'Employee',
+      lastName: parts.slice(1).join(' ') || 'User',
+    };
+  }
+
+  private static async ensureEmployeeRole(tx: any, tenantId: string, roleId?: string | null) {
+    if (roleId) {
+      const existingRole = await tx.role.findFirst({
+        where: { id: roleId, OR: [{ tenantId }, { tenantId: null }] },
+      });
+      if (existingRole) return existingRole.id;
+    }
+
+    const role = await tx.role.upsert({
+      where: { tenantId_slug: { tenantId, slug: 'employee' } },
+      create: {
+        tenantId,
+        name: 'Employee',
+        slug: 'employee',
+        description: 'Default employee access',
+        permissions: [
+          'hr:read',
+          'documents:read',
+          'projects:read',
+          'planning:read',
+          'site-ops:read',
+        ],
+        isSystem: true,
+      },
+      update: {},
+    });
+
+    return role.id;
+  }
+
   // ==========================================
   // DEPARTMENTS
   // ==========================================
@@ -215,37 +255,106 @@ export class HrService {
     const salary = data.salary ? Number(data.salary) : 0;
     const dailyWorkHours = data.dailyWorkHours ? Number(data.dailyWorkHours) : 8.0;
 
-    return prisma.employee.create({
-      data: {
-        employeeCode,
-        name: data.name,
-        email: data.email,
-        phone: data.phone || null,
-        departmentId: deptId,
-        designationId: data.designationId || null,
-        roleId: roleId || null,
-        salaryBasis: data.salaryBasis || 'MONTHLY',
-        salary,
-        dailyWorkHours,
-        payrollCycle: data.payrollCycle || 'MONTHLY',
-        joiningDate: new Date(data.joiningDate || Date.now()),
-        status: data.status || 'ACTIVE',
-        country: data.country || null,
-        state: data.state || null,
-        city: data.city || null,
-        address: data.address || null,
-        bankName: data.bankName || null,
-        accountNumber: data.accountNumber || null,
-        ifscCode: data.ifscCode || null,
-        upiId: data.upiId || null,
-        tenantId,
-      },
-      include: {
-        department: true,
-        designation: true,
-        role: true,
+    const shouldCreateLogin = data.createLogin !== false;
+    const generatedPassword = shouldCreateLogin && !data.password ? generateRandomToken(8) : undefined;
+
+    const result = await prisma.$transaction(async (tx: any) => {
+      let userId = data.userId || null;
+
+      if (shouldCreateLogin) {
+        const membershipRoleId = await this.ensureEmployeeRole(tx, tenantId, roleId);
+        roleId = roleId || membershipRoleId;
+
+        let user = userId
+          ? await tx.user.findFirst({ where: { id: userId } })
+          : await tx.user.findUnique({ where: { email: data.email } });
+
+        if (!user) {
+          const { firstName, lastName } = this.splitName(data.name);
+          user = await tx.user.create({
+            data: {
+              email: data.email,
+              passwordHash: await hashPassword(data.password || generatedPassword!),
+              firstName,
+              lastName,
+              phone: data.phone || null,
+              isEmailVerified: true,
+              emailVerified: true,
+              emailVerifiedAt: new Date(),
+              status: 'active',
+            },
+          });
+        }
+
+        const linkedEmployee = await tx.employee.findFirst({
+          where: { userId: user.id, deletedAt: null },
+        });
+        if (linkedEmployee) {
+          throw AppError.conflict('This login user is already linked to an employee profile');
+        }
+
+        userId = user.id;
+
+        await tx.tenantUser.upsert({
+          where: { tenantId_userId: { tenantId, userId: user.id } },
+          create: {
+            tenantId,
+            userId: user.id,
+            roleId: membershipRoleId,
+            departmentId: deptId,
+            status: 'active',
+            joinedAt: new Date(),
+          },
+          update: {
+            roleId: membershipRoleId,
+            departmentId: deptId,
+            status: 'active',
+            joinedAt: new Date(),
+          },
+        });
       }
+
+      return tx.employee.create({
+        data: {
+          employeeCode,
+          name: data.name,
+          email: data.email,
+          phone: data.phone || null,
+          departmentId: deptId,
+          designationId: data.designationId || null,
+          roleId: roleId || null,
+          salaryBasis: data.salaryBasis || 'MONTHLY',
+          salary,
+          dailyWorkHours,
+          payrollCycle: data.payrollCycle || 'MONTHLY',
+          joiningDate: new Date(data.joiningDate || Date.now()),
+          status: data.status || 'ACTIVE',
+          country: data.country || null,
+          state: data.state || null,
+          city: data.city || null,
+          address: data.address || null,
+          bankName: data.bankName || null,
+          accountNumber: data.accountNumber || null,
+          ifscCode: data.ifscCode || null,
+          upiId: data.upiId || null,
+          userId,
+          tenantId,
+        },
+        include: {
+          department: true,
+          designation: true,
+          role: true,
+          user: {
+            select: { id: true, email: true, status: true },
+          },
+        }
+      });
     });
+
+    return {
+      ...result,
+      ...(generatedPassword ? { generatedPassword } : {}),
+    };
   }
 
   static async updateEmployee(tenantId: string, id: string, data: any) {
@@ -377,6 +486,13 @@ export class HrService {
     });
     if (!employee) throw AppError.notFound('Employee');
 
+    const existingPayroll = await prisma.payroll.findUnique({
+      where: { employeeId_month_year: { employeeId, month, year } },
+    });
+    if (existingPayroll?.status === 'PAID') {
+      throw AppError.badRequest('Paid payroll cannot be regenerated');
+    }
+
     // Date bounds for selected month
     const startDate = new Date(year, month - 1, 1);
     const endDate = new Date(year, month, 0, 23, 59, 59);
@@ -418,18 +534,32 @@ export class HrService {
       : (employee.salaryBasis === 'HOURLY' ? baseSalary * Number(employee.dailyWorkHours) : baseSalary / 30);
 
     const paidLeaveDeductions = excessPaidLeaves * dailyRate;
-    const absentDeduction = (absentDays * dailyRate) + (halfDays * dailyRate * 0.5);
+    const absentDeductionTotal = absentDays * dailyRate;
+    const halfDayDeductionTotal = halfDays * dailyRate * 0.5;
+    const absentDeduction = absentDeductionTotal + halfDayDeductionTotal;
 
     const totalDeductions = absentDeduction + paidLeaveDeductions + totalFineDeductions;
     const grossSalary = baseSalary + totalOvertimeAmount;
 
     // Advance Deduction calculation
-    const activeAdvance = Number(employee.advanceBalance || 0);
+    const activeLoans = await prisma.hrLoan.findMany({
+      where: {
+        tenantId,
+        employeeId,
+        status: 'ACTIVE',
+        outstandingBalance: { gt: 0 },
+      },
+    });
+    const emiDue = activeLoans.reduce((sum, loan) => {
+      return sum + Math.min(Number(loan.outstandingBalance || 0), Number(loan.monthlyEmi || 0));
+    }, 0);
+    const activeAdvance = emiDue > 0 ? emiDue : Number(employee.advanceBalance || 0);
     let netBeforeAdvance = grossSalary - totalDeductions;
     if (netBeforeAdvance < 0) netBeforeAdvance = 0;
 
     const advanceDeducted = Math.min(activeAdvance, netBeforeAdvance);
     const finalNetSalary = Math.max(0, netBeforeAdvance - advanceDeducted);
+    const hasDeductionOverflow = activeAdvance > netBeforeAdvance;
 
     return prisma.payroll.upsert({
       where: {
@@ -455,9 +585,12 @@ export class HrService {
         overtimeAmount: totalOvertimeAmount,
         fineDeductions: totalFineDeductions,
         paidLeaveDeductions,
+        absentDeductionTotal,
+        halfDayDeductionTotal,
         advanceDeducted,
+        hasDeductionOverflow,
         netSalary: finalNetSalary,
-        status: 'PENDING',
+        status: 'GENERATED',
       },
       update: {
         basicSalary: baseSalary,
@@ -471,8 +604,12 @@ export class HrService {
         overtimeAmount: totalOvertimeAmount,
         fineDeductions: totalFineDeductions,
         paidLeaveDeductions,
+        absentDeductionTotal,
+        halfDayDeductionTotal,
         advanceDeducted,
+        hasDeductionOverflow,
         netSalary: finalNetSalary,
+        status: 'GENERATED',
       },
       include: {
         employee: {
@@ -486,6 +623,85 @@ export class HrService {
   // ==========================================
   // BANKS & CASH VIRTUAL TRANSACTIONS
   // ==========================================
+  static async listLoans(tenantId: string, employeeId?: string) {
+    const where: any = { tenantId };
+    if (employeeId) where.employeeId = employeeId;
+
+    return prisma.hrLoan.findMany({
+      where,
+      orderBy: { issuedAt: 'desc' },
+      include: {
+        employee: true,
+        bankAccount: true,
+        transactions: {
+          orderBy: { transactionDate: 'desc' },
+          take: 20,
+        },
+      },
+    });
+  }
+
+  static async issueLoan(tenantId: string, data: any) {
+    const employee = await prisma.employee.findFirst({
+      where: { id: data.employeeId, tenantId, deletedAt: null },
+    });
+    if (!employee) throw AppError.notFound('Employee');
+
+    const bank = await prisma.hrBankAccount.findFirst({
+      where: { id: data.bankAccountId, tenantId },
+    });
+    if (!bank) throw AppError.notFound('Bank account');
+
+    const totalAmount = Number(data.totalAmount);
+    const monthlyEmi = Number(data.monthlyEmi);
+    if (Number(bank.balance) < totalAmount) {
+      throw AppError.badRequest(`Insufficient balance in ${bank.accountName}. Available: INR ${bank.balance}`);
+    }
+
+    const newBankBalance = Number(bank.balance) - totalAmount;
+    const newAdvanceBalance = Number(employee.advanceBalance || 0) + totalAmount;
+
+    return prisma.$transaction(async (tx: any) => {
+      const loan = await tx.hrLoan.create({
+        data: {
+          tenantId,
+          employeeId: employee.id,
+          bankAccountId: bank.id,
+          totalAmount,
+          outstandingBalance: totalAmount,
+          monthlyEmi,
+          notes: data.notes || null,
+        },
+      });
+
+      const updatedEmployee = await tx.employee.update({
+        where: { id: employee.id },
+        data: { advanceBalance: newAdvanceBalance },
+      });
+      const updatedBank = await tx.hrBankAccount.update({
+        where: { id: bank.id },
+        data: { balance: newBankBalance },
+      });
+      const transaction = await tx.hrBankTransaction.create({
+        data: {
+          tenantId,
+          bankAccountId: bank.id,
+          employeeId: employee.id,
+          loanId: loan.id,
+          type: 'OUT',
+          category: 'LOAN_DISBURSEMENT',
+          partyName: employee.name,
+          details: data.notes || 'Employee loan disbursed',
+          amount: totalAmount,
+          balanceAfter: newBankBalance,
+          transactionDate: new Date(),
+        },
+      });
+
+      return { loan, employee: updatedEmployee, bank: updatedBank, transaction };
+    });
+  }
+
   static async listBankAccounts(tenantId: string) {
     const banks = await prisma.hrBankAccount.findMany({
       where: { tenantId },
@@ -530,6 +746,43 @@ export class HrService {
         tenantId,
       },
     });
+  }
+
+  private static async applyLoanDeduction(tx: any, tenantId: string, employeeId: string, amount: number) {
+    let remaining = amount;
+    let applied = 0;
+
+    const loans = await tx.hrLoan.findMany({
+      where: {
+        tenantId,
+        employeeId,
+        status: 'ACTIVE',
+        outstandingBalance: { gt: 0 },
+      },
+      orderBy: { issuedAt: 'asc' },
+    });
+
+    for (const loan of loans) {
+      if (remaining <= 0) break;
+
+      const outstanding = Number(loan.outstandingBalance || 0);
+      const deduction = Math.min(outstanding, remaining);
+      const nextOutstanding = Math.max(0, outstanding - deduction);
+
+      await tx.hrLoan.update({
+        where: { id: loan.id },
+        data: {
+          outstandingBalance: nextOutstanding,
+          status: nextOutstanding <= 0 ? 'PAID' : 'ACTIVE',
+          closedAt: nextOutstanding <= 0 ? new Date() : null,
+        },
+      });
+
+      applied += deduction;
+      remaining -= deduction;
+    }
+
+    return applied;
   }
 
   static async depositMoney(tenantId: string, bankAccountId: string, data: any) {
@@ -622,6 +875,57 @@ export class HrService {
 
       return { employee: updatedEmp, bank: updatedBank, transaction };
     } else {
+      const salaryMonth = month || new Date().getMonth() + 1;
+      const salaryYear = year || new Date().getFullYear();
+      const generatedPayroll = await this.generatePayroll(tenantId, {
+        employeeId,
+        month: salaryMonth,
+        year: salaryYear,
+      });
+      const generatedAdvanceDeducted = Number(generatedPayroll.advanceDeducted || 0);
+
+      return prisma.$transaction(async (tx: any) => {
+        const appliedAdvance = await this.applyLoanDeduction(tx, tenantId, employeeId, generatedAdvanceDeducted);
+        const remainingAdvance = Math.max(
+          0,
+          Number(employee.advanceBalance || 0) - Math.max(generatedAdvanceDeducted, appliedAdvance)
+        );
+
+        const updatedPayroll = await tx.payroll.update({
+          where: { id: generatedPayroll.id },
+          data: {
+            status: 'PAID',
+            paidAt: new Date(),
+            bankAccountId,
+          },
+        });
+        const updatedEmp = await tx.employee.update({
+          where: { id: employeeId },
+          data: { advanceBalance: remainingAdvance },
+        });
+        const updatedBank = await tx.hrBankAccount.update({
+          where: { id: bankAccountId },
+          data: { balance: newBankBalance },
+        });
+        const transaction = await tx.hrBankTransaction.create({
+          data: {
+            tenantId,
+            bankAccountId,
+            employeeId,
+            payrollId: generatedPayroll.id,
+            type: 'OUT',
+            category: 'SALARY_PAYMENT',
+            partyName: employee.name,
+            details: details || `Salary payment (${salaryMonth}/${salaryYear}) Gross INR ${generatedPayroll.basicSalary.toFixed(2)} | Net INR ${generatedPayroll.netSalary.toFixed(2)}`,
+            amount: payAmount,
+            balanceAfter: newBankBalance,
+            transactionDate: new Date(),
+          },
+        });
+
+        return { payroll: updatedPayroll, employee: updatedEmp, bank: updatedBank, transaction };
+      });
+
       // SALARY PAYMENT
       const selMonth = month || new Date().getMonth() + 1;
       const selYear = year || new Date().getFullYear();
@@ -635,7 +939,7 @@ export class HrService {
 
       // Deduct advance balance if advance was applied in payroll
       const advanceDeducted = Number(payroll.advanceDeducted || 0);
-      const remainingAdvance = Math.max(0, Number(employee.advanceBalance || 0) - advanceDeducted);
+      const remainingAdvance = Math.max(0, Number(employee!.advanceBalance || 0) - advanceDeducted);
 
       const [updatedPayroll, updatedEmp, updatedBank, transaction] = await prisma.$transaction([
         prisma.payroll.update({
@@ -662,7 +966,7 @@ export class HrService {
             payrollId: payroll.id,
             type: 'OUT',
             category: 'SALARY_PAYMENT',
-            partyName: employee.name,
+            partyName: employee!.name,
             details: details || `Salary payment (${selMonth}/${selYear}) Gross ₹${payroll.basicSalary.toFixed(2)} | Net ₹${payroll.netSalary.toFixed(2)}`,
             amount: payAmount,
             balanceAfter: newBankBalance,
@@ -673,6 +977,24 @@ export class HrService {
 
       return { payroll: updatedPayroll, employee: updatedEmp, bank: updatedBank, transaction };
     }
+  }
+
+  static async payPayroll(tenantId: string, payrollId: string, bankAccountId: string, details?: string) {
+    const payroll = await prisma.payroll.findFirst({
+      where: { id: payrollId, tenantId },
+    });
+    if (!payroll) throw AppError.notFound('Payroll');
+    if (payroll.status === 'PAID') throw AppError.badRequest('Payroll is already paid');
+
+    return this.makeEmployeePayment(tenantId, {
+      employeeId: payroll.employeeId,
+      bankAccountId,
+      paymentType: 'SALARY',
+      amount: Number(payroll.netSalary || 0),
+      month: payroll.month,
+      year: payroll.year,
+      details,
+    });
   }
 
   static async listBankTransactions(tenantId: string, bankAccountId?: string) {
