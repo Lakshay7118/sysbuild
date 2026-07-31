@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { HrSubmoduleNav } from '@/components/hr/hr-submodule-nav';
 import { Landmark, Plus, ArrowDownLeft, ArrowUpRight, DollarSign, CreditCard, RefreshCw, Calendar, CheckCircle2 } from 'lucide-react';
@@ -23,6 +23,12 @@ interface TransactionItem {
   type: 'IN' | 'OUT';
   amount: number;
   balanceAfter: number;
+}
+
+interface EmployeeOption {
+  id: string;
+  name: string;
+  advanceBalance?: number;
 }
 
 const INITIAL_BANKS: BankAccount[] = [
@@ -99,6 +105,7 @@ export default function BanksAdvancesSubmodulePage() {
   const [selectedBankId, setSelectedBankId] = useState<string>('bank-1');
   const [transactions, setTransactions] = useState<TransactionItem[]>(INITIAL_TRANSACTIONS);
   const [advanceOutstanding, setAdvanceOutstanding] = useState<number>(35000);
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
 
   // Modals state
   const [showAddBankModal, setShowAddBankModal] = useState(false);
@@ -118,8 +125,10 @@ export default function BanksAdvancesSubmodulePage() {
 
   // Make Payment form state
   const [payPartyName, setPayPartyName] = useState('Sneha');
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [payCategory, setPayCategory] = useState<'SALARY' | 'ADVANCE'>('SALARY');
   const [payAmount, setPayAmount] = useState<number>(19032.22);
+  const [monthlyEmi, setMonthlyEmi] = useState<number>(1000);
   const [payDetails, setPayDetails] = useState('Salary payment 1 Jul - 31 Jul 2026');
 
   const selectedBank = banks.find((b) => b.id === selectedBankId) || banks[0];
@@ -128,13 +137,84 @@ export default function BanksAdvancesSubmodulePage() {
   const totalIn = transactions.filter((t) => t.type === 'IN').reduce((sum, t) => sum + t.amount, 0);
   const totalOut = transactions.filter((t) => t.type === 'OUT').reduce((sum, t) => sum + t.amount, 0);
 
+  const mapTransaction = (tx: any): TransactionItem => ({
+    id: tx.id,
+    date: tx.transactionDate ? new Date(tx.transactionDate).toLocaleDateString() : new Date().toLocaleDateString(),
+    partyName: tx.partyName,
+    details: tx.details,
+    subDetails: tx.subDetails || tx.category,
+    type: tx.type,
+    amount: Number(tx.amount || 0),
+    balanceAfter: Number(tx.balanceAfter || 0),
+  });
+
+  const refreshBanks = async () => {
+    const [banksRes, transactionsRes, employeesRes] = await Promise.all([
+      fetch('/api/hr/banks').then((res) => res.json()).catch(() => null),
+      fetch('/api/hr/transactions').then((res) => res.json()).catch(() => null),
+      fetch('/api/hr/employees').then((res) => res.json()).catch(() => null),
+    ]);
+
+    const bankRows = Array.isArray(banksRes?.data?.banks) ? banksRes.data.banks : [];
+    if (bankRows.length > 0) {
+      const nextBanks = bankRows.map((bank: any) => ({
+        id: bank.id,
+        accountName: bank.accountName,
+        bankName: bank.bankName,
+        accountNumber: bank.accountNumber,
+        balance: Number(bank.balance || 0),
+      }));
+      setBanks(nextBanks);
+      setSelectedBankId((current) => nextBanks.some((bank: BankAccount) => bank.id === current) ? current : nextBanks[0].id);
+    }
+
+    if (typeof banksRes?.data?.summary?.totalAdvanceOutstanding === 'number') {
+      setAdvanceOutstanding(banksRes.data.summary.totalAdvanceOutstanding);
+    }
+
+    const txRows = Array.isArray(transactionsRes?.data) ? transactionsRes.data : [];
+    if (txRows.length > 0) setTransactions(txRows.map(mapTransaction));
+
+    const employeeRows = Array.isArray(employeesRes?.data) ? employeesRes.data : [];
+    setEmployees(employeeRows.map((employee: any) => ({
+      id: employee.id,
+      name: employee.name,
+      advanceBalance: Number(employee.advanceBalance || 0),
+    })));
+    if (!selectedEmployeeId && employeeRows[0]?.id) {
+      setSelectedEmployeeId(employeeRows[0].id);
+      setPayPartyName(employeeRows[0].name);
+    }
+  };
+
+  useEffect(() => {
+    refreshBanks().catch(() => undefined);
+  }, []);
+
   // Add Bank Handler
-  const handleAddBank = (e: React.FormEvent) => {
+  const handleAddBank = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAccName || !newAccNum) return;
 
+    const response = await fetch('/api/hr/banks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accountName: newAccName,
+        bankName: newBankName || 'Virtual Bank',
+        accountNumber: newAccNum,
+        balance: Number(newBankBal || 0),
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      alert(payload?.error?.message || 'Failed to create bank account');
+      return;
+    }
+
+    const createdBank = payload?.data;
     const newBank: BankAccount = {
-      id: `bank-${Date.now()}`,
+      id: createdBank.id,
       accountName: newAccName.toLowerCase().replace(/\s+/g, '-'),
       bankName: newBankName || 'Virtual Bank',
       accountNumber: newAccNum,
@@ -147,12 +227,28 @@ export default function BanksAdvancesSubmodulePage() {
     setNewAccName('');
     setNewAccNum('');
     setNewBankBal(0);
+    refreshBanks().catch(() => undefined);
   };
 
   // Deposit Money Handler (Payment IN)
-  const handleAddMoney = (e: React.FormEvent) => {
+  const handleAddMoney = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!depositAmount || depositAmount <= 0) return;
+
+    const response = await fetch(`/api/hr/banks/${selectedBank.id}/deposit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        amount: depositAmount,
+        partyName: depositParty,
+        details: depositDetails,
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      alert(payload?.error?.message || 'Failed to deposit money');
+      return;
+    }
 
     const newBal = selectedBank.balance + depositAmount;
 
@@ -172,12 +268,42 @@ export default function BanksAdvancesSubmodulePage() {
 
     setTransactions((prev) => [newTx, ...prev]);
     setShowAddMoneyModal(false);
+    refreshBanks().catch(() => undefined);
   };
 
   // Make Payment Handler (Payment OUT)
-  const handleMakePayment = (e: React.FormEvent) => {
+  const handleMakePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payAmount || payAmount <= 0) return;
+    if (!selectedEmployeeId) {
+      alert('Select an employee first');
+      return;
+    }
+
+    const response = await fetch(payCategory === 'ADVANCE' ? '/api/hr/loans' : '/api/hr/payments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payCategory === 'ADVANCE'
+        ? {
+          employeeId: selectedEmployeeId,
+          bankAccountId: selectedBank.id,
+          totalAmount: payAmount,
+          monthlyEmi,
+          notes: payDetails,
+        }
+        : {
+          employeeId: selectedEmployeeId,
+          bankAccountId: selectedBank.id,
+          paymentType: 'SALARY',
+          amount: payAmount,
+          details: payDetails,
+        }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      alert(payload?.error?.message || 'Failed to make payment');
+      return;
+    }
 
     const newBal = selectedBank.balance - payAmount;
 
@@ -202,6 +328,7 @@ export default function BanksAdvancesSubmodulePage() {
 
     setTransactions((prev) => [newTx, ...prev]);
     setShowPaymentModal(false);
+    refreshBanks().catch(() => undefined);
   };
 
   return (
@@ -551,15 +678,22 @@ export default function BanksAdvancesSubmodulePage() {
 
             <form onSubmit={handleMakePayment} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-foreground block mb-1">Target Employee / Party</label>
-                <input
-                  type="text"
-                  value={payPartyName}
-                  onChange={(e) => setPayPartyName(e.target.value)}
+                <label className="text-xs font-bold text-foreground block mb-1">Target Employee</label>
+                <select
+                  value={selectedEmployeeId}
+                  onChange={(e) => {
+                    const employee = employees.find((item) => item.id === e.target.value);
+                    setSelectedEmployeeId(e.target.value);
+                    setPayPartyName(employee?.name || '');
+                  }}
                   className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:outline-none"
-                  placeholder="Sneha"
                   required
-                />
+                >
+                  <option value="">Select employee</option>
+                  {employees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>{employee.name}</option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -598,6 +732,20 @@ export default function BanksAdvancesSubmodulePage() {
                   required
                 />
               </div>
+
+              {payCategory === 'ADVANCE' && (
+                <div>
+                  <label className="text-xs font-bold text-foreground block mb-1">Monthly EMI (INR) *</label>
+                  <input
+                    type="number"
+                    value={monthlyEmi}
+                    onChange={(e) => setMonthlyEmi(Number(e.target.value))}
+                    className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:outline-none"
+                    min="1"
+                    required
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-bold text-foreground block mb-1">Transaction Details</label>

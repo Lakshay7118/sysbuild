@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
-type RouteParams = { params: Promise<{ path: string[] }> | { path: string[] } };
+type RouteParams = { params: Promise<{ path: string[] }> };
 
 export async function GET(req: NextRequest, props: RouteParams) {
   const params = await props.params;

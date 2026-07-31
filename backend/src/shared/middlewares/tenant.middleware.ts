@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { prisma, getTenantPrisma } from '../database/prisma';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { isAuthDisabled } from './auth.middleware';
 
 /**
  * Tenant resolution middleware - extracts tenantId from JWT or header,
@@ -14,7 +15,16 @@ export async function resolveTenant(req: Request, _res: Response, next: NextFunc
       ? requestedTenant || req.user?.tenantId
       : req.user?.tenantId || requestedTenant;
 
-    if (!rawTenant) {
+    let tenantLookup = rawTenant;
+    if (!tenantLookup && isAuthDisabled()) {
+      const firstTenant = await prisma.tenant.findFirst({
+        where: { isActive: true, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+      });
+      tenantLookup = firstTenant?.id;
+    }
+
+    if (!tenantLookup) {
       if (req.user?.isSuperAdmin) {
         return next();
       }
@@ -23,7 +33,7 @@ export async function resolveTenant(req: Request, _res: Response, next: NextFunc
 
     const activeTenant = await prisma.tenant.findFirst({
       where: {
-        OR: [{ id: rawTenant }, { slug: rawTenant }],
+        OR: [{ id: tenantLookup }, { slug: tenantLookup }],
         isActive: true,
         deletedAt: null,
       }
@@ -56,6 +66,15 @@ export async function resolveTenant(req: Request, _res: Response, next: NextFunc
  */
 export async function verifyTenantMembership(req: Request, _res: Response, next: NextFunction) {
   try {
+    if (isAuthDisabled()) {
+      if (req.user) {
+        req.user.role = 'super-admin';
+        req.user.permissions = ['*'];
+        req.user.isSuperAdmin = true;
+      }
+      return next();
+    }
+
     if (!req.user || !req.tenantId) {
       throw AppError.unauthorized('Authentication and tenant context required');
     }
@@ -90,8 +109,11 @@ export async function verifyTenantMembership(req: Request, _res: Response, next:
       throw AppError.forbidden('Your membership in this organization is not active');
     }
 
-    // Attach role info to request for RBAC
+    // Attach role info to request for RBAC.
     req.user.role = membership.role.slug;
+    req.user.permissions = Array.isArray(membership.role.permissions)
+      ? (membership.role.permissions as string[])
+      : [];
 
     next();
   } catch (error) {

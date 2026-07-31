@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { cn, formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   TrendingUp, DollarSign, Target, RefreshCw, BarChart3, PieChart as PieIcon, Layers, ArrowUpRight
 } from 'lucide-react';
@@ -16,11 +17,11 @@ export default function SalesPipelinePage() {
   const [loading, setLoading] = useState(true);
 
   // Metrics
-  const [totalSales, setTotalSales] = useState(38400000);
-  const [salesTarget, setSalesTarget] = useState(45000000);
-  const [avgDealSize, setAvgDealSize] = useState(4250000);
-  const [winRate, setWinRate] = useState(42.8);
-  const [salesGrowth, setSalesGrowth] = useState(18.5);
+  const [totalSales, setTotalSales] = useState(0);
+  const [salesTarget, setSalesTarget] = useState(0);
+  const [avgDealSize, setAvgDealSize] = useState(0);
+  const [winRate, setWinRate] = useState(0);
+  const [salesGrowth, setSalesGrowth] = useState(0);
 
   // Graph Data
   const [monthlySalesTrend, setMonthlySalesTrend] = useState<any[]>([]);
@@ -32,9 +33,9 @@ export default function SalesPipelinePage() {
     setLoading(true);
     try {
       const [oppsRes, quotesRes, leadsRes] = await Promise.all([
-        fetch('/api/crm/opportunities'),
-        fetch('/api/crm/quotations'),
-        fetch('/api/crm/leads')
+        authFetch('/api/crm/opportunities'),
+        authFetch('/api/crm/quotations'),
+        authFetch('/api/crm/leads')
       ]);
 
       const oppsJson = await oppsRes.json();
@@ -51,14 +52,18 @@ export default function SalesPipelinePage() {
       const totalOppVal = opps.reduce((sum: number, o: any) => sum + (Number(o.expectedRevenue) || 0), 0);
       const totalQuoteVal = quotes.reduce((sum: number, q: any) => sum + (Number(q.totalAmount) || 0), 0);
 
-      const realTotalSales = calculatedWonVal > 0 ? calculatedWonVal : (totalOppVal * 0.65 || 38400000);
+      const realTotalSales = calculatedWonVal;
       setTotalSales(realTotalSales);
       setSalesTarget(Math.round(realTotalSales * 1.25));
 
       if (opps.length > 0) {
-        setAvgDealSize(Math.round((totalOppVal || 38400000) / opps.length));
-        setWinRate(Math.round((wonOpps.length / opps.length) * 100 * 10) / 10 || 42.8);
+        setAvgDealSize(Math.round(totalOppVal / opps.length));
+        setWinRate(Math.round((wonOpps.length / opps.length) * 100 * 10) / 10);
+      } else {
+        setAvgDealSize(0);
+        setWinRate(0);
       }
+      setSalesGrowth(0);
 
       // Graph 1: Monthly Sales Trend (Area Chart)
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug'];
@@ -88,19 +93,24 @@ export default function SalesPipelinePage() {
 
       // Graph 3: Sales Stage Funnel Distribution
       setStageBreakdown([
-        { name: 'Lead Intake', value: leads.length * 1500000 || 12000000, color: '#3B82F6' },
-        { name: 'Qualification', value: Math.round((totalOppVal || 25000000) * 0.3), color: '#6366F1' },
-        { name: 'Proposal / Quote', value: totalQuoteVal || 22000000, color: '#8B5CF6' },
-        { name: 'Negotiation', value: Math.round((totalOppVal || 25000000) * 0.4), color: '#EC4899' },
+        { name: 'Lead Intake', value: leads.reduce((sum: number, lead: any) => sum + Number(lead.estimatedValue || 0), 0), color: '#3B82F6' },
+        { name: 'Qualification', value: Math.round(totalOppVal * 0.3), color: '#6366F1' },
+        { name: 'Proposal / Quote', value: totalQuoteVal, color: '#8B5CF6' },
+        { name: 'Negotiation', value: Math.round(totalOppVal * 0.4), color: '#EC4899' },
         { name: 'Closed Won', value: realTotalSales, color: '#10B981' }
       ]);
 
-      // Graph 4: Deal Category Distribution (Pie Chart)
+      const sourceCounts = leads.reduce((acc: Record<string, number>, lead: any) => {
+        const source = lead.source || 'Unspecified';
+        acc[source] = (acc[source] || 0) + 1;
+        return acc;
+      }, {});
       setCategoryDistribution([
-        { name: 'Commercial Construction', value: 45, color: '#0F4C81' },
-        { name: 'Residential Infra', value: 25, color: '#3B82F6' },
-        { name: 'Industrial BOQ', value: 20, color: '#10B981' },
-        { name: 'Renovation & Maintenance', value: 10, color: '#F59E0B' }
+        ...Object.entries(sourceCounts).map(([name, value], index) => ({
+          name,
+          value,
+          color: ['#0F4C81', '#3B82F6', '#10B981', '#F59E0B'][index % 4],
+        }))
       ]);
 
     } catch (err) {
@@ -114,7 +124,7 @@ export default function SalesPipelinePage() {
     fetchSalesData();
   }, [timeRange]);
 
-  const targetProgress = Math.min(Math.round((totalSales / salesTarget) * 100), 100);
+  const targetProgress = salesTarget > 0 ? Math.min(Math.round((totalSales / salesTarget) * 100), 100) : 0;
 
   return (
     <div className="space-y-6 text-left animate-in fade-in duration-300">

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { HrController } from './hr.controller';
 import {
-  optionalAuth,
+  authenticate,
   resolveTenant,
+  verifyTenantMembership,
   requirePermission,
   PERMISSIONS,
   validate,
@@ -20,11 +21,12 @@ import {
   createBankSchema,
   depositBankSchema,
   employeePaymentSchema,
+  createLoanSchema,
 } from './hr.schema';
 
 const router = Router();
 
-router.use(optionalAuth, resolveTenant);
+router.use(authenticate, resolveTenant, verifyTenantMembership);
 
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.HR_READ), HrController.getDashboardStats);
@@ -88,6 +90,21 @@ router.post(
   auditLog('Employee'),
   HrController.createEmployee
 );
+router.get('/staff', requirePermission(PERMISSIONS.HR_READ), HrController.listEmployees);
+router.post(
+  '/staff',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createEmployeeSchema),
+  auditLog('Employee'),
+  HrController.createEmployee
+);
+router.post(
+  '/contact-staff',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createEmployeeSchema),
+  auditLog('Employee'),
+  HrController.createEmployee
+);
 router.get('/employees/:id', requirePermission(PERMISSIONS.HR_READ), HrController.getEmployeeById);
 router.patch(
   '/employees/:id',
@@ -121,8 +138,22 @@ router.post(
   auditLog('Payroll'),
   HrController.generatePayroll
 );
+router.post(
+  '/payroll/:id/pay',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('Payroll'),
+  HrController.payPayroll
+);
 
 // Banks & Advances
+router.get('/loans', requirePermission(PERMISSIONS.HR_READ), HrController.listLoans);
+router.post(
+  '/loans',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createLoanSchema),
+  auditLog('HrLoan'),
+  HrController.issueLoan
+);
 router.get('/banks', requirePermission(PERMISSIONS.HR_READ), HrController.listBankAccounts);
 router.post(
   '/banks',

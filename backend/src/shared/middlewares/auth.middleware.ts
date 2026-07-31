@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken, AccessTokenPayload } from '../utils/jwt';
 import { AppError } from '../utils/errors';
+import { env } from '../config/env';
 
 // Extend Express Request to include user context
 declare global {
@@ -13,11 +14,31 @@ declare global {
   }
 }
 
+export function isAuthDisabled() {
+  return env.DISABLE_AUTH && env.NODE_ENV !== 'production';
+}
+
+function attachBypassUser(req: Request) {
+  req.user = {
+    userId: (req.headers['x-user-id'] as string | undefined) || 'dev-bypass-user',
+    email: 'dev-bypass@buildflow.local',
+    tenantId: req.headers['x-tenant-id'] as string | undefined,
+    role: 'super-admin',
+    permissions: ['*'],
+    isSuperAdmin: true,
+  };
+}
+
 /**
  * Authentication middleware - verifies JWT and attaches user to request.
  */
 export function authenticate(req: Request, _res: Response, next: NextFunction) {
   try {
+    if (isAuthDisabled()) {
+      attachBypassUser(req);
+      return next();
+    }
+
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return next(AppError.unauthorized());
@@ -40,6 +61,11 @@ export function authenticate(req: Request, _res: Response, next: NextFunction) {
  */
 export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   try {
+    if (isAuthDisabled()) {
+      attachBypassUser(req);
+      return next();
+    }
+
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];

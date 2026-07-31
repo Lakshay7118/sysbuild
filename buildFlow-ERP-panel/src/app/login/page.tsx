@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
 
@@ -23,7 +23,7 @@ function storeSession(session: any) {
   }));
 }
 
-export default function ErpLoginPage() {
+function ErpLoginContent() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -239,5 +239,13 @@ export default function ErpLoginPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+export default function ErpLoginPage() {
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-[#EDF2F9]" />}>
+      <ErpLoginContent />
+    </Suspense>
   );
 }

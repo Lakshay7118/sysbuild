@@ -14,7 +14,6 @@ import {
   Users2,
   HardHat,
   Receipt,
-  PlusCircle,
   HelpCircle,
   Moon,
   Sun,
@@ -340,19 +339,6 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
 
         {/* Sidebar Footer Controls */}
         <div className="p-3 border-t border-border shrink-0 bg-[#EDF2F9]/80 dark:bg-card/60 space-y-2 text-xs">
-          {/* New Opportunity button matches ss */}
-          {!sidebarCollapsed && (
-            <button
-              onClick={() => {
-                alert('Trigger Opportunity onboarding workflow!');
-              }}
-              className="flex items-center justify-center gap-1.5 w-full py-2.5 rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold shadow-md text-[11px] transition-all"
-            >
-              <PlusCircle className="h-4 w-4" />
-              <span>+ New Opportunity</span>
-            </button>
-          )}
-
           <div className="space-y-1">
             {/* Support */}
             <button

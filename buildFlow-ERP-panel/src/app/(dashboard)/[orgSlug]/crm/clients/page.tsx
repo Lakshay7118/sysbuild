@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useErpStore } from '@/store/useErpStore';
-import { useParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -41,17 +40,12 @@ const clientSchema = z.object({
 type ClientFormValues = z.infer<typeof clientSchema>;
 
 export default function CrmClientsPage() {
-  const params = useParams();
-  const slug = params.orgSlug as string || 'buildco';
-  const { crmLeads, projects } = useErpStore();
-
   const [modalOpen, setModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState<any | null>(null);
   const [detailTab, setDetailTab] = useState<'profile' | 'projects' | 'invoices' | 'payments' | 'documents' | 'timeline'>('profile');
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [localClients, setLocalClients] = useState<any[]>([]);
   const [apiCustomers, setApiCustomers] = useState<any[]>([]);
 
   useEffect(() => {
@@ -60,7 +54,7 @@ export default function CrmClientsPage() {
 
   const fetchCustomers = async () => {
     try {
-      const res = await fetch('/api/crm/customers');
+      const res = await authFetch('/api/crm/customers');
       const json = await res.json();
       if (json && json.success && Array.isArray(json.data)) {
         const mapped = json.data.map((c: any) => ({
@@ -70,10 +64,13 @@ export default function CrmClientsPage() {
           email: c.email || '',
           phone: c.phone || '',
           address: c.address || 'Headquarters',
-          contractValue: 5000000,
-          project: 'Key Client Account',
+          contractValue: Number(c.opportunities?.reduce?.((sum: number, opp: any) => sum + Number(opp.expectedRevenue || 0), 0) || 0),
+          project: c.projects?.[0]?.name || 'No linked project',
           status: 'ACTIVE',
-          billingStatus: 'PAID'
+          billingStatus: c.invoices?.some?.((invoice: any) => invoice.status !== 'PAID') ? 'PENDING' : 'PAID',
+          projects: c.projects || [],
+          invoices: c.invoices || [],
+          contacts: c.contacts || []
         }));
         setApiCustomers(mapped);
       }
@@ -81,10 +78,6 @@ export default function CrmClientsPage() {
       console.error(err);
     }
   };
-
-  const companyId = slug === 'apex' ? 'comp_apex' : 'comp_buildco';
-  const companyProjects = projects.filter((p) => p.companyId === companyId);
-  const companyLeads = crmLeads.filter((l) => l.companyId === companyId);
 
   // Register Form
   const {
@@ -97,103 +90,31 @@ export default function CrmClientsPage() {
     defaultValues: { name: '', owner: '', email: '', phone: '', contractValue: 250000, project: 'General contracting', status: 'ACTIVE', billingStatus: 'PENDING' }
   });
 
-  const onSubmit = (data: ClientFormValues) => {
-    setLocalClients(prev => [
-      ...prev,
-      {
-        id: `local_${Date.now()}`,
-        ...data
-      }
-    ]);
+  const onSubmit = async (data: ClientFormValues) => {
+    const response = await authFetch('/api/crm/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: data.name,
+        code: `CUST-${Date.now().toString().slice(-6)}`,
+        email: data.email,
+        phone: data.phone,
+        address: data.project,
+        notes: `Owner: ${data.owner}. Contract value: ${data.contractValue}. Billing: ${data.billingStatus}.`,
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok || payload?.success === false) {
+      alert(payload?.error?.message || 'Failed to create customer');
+      return;
+    }
+
     setModalOpen(false);
     reset();
-    alert('Client Account registered successfully!');
+    await fetchCustomers();
   };
 
-  // Default initial client accounts
-  const defaultClients = [
-    {
-      id: 'default_1',
-      name: 'Apex Developments',
-      owner: 'Alex Vance',
-      email: 'billing@apexdev.com',
-      phone: '+61-2-9011-8572',
-      address: 'Suite 401, 15 Goulburn St, Sydney NSW 2000',
-      contractValue: 830000,
-      project: 'Sydney Tower Extension',
-      status: 'ACTIVE',
-      billingStatus: 'PARTIALLY_BILLED'
-    },
-    {
-      id: 'default_2',
-      name: 'Vortex Cubes Co',
-      owner: 'Robert Dow',
-      email: 'robert@vortex.com',
-      phone: '+61-2-9901-1029',
-      address: 'Level 12, 100 George St, Sydney NSW 2000',
-      contractValue: 450000,
-      project: 'Office Grid Materials Refit',
-      status: 'ACTIVE',
-      billingStatus: 'PENDING'
-    },
-    {
-      id: 'default_3',
-      name: 'Constructo Group',
-      owner: 'Sarah Connor',
-      email: 'contact@constructo.com',
-      phone: '+61-2-8812-4091',
-      address: 'Industrial Zone 4, Parramatta NSW 2150',
-      contractValue: 1200000,
-      project: 'Highway Bridge Renovation',
-      status: 'ACTIVE',
-      billingStatus: 'PAID'
-    }
-  ];
-
-  // Compile unified client accounts list from Store, Defaults, API & Local states
-  const clientAccounts: any[] = [...apiCustomers, ...defaultClients];
-
-  // 1. Map all CRM leads to client accounts if not already in array
-  companyLeads.forEach((lead) => {
-    const exists = clientAccounts.some(acc => acc.name.toLowerCase() === lead.companyName.toLowerCase());
-    if (!exists) {
-      const proj = companyProjects.find(p => p.client.toLowerCase() === lead.companyName.toLowerCase());
-      clientAccounts.push({
-        id: lead.id,
-        name: lead.companyName,
-        owner: lead.ownerName,
-        email: lead.email,
-        phone: lead.phone,
-        address: 'Sydney Site Branch',
-        contractValue: lead.value,
-        project: proj ? proj.name : 'CRM Pipeline Lead',
-        status: proj ? 'ACTIVE' : 'ONBOARDING',
-        billingStatus: proj ? 'PARTIALLY_BILLED' : 'PENDING'
-      });
-    }
-  });
-
-  // 2. Add project clients that aren't already mapped
-  companyProjects.forEach((proj) => {
-    const exists = clientAccounts.some(acc => acc.name.toLowerCase() === proj.client.toLowerCase());
-    if (!exists && proj.client) {
-      clientAccounts.push({
-        id: `client_${proj.id}`,
-        name: proj.client,
-        owner: proj.manager,
-        email: `accounts@${proj.client.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.com`,
-        phone: '+61-2-9011-8572',
-        address: proj.location || 'Main Site Branch',
-        contractValue: proj.budget,
-        project: proj.name,
-        status: 'ACTIVE',
-        billingStatus: 'PARTIALLY_BILLED'
-      });
-    }
-  });
-
-  // 3. Append client accounts created locally in-session
-  clientAccounts.push(...localClients);
+  const clientAccounts: any[] = apiCustomers;
 
   // Filter clients based on search input
   const filteredClients = clientAccounts.filter(client => 
@@ -210,28 +131,14 @@ export default function CrmClientsPage() {
   const averageClientRev = totalClientsCount > 0 ? totalActiveContractsValue / totalClientsCount : 0;
 
   const getClientDetails = (client: any) => {
-    const clientProjs = companyProjects.filter(p => p.client?.toLowerCase() === client.name.toLowerCase());
+    const clientProjs = client.projects || [];
     return {
-      address: client.address || 'Suite 401, Commercial Core, Sydney NSW 2000',
-      projects: clientProjs.length > 0 ? clientProjs : [
-        { name: client.project || 'Commercial Construction Project', code: 'PRJ-1092', budget: client.contractValue, status: 'RUNNING', manager: client.owner, progress: 68 }
-      ],
-      invoices: client.invoices || [
-        { code: `INV-${client.name.slice(0, 3).toUpperCase()}-001`, amount: Math.round(client.contractValue * 0.4), due: '2026-06-30', status: 'PAID' },
-        { code: `INV-${client.name.slice(0, 3).toUpperCase()}-002`, amount: Math.round(client.contractValue * 0.6), due: '2026-08-15', status: client.billingStatus === 'PAID' ? 'PAID' : 'PENDING' }
-      ],
-      payments: client.payments || [
-        { ref: `TX-${Date.now().toString().slice(-6)}`, amount: Math.round(client.contractValue * 0.4), date: '2026-06-28', method: 'Bank Wire Transfer' }
-      ],
-      documents: client.documents || [
-        `Master_Service_SLA_${client.name.replace(/\s+/g, '_')}.pdf`,
-        `Commercial_Deed_Signed.pdf`
-      ],
-      timeline: client.timeline || [
-        `Account registered & verified on 2026-06-20`,
-        `Advance deposit received on 2026-06-28`,
-        `Contract milestone signed off on 2026-07-12`
-      ]
+      address: client.address || '',
+      projects: clientProjs,
+      invoices: client.invoices || [],
+      payments: client.payments || [],
+      documents: client.documents || [],
+      timeline: client.timeline || []
     };
   };
 
@@ -352,31 +259,16 @@ export default function CrmClientsPage() {
                     </div>
                   </td>
                   <td className="px-3.5 py-3 whitespace-nowrap">
-                    <select
-                      value={client.billingStatus}
-                      onChange={(e) => {
-                        const newBilling = e.target.value;
-                        setLocalClients(prev => {
-                          const existingIndex = prev.findIndex(c => c.id === client.id);
-                          if (existingIndex >= 0) {
-                            const updated = [...prev];
-                            updated[existingIndex] = { ...updated[existingIndex], billingStatus: newBilling };
-                            return updated;
-                          }
-                          return [...prev, { ...client, billingStatus: newBilling }];
-                        });
-                      }}
+                    <span
                       className={cn(
-                        "text-[9px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider bg-card focus:outline-none cursor-pointer shadow-xs transition-all",
-                        client.billingStatus === 'PAID' ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/20" :
-                        client.billingStatus === 'PARTIALLY_BILLED' ? "bg-amber-500/10 text-amber-600 border-amber-500/20 hover:bg-amber-500/20" :
-                        "bg-red-500/10 text-red-600 border-red-500/20 hover:bg-red-500/20"
+                        "inline-flex text-[9px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider shadow-xs",
+                        client.billingStatus === 'PAID' ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" :
+                        client.billingStatus === 'PARTIALLY_BILLED' ? "bg-amber-500/10 text-amber-600 border-amber-500/20" :
+                        "bg-red-500/10 text-red-600 border-red-500/20"
                       )}
                     >
-                      <option value="PAID" className="bg-card text-foreground font-bold">PAID</option>
-                      <option value="PARTIALLY_BILLED" className="bg-card text-foreground font-bold">PARTIALLY BILLED</option>
-                      <option value="PENDING" className="bg-card text-foreground font-bold">PENDING</option>
-                    </select>
+                      {client.billingStatus === 'PARTIALLY_BILLED' ? 'PARTIALLY BILLED' : client.billingStatus}
+                    </span>
                   </td>
                   <td 
                     onClick={() => { setSelectedClient(client); setDetailTab('profile'); setDetailModalOpen(true); }}
@@ -385,31 +277,16 @@ export default function CrmClientsPage() {
                     {formatCurrency(client.contractValue)}
                   </td>
                   <td className="px-3.5 py-3 whitespace-nowrap">
-                    <select
-                      value={client.status}
-                      onChange={(e) => {
-                        const newStatus = e.target.value;
-                        setLocalClients(prev => {
-                          const existingIndex = prev.findIndex(c => c.id === client.id);
-                          if (existingIndex >= 0) {
-                            const updated = [...prev];
-                            updated[existingIndex] = { ...updated[existingIndex], status: newStatus };
-                            return updated;
-                          }
-                          return [...prev, { ...client, status: newStatus }];
-                        });
-                      }}
+                    <span
                       className={cn(
-                        "text-[9px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wide bg-card focus:outline-none cursor-pointer shadow-xs transition-all",
-                        client.status === 'ACTIVE' ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/20" :
-                        client.status === 'ONBOARDING' ? "bg-blue-500/10 text-blue-600 border-blue-500/20 hover:bg-blue-500/20" :
-                        "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
+                        "inline-flex text-[9px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wide shadow-xs",
+                        client.status === 'ACTIVE' ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" :
+                        client.status === 'ONBOARDING' ? "bg-blue-500/10 text-blue-600 border-blue-500/20" :
+                        "bg-secondary text-muted-foreground border-border"
                       )}
                     >
-                      <option value="ACTIVE" className="bg-card text-foreground font-bold">ACTIVE</option>
-                      <option value="ONBOARDING" className="bg-card text-foreground font-bold">ONBOARDING</option>
-                      <option value="INACTIVE" className="bg-card text-foreground font-bold">INACTIVE</option>
-                    </select>
+                      {client.status}
+                    </span>
                   </td>
                 </tr>
               ))

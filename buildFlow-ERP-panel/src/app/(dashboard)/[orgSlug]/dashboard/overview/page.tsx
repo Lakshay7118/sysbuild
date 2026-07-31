@@ -56,6 +56,8 @@ import {
 } from 'recharts';
 import { cn, formatCurrency } from '@/lib/utils';
 
+const getProjectDisplayName = (name: string) => name.replace(/^Opportunity:\s*/i, '').trim() || name;
+
 export default function ErpDashboard() {
   const params = useParams();
   const [mounted, setMounted] = useState(false);
@@ -101,7 +103,7 @@ export default function ErpDashboard() {
         {
           id: 'welcome',
           role: 'assistant',
-          content: `Hello! I am your BuildFlow AI Copilot. I've analyzed the real-time ERP data for **${project.name}**. Ask me anything about budget spend, planning schedules, site labor logs, or logistics!`,
+          content: `Hello! I am your BuildFlow AI Copilot. I've analyzed the real-time ERP data for **${getProjectDisplayName(project.name)}**. Ask me anything about budget spend, planning schedules, site labor logs, or logistics!`,
           date: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
@@ -119,6 +121,7 @@ export default function ErpDashboard() {
   }
 
   // 1. Dynamic Calculations: Financials
+  const displayProjectName = getProjectDisplayName(project.name);
   const projectBudget = project.budget;
   const projectEstCost = project.estimatedCost;
   const projectActualCost = project.actualCost;
@@ -192,7 +195,7 @@ export default function ErpDashboard() {
       const query = userMsg.toLowerCase();
 
       if (query.includes('budget') || query.includes('cost') || query.includes('spend') || query.includes('finance')) {
-        reply = `Budget breakdown for **${project.name}**:\n\n` +
+        reply = `Budget breakdown for **${displayProjectName}**:\n\n` +
           `• **Total Allocated Budget**: ${formatCurrency(projectBudget)}\n` +
           `• **Estimated Cost at Completion**: ${formatCurrency(projectEstCost)}\n` +
           `• **Actual Spending to Date**: ${formatCurrency(projectActualCost)} (${spendPercentage}% utilized)\n` +
@@ -200,30 +203,30 @@ export default function ErpDashboard() {
           `${spendPercentage > 90 ? '⚠️ High expenditure alert! We are nearing budget capacity.' : '✅ Financial allocations are currently within safe thresholds.'}`;
       } else if (query.includes('task') || query.includes('schedule') || query.includes('progress') || query.includes('milestone')) {
         const criticalTasks = projectTasks.filter((t) => t.isCriticalPath && t.status !== 'DONE');
-        reply = `Schedule status for **${project.name}**:\n\n` +
+        reply = `Schedule status for **${displayProjectName}**:\n\n` +
           `• **Task Progress**: ${completedTasksCount} of ${totalTasksCount} tasks complete (${taskProgressPercent}% completion rate).\n` +
           `• **Status Class**: Project is currently categorized as **${project.status}**.\n` +
           `• **Pending Critical Path items**: ${criticalTasks.length > 0 ? criticalTasks.map(t => `"${t.title}"`).join(', ') : 'None.'}\n\n` +
           `Next milestone target is **"${project.milestones.find(m => !m.completed)?.title || 'All Complete'}"** set for **${project.milestones.find(m => !m.completed)?.dueDate || 'N/A'}**.`;
       } else if (query.includes('procurement') || query.includes('material') || query.includes('inventory') || query.includes('order')) {
-        reply = `Logistics & Material summary for **${project.name}**:\n\n` +
+        reply = `Logistics & Material summary for **${displayProjectName}**:\n\n` +
           `• **Signed-off Purchase Value**: ${formatCurrency(totalApprovedPOValue)}\n` +
           `• **POs Awaiting Authorization**: ${pendingProcurementCount} pending sign-off(s).\n\n` +
           `${pendingProcurementCount > 0 ? `⚠️ Attention: Material orders for **${pendingProcurementRequests.map(r => r.itemName).join(', ')}** need approval in the procurement desk to prevent work stoppage.` : '✅ All requested materials are approved or delivered.'}`;
       } else if (query.includes('labor') || query.includes('headcount') || query.includes('worker') || query.includes('safety') || query.includes('weather')) {
-        reply = `Site Operations status for **${project.name}**:\n\n` +
+        reply = `Site Operations status for **${displayProjectName}**:\n\n` +
           `• **Personnel On Site**: ${activeLaborHeadcount} workers active today.\n` +
           `• **Safety Index**: ${currentSafetyScore}/100 rating.\n` +
           `• **Reported Weather**: Logged as ${latestSiteLog?.weather || 'Sunny'}.\n` +
           `• **DPR Summary**: *"${latestSiteLog?.progressDescription || 'No description logged.'}"*`;
       } else if (query.includes('issue') || query.includes('ticket') || query.includes('risk')) {
-        reply = `Site issue logs for **${project.name}**:\n\n` +
+        reply = `Site issue logs for **${displayProjectName}**:\n\n` +
           `• **Unresolved site issues**: ${openIssues.length} active.\n` +
           `• **Critical blockers**: ${criticalIssuesCount} severe tickets.\n` +
           `• **Current Project Risk**: classified as **${project.risk}**.\n\n` +
           `${openIssues.length > 0 ? `⚠️ Top Blocker: "${openIssues[0].title}" (${openIssues[0].severity} severity) is logged open.` : '✅ Clean report. No active blocks recorded.'}`;
       } else {
-        reply = `I've compiled a brief analysis for **${project.name}**:\n\n` +
+        reply = `I've compiled a brief analysis for **${displayProjectName}**:\n\n` +
           `• **Overall Completion**: ${project.progress}% &bull; **Status**: ${project.status} &bull; **Risk**: ${project.risk}\n` +
           `• **Financials**: Spent ${formatCurrency(projectActualCost)} of ${formatCurrency(projectBudget)} (${spendPercentage}%).\n` +
           `• **Site Health**: ${openIssues.length} unresolved issue ticket(s).\n\n` +
@@ -273,7 +276,7 @@ export default function ErpDashboard() {
           </div>
           <div>
             <h1 className="text-2xl font-black text-foreground tracking-tight flex items-center gap-2">
-              <Briefcase className="h-6 w-6 text-primary" /> {project.name}
+              <Briefcase className="h-6 w-6 text-primary" /> {displayProjectName}
             </h1>
             <p className="text-xs text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-medium">
               <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-muted-foreground" /> {project.location}</span>
