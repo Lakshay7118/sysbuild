@@ -22,11 +22,7 @@ function storeSession(session: any) {
   }));
 }
 
-<<<<<<< HEAD
-function LoginContent() {
-=======
 function ErpLoginContent() {
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -258,13 +254,8 @@ function ErpLoginContent() {
 
 export default function ErpLoginPage() {
   return (
-<<<<<<< HEAD
-    <Suspense fallback={null}>
-      <LoginContent />
-=======
     <Suspense fallback={<main className="min-h-screen bg-[#EDF2F9]" />}>
       <ErpLoginContent />
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
     </Suspense>
   );
 }

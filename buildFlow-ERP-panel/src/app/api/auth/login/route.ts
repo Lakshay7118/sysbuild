@@ -1,33 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
 
-<<<<<<< HEAD
-const ACCESS_COOKIE_MAX_AGE = 60 * 60 * 8;
-const REFRESH_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-const LOGIN_URL = `${BACKEND_URL}/auth/login`;
-
-function isConnectionFailure(error: unknown) {
-  return error instanceof TypeError && error.message.toLowerCase().includes('fetch failed');
-}
-
-function backendUnavailableResponse(error: unknown) {
-  const devSuffix =
-    process.env.NODE_ENV === 'production'
-      ? ''
-      : ` Please make sure the backend is running and reachable at ${LOGIN_URL}.`;
-
-  return NextResponse.json(
-    {
-      success: false,
-      error: {
-        code: 'BACKEND_UNAVAILABLE',
-        message: `Unable to reach the ERP backend.${devSuffix}`,
-        details: process.env.NODE_ENV === 'production' ? undefined : error instanceof Error ? error.message : String(error),
-      },
-    },
-    { status: 503 }
-  );
-=======
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
 function setContextCookies(response: NextResponse, session: any) {
@@ -46,7 +19,6 @@ function setContextCookies(response: NextResponse, session: any) {
   }
 
   response.cookies.set('is_super_admin', String(Boolean(session.user?.isSuperAdmin)), options);
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
 }
 
 export async function POST(request: Request) {
