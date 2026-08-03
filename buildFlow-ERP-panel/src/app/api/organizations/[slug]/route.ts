@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export async function GET(
   request: Request,
@@ -8,10 +9,10 @@ export async function GET(
   try {
     const { slug } = await params;
     const res = await fetch(`${BACKEND_URL}/admin/settings`, {
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
         'x-tenant-id': slug,
-      },
+      }),
       cache: 'no-store',
     });
 
@@ -31,18 +32,11 @@ export async function GET(
       });
     }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        organization: {
-          id: `comp_${slug}`,
-          name: slug === 'buildco' ? 'BuildCo Construction' : slug === 'apex' ? 'Apex Developers Ltd' : slug.toUpperCase(),
-          slug: slug,
-          status: slug === 'vertex' ? 'SUSPENDED' : 'ACTIVE',
-          plan: 'PRO',
-        },
-      },
-    });
+    const text = await res.text();
+    return NextResponse.json(
+      { success: false, error: { code: 'BACKEND_ERROR', message: text || 'Failed to fetch organization' } },
+      { status: res.status }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to fetch organization' } },

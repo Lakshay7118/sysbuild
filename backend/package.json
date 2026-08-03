@@ -11,6 +11,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:migrate:prod": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
+    "seed:super-admin": "tsx prisma/seed-super-admin.ts",
+    "seed:demo-tenants": "tsx prisma/seed-demo-tenants.ts",
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
@@ -20,6 +22,7 @@
     "amqplib": "^2.0.1",
     "argon2": "^0.41.1",
     "bullmq": "^5.34.8",
+    "cloudinary": "^2.10.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",

@@ -4,9 +4,10 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Plus, Check, X, ClipboardList, AlertCircle, ShoppingCart, User, Archive, Layers, ShieldCheck, RefreshCw, Search, Filter
+  Plus, Check, X, ClipboardList, AlertCircle, ShoppingCart, User, Archive, Layers, ShieldCheck, RefreshCw, Search, Filter, Pencil
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 
 import { useParams, useRouter } from 'next/navigation';
 
@@ -32,6 +33,7 @@ interface ApprovedBoqOption {
   approvedQty: number;
   usedQty: number;
   projectId?: string;
+  projectName?: string;
 }
 
 export default function PurchaseRequestsPage() {
@@ -39,21 +41,17 @@ export default function PurchaseRequestsPage() {
   const params = useParams();
   const slug = (params?.orgSlug as string) || 'buildco';
 
-  const [requests, setRequests] = useState<PurchaseRequest[]>([
-    { id: '1', item: 'Structural Steel Columns', quantity: 24, unit: 'Pieces', cost: 12000, requestedBy: 'John Oakridge', project: 'Metro Tower Construction', boqItemId: 'boq_101', boqItemCode: 'BOQ-STEEL-01', status: 'PENDING' },
-    { id: '2', item: 'Ready-mix Concrete (Grade 40)', quantity: 180, unit: 'm3', cost: 27000, requestedBy: 'Dave Miller', project: 'Metro Tower Construction', boqItemId: 'boq_102', boqItemCode: 'BOQ-CONC-02', status: 'APPROVED' },
-    { id: '3', item: 'Deformed Rebar 16mm', quantity: 85, unit: 'Tons', cost: 102000, requestedBy: 'Sarah Connor', project: 'Metro Tower Construction', boqItemId: 'boq_103', boqItemCode: 'BOQ-REBAR-03', status: 'PENDING' }
-  ]);
+  const [requests, setRequests] = useState<PurchaseRequest[]>([]);
 
   const [approvedBoqs, setApprovedBoqs] = useState<ApprovedBoqOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedBoqId, setSelectedBoqId] = useState<string>('');
   const [item, setItem] = useState('');
-  const [quantity, setQuantity] = useState(10);
-  const [unit, setUnit] = useState('Bags');
-  const [cost, setCost] = useState(150);
-  const [project, setProject] = useState('Metro Tower Construction');
+  const [quantity, setQuantity] = useState(1);
+  const [unit, setUnit] = useState('');
+  const [cost, setCost] = useState(0);
+  const [project, setProject] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Table Filtering States
@@ -61,13 +59,72 @@ export default function PurchaseRequestsPage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
   const [boqFilter, setBoqFilter] = useState<'ALL' | 'LINKED' | 'UNLINKED'>('ALL');
 
+  // Edit PR State
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingPr, setEditingPr] = useState<PurchaseRequest | null>(null);
+  const [editForm, setEditForm] = useState({
+    item: '',
+    quantity: 10,
+    unit: 'Bags',
+    cost: 150,
+    project: ''
+  });
+
+  const handleOpenEdit = (r: PurchaseRequest) => {
+    setEditingPr(r);
+    setEditForm({
+      item: r.item,
+      quantity: r.quantity,
+      unit: r.unit,
+      cost: r.cost,
+      project: r.project
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPr) return;
+
+    setRequests(prev => prev.map(r => {
+      if (r.id !== editingPr.id) return r;
+      return {
+        ...r,
+        item: editForm.item,
+        quantity: editForm.quantity,
+        unit: editForm.unit,
+        cost: editForm.cost,
+        project: editForm.project
+      };
+    }));
+
+    try {
+      await authFetch('/api/procurement', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingPr.id,
+          itemName: editForm.item,
+          quantity: editForm.quantity,
+          estimatedCost: editForm.cost,
+          unit: editForm.unit
+        })
+      });
+      fetchAllData();
+    } catch (err) {
+      console.error('Failed to update PR in DB:', err);
+    }
+
+    setEditModalOpen(false);
+  };
+
   // Load live DB data for Requests and Approved BOQ items
   const fetchAllData = async () => {
     try {
       setIsLoading(true);
       const [reqRes, boqRes] = await Promise.all([
-        fetch('/api/procurement'),
-        fetch('/api/boq')
+        authFetch('/api/procurement'),
+        authFetch('/api/boq')
       ]);
 
       const reqJson = await reqRes.json();
@@ -82,8 +139,8 @@ export default function PurchaseRequestsPage() {
           quantity: Number(r.quantity) || 0,
           unit: r.unit || 'Units',
           cost: Number(r.estimatedCost) || 0,
-          requestedBy: r.requestedBy ? `${r.requestedBy.firstName || ''} ${r.requestedBy.lastName || ''}`.trim() : 'Sarah Connor',
-          project: r.project?.name || 'Metro Tower Construction',
+          requestedBy: r.requestedBy ? `${r.requestedBy.firstName || ''} ${r.requestedBy.lastName || ''}`.trim() : '',
+          project: r.project?.name || '',
           boqItemId: r.boqItemId || undefined,
           boqItemCode: r.boqItem?.code || (r.boqItemId ? 'BOQ-LINKED' : undefined),
           status: (r.status === 'PENDING_APPROVAL' || !r.status) ? 'PENDING' : r.status
@@ -109,11 +166,14 @@ export default function PurchaseRequestsPage() {
               rate: Number(b.rate) || 0,
               approvedQty: Number(b.quantity) || 0,
               usedQty: used,
-              projectId: b.projectId
+              projectId: b.projectId,
+              projectName: b.project?.name || ''
             };
           });
 
         setApprovedBoqs(approvedOnly);
+      } else {
+        setApprovedBoqs([]);
       }
     } catch (err) {
       console.error('Error fetching procurement database data:', err);
@@ -135,6 +195,7 @@ export default function PurchaseRequestsPage() {
     if (boq) {
       setItem(boq.description);
       setUnit(boq.unit);
+      setProject(boq.projectName || boq.projectId || '');
       const remainingQty = boq.approvedQty - boq.usedQty;
       const initialQty = Math.max(1, Math.min(10, remainingQty));
       setQuantity(initialQty);
@@ -175,7 +236,7 @@ export default function PurchaseRequestsPage() {
       quantity,
       unit,
       cost,
-      requestedBy: 'Sarah Connor',
+      requestedBy: '',
       project,
       boqItemId: selectedBoqId || undefined,
       boqItemCode: boq?.code || undefined,
@@ -187,10 +248,11 @@ export default function PurchaseRequestsPage() {
     setModalOpen(false);
 
     try {
-      const res = await fetch('/api/procurement', {
+      const res = await authFetch('/api/procurement', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          projectId: boq?.projectId || undefined,
           boqItemId: selectedBoqId || undefined,
           itemName: item,
           quantity: Number(quantity),
@@ -216,7 +278,7 @@ export default function PurchaseRequestsPage() {
     setRequests(prev => prev.map(r => r.id === id ? { ...r, status } : r));
 
     try {
-      await fetch('/api/procurement', {
+      await authFetch('/api/procurement', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, status })
@@ -232,37 +294,29 @@ export default function PurchaseRequestsPage() {
       setIsLoading(true);
 
       // Find or create default vendor in DB
-      const vRes = await fetch('/api/procurement/vendors');
+      const vRes = await authFetch('/api/procurement/vendors');
       const vJson = await vRes.json();
       const vList = Array.isArray(vJson) ? vJson : (vJson?.data || []);
-      let targetVendor = vList[0];
+      const targetVendor = vList[0];
 
-      if (!targetVendor) {
-        const createVRes = await fetch('/api/procurement/vendors', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'Apex Concrete Ltd', category: 'General Supplier' })
-        });
-        const createVJson = await createVRes.json();
-        targetVendor = createVJson.data || createVJson;
+      if (!targetVendor?.id) {
+        setValidationError('Add at least one vendor before converting an approved request to a purchase order.');
+        return;
       }
 
-      if (targetVendor?.id) {
-        // Auto-create Purchase Order in DB
-        await fetch('/api/procurement/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            vendorId: targetVendor.id,
-            totalAmount: Number(req.cost),
-            items: [{ material: req.item, quantity: req.quantity, unit: req.unit, cost: req.cost }],
-            notes: req.item
-          })
-        });
-      }
+      await authFetch('/api/procurement/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vendorId: targetVendor.id,
+          totalAmount: Number(req.cost),
+          items: [{ material: req.item, quantity: req.quantity, unit: req.unit, cost: req.cost }],
+          notes: req.item
+        })
+      });
 
       // Update PR status in DB and UI
-      await fetch('/api/procurement', {
+      await authFetch('/api/procurement', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: req.id, status: 'ORDERED' })
@@ -270,7 +324,7 @@ export default function PurchaseRequestsPage() {
       setRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'ORDERED' as any } : r));
 
       // Navigate to PO page
-      router.push(`/${slug}/procurement/purchase-orders?item=${encodeURIComponent(req.item)}&cost=${req.cost}&vendor=${encodeURIComponent(targetVendor?.name || 'Apex Concrete Ltd')}`);
+      router.push(`/${slug}/procurement/purchase-orders`);
     } catch (err) {
       console.error('Failed to convert PR to PO:', err);
     } finally {
@@ -311,8 +365,9 @@ export default function PurchaseRequestsPage() {
               onClick={() => { 
                 setSelectedBoqId('');
                 setItem(''); 
-                setQuantity(10); 
-                setCost(150); 
+                setQuantity(1);
+                setUnit('');
+                setCost(0);
                 setValidationError(null);
                 setModalOpen(true); 
               }}
@@ -425,6 +480,13 @@ export default function PurchaseRequestsPage() {
                     )}>{r.status}</span>
                   </td>
                   <td className="p-4 text-right space-x-1.5">
+                    <button
+                      onClick={() => handleOpenEdit(r)}
+                      className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-all border border-border inline-flex items-center gap-0.5 cursor-pointer"
+                      title="Edit Request"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
                     {r.status === 'PENDING' ? (
                       <>
                         <button 
@@ -579,8 +641,10 @@ export default function PurchaseRequestsPage() {
                     onChange={e => setProject(e.target.value)} 
                     className="w-full px-2 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none"
                   >
-                    <option value="Metro Tower Construction">Metro Tower Construction</option>
-                    <option value="Vanguard Office Refit">Vanguard Office Refit</option>
+                    <option value="">Select a project from BOQ or leave blank</option>
+                    {[...new Set(approvedBoqs.map(b => b.projectId).filter(Boolean))].map(projectId => (
+                      <option key={projectId} value={projectId}>{projectId}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -598,6 +662,96 @@ export default function PurchaseRequestsPage() {
                   className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md shadow-blue-900/20"
                 >
                   Submit Request
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Edit Purchase Request Modal */}
+      {editModalOpen && editingPr && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
+            <div className="flex items-center justify-between p-5 border-b border-border bg-card">
+              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider flex items-center gap-2">
+                <Pencil className="h-4 w-4 text-[#0F4C81]" />
+                Edit Purchase Request
+              </h3>
+              <button onClick={() => setEditModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="p-5 space-y-4 text-left">
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase">Material Item Name</label>
+                <input 
+                  type="text" 
+                  value={editForm.item} 
+                  onChange={e => setEditForm(f => ({ ...f, item: e.target.value }))} 
+                  required 
+                  className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Requisition Quantity</label>
+                  <input 
+                    type="number" 
+                    min="1"
+                    value={editForm.quantity} 
+                    onChange={e => setEditForm(f => ({ ...f, quantity: Number(e.target.value) }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Unit</label>
+                  <input 
+                    type="text" 
+                    value={editForm.unit} 
+                    onChange={e => setEditForm(f => ({ ...f, unit: e.target.value }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Estimated Total Cost</label>
+                  <input 
+                    type="number" 
+                    value={editForm.cost} 
+                    onChange={e => setEditForm(f => ({ ...f, cost: Number(e.target.value) }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Project</label>
+                  <input 
+                    type="text" 
+                    value={editForm.project} 
+                    onChange={e => setEditForm(f => ({ ...f, project: e.target.value }))} 
+                    required 
+                    className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" 
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button 
+                  type="button" 
+                  onClick={() => setEditModalOpen(false)} 
+                  className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit" 
+                  className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md shadow-blue-900/20"
+                >
+                  Update Request
                 </button>
               </div>
             </form>

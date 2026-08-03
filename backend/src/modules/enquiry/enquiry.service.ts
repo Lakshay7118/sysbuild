@@ -230,6 +230,21 @@ export class EnquiryService {
             createdBy: adminUserId || 'Super Admin',
           },
         });
+      } else {
+        user = await tx.user.update({
+          where: { id: user.id },
+          data: {
+            passwordHash,
+            firstName: user.firstName || firstName,
+            lastName: user.lastName || lastName,
+            phone: user.phone || enquiry.phone || null,
+            isEmailVerified: true,
+            emailVerified: true,
+            emailVerifiedAt: user.emailVerifiedAt || new Date(),
+            status: 'active',
+            updatedBy: adminUserId || 'Super Admin',
+          },
+        });
       }
 
       // 4. Create TenantUser Membership

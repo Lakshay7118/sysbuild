@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL } from '@/config/api';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export async function POST(
   request: Request,
@@ -11,9 +12,9 @@ export async function POST(
 
     const response = await fetch(`${API_BASE_URL}/enquiries/${id}/decline`, {
       method: 'POST',
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
-      },
+      }),
       body: JSON.stringify(body),
     });
 

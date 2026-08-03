@@ -4,6 +4,7 @@ import React from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useSaaS } from '@/lib/rbac/permissions';
+import { useErpStore } from '@/store/useErpStore';
 import { useQuery } from '@tanstack/react-query';
 import { SidebarShell } from '@/components/layout/sidebar-shell';
 import { Lock, AlertTriangle, Home, ArrowRight } from 'lucide-react';
@@ -11,7 +12,18 @@ import { Lock, AlertTriangle, Home, ArrowRight } from 'lucide-react';
 export default function TenantLayout({ children }: { children: React.ReactNode }) {
   const params = useParams();
   const { role, resolveAccess } = useSaaS();
+  const setActiveCompanySlug = useErpStore((state) => state.setActiveCompanySlug);
   const slug = params.orgSlug as string;
+
+  React.useEffect(() => {
+    if (!slug) return;
+
+    setActiveCompanySlug(slug);
+
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('active_tenant_slug', slug);
+    }
+  }, [slug, setActiveCompanySlug]);
 
   // Query company details to check subscription locks
   const { data: companyData, isLoading } = useQuery<any>({

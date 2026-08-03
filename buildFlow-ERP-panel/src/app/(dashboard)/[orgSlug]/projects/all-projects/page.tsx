@@ -16,6 +16,7 @@ export interface ProjectItem {
   managerName: string;
   status: 'ACTIVE' | 'PLANNING' | 'ON_HOLD' | 'COMPLETED' | 'HANDED_OVER';
   progress: number;
+  estimatedCost: number;
   budget: number;
   spent: number;
   startDate: string;
@@ -37,95 +38,42 @@ export interface ProjectItem {
   }[];
 }
 
-const INITIAL_PROJECTS: ProjectItem[] = [
-  {
-    id: 'proj-1',
-    name: 'Riverside Residency — Tower A',
-    clientName: 'Mehta Builders',
-    location: 'Wagholi, Pune, MH',
-    managerName: 'Rohit Sharma',
-    status: 'ACTIVE',
-    progress: 28,
-    budget: 18500000,
-    spent: 875000,
-    startDate: '31 May 2026',
-    endDate: '04 Jan 2027',
-    milestones: [
-      { name: 'Foundation', planned: 100, actual: 100, color: 'bg-emerald-600' },
-      { name: 'Structure (RCC)', planned: 70, actual: 65, color: 'bg-amber-500' },
-      { name: 'Brickwork', planned: 30, actual: 20, color: 'bg-amber-500' },
-      { name: 'Electrical & Plumbing', planned: 15, actual: 10, color: 'bg-amber-500' },
-      { name: 'Plastering', planned: 10, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-      { name: 'Finishing', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-      { name: 'Handover', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' }
-    ],
-    invoices: [
-      { id: 'INV-1001', amount: 4625000, status: 'PAID' },
-      { id: 'INV-1002', amount: 4625000, status: 'SENT' }
-    ],
-    siteActivity: [
-      { date: '28 Jul 2026', note: 'Slab curing in progress; brickwork started on 2nd floor.' },
-      { date: '27 Jul 2026', note: 'Concrete pouring for 3rd floor slab completed successfully.' }
-    ]
-  },
-  {
-    id: 'proj-2',
-    name: 'Om Sai Heights',
-    clientName: 'Om Sai Developers',
-    location: 'Nashik Road, Nashik, MH',
-    managerName: 'Anjali Verma',
-    status: 'PLANNING',
-    progress: 3,
-    budget: 12000000,
-    spent: 0,
-    startDate: '15 Aug 2026',
-    endDate: '28 Feb 2027',
-    milestones: [
-      { name: 'Foundation', planned: 20, actual: 10, color: 'bg-amber-500' },
-      { name: 'Structure (RCC)', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-      { name: 'Brickwork', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-      { name: 'Electrical & Plumbing', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-      { name: 'Plastering', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-      { name: 'Finishing', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-      { name: 'Handover', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' }
-    ],
-    invoices: [
-      { id: 'INV-2001', amount: 1200000, status: 'PENDING' }
-    ],
-    siteActivity: [
-      { date: '25 Jul 2026', note: 'Soil testing and site clearing completed.' }
-    ]
-  },
-  {
-    id: 'proj-3',
-    name: 'Greenfield Smart City Phase 2',
-    clientName: 'Greenfield Infra',
-    location: 'Bavdhan, Pune, MH',
-    managerName: 'Vikram Singh',
-    status: 'ACTIVE',
-    progress: 45,
-    budget: 35000000,
-    spent: 14200000,
-    startDate: '10 Jan 2026',
-    endDate: '15 Nov 2026',
-    milestones: [
-      { name: 'Foundation', planned: 100, actual: 100, color: 'bg-emerald-600' },
-      { name: 'Structure (RCC)', planned: 90, actual: 85, color: 'bg-emerald-600' },
-      { name: 'Brickwork', planned: 60, actual: 50, color: 'bg-amber-500' },
-      { name: 'Electrical & Plumbing', planned: 40, actual: 30, color: 'bg-amber-500' },
-      { name: 'Plastering', planned: 20, actual: 10, color: 'bg-amber-500' },
-      { name: 'Finishing', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-      { name: 'Handover', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' }
-    ],
-    invoices: [
-      { id: 'INV-3001', amount: 8750000, status: 'PAID' },
-      { id: 'INV-3002', amount: 5450000, status: 'PAID' }
-    ],
-    siteActivity: [
-      { date: '27 Jul 2026', note: 'External plastering initiated for Block B.' }
-    ]
+const getMilestoneActual = (milestone: any) => {
+  if (typeof milestone.actual === 'number') return Math.max(0, Math.min(100, milestone.actual));
+
+  return String(milestone.status || '').toUpperCase() === 'COMPLETED' ? 100 : 0;
+};
+
+const getMilestoneColor = (milestone: any) => {
+  if (milestone.color) return milestone.color;
+
+  switch (String(milestone.status || '').toUpperCase()) {
+    case 'COMPLETED':
+      return 'bg-emerald-500';
+    case 'IN_PROGRESS':
+      return 'bg-blue-500';
+    case 'DELAYED':
+      return 'bg-red-500';
+    default:
+      return 'bg-slate-300';
   }
-];
+};
+
+const mapMilestoneProgress = (milestones: any[]) => (
+  milestones.map((milestone) => ({
+    name: milestone.name || milestone.title || 'Project Milestone',
+    planned: Number(milestone.planned ?? 100),
+    actual: getMilestoneActual(milestone),
+    color: getMilestoneColor(milestone),
+  }))
+);
+
+const calculateProgressFromMilestones = (milestones: { actual: number }[]) => {
+  if (milestones.length === 0) return 0;
+
+  const completed = milestones.filter((milestone) => milestone.actual >= 100).length;
+  return Math.round((completed / milestones.length) * 100);
+};
 
 export default function AllProjectsPage() {
   const router = useRouter();
@@ -150,7 +98,8 @@ export default function AllProjectsPage() {
   const [newStartDate, setNewStartDate] = useState('');
   const [newEndDate, setNewEndDate] = useState('');
 
-  // Load from local storage or API
+  // Load projects from the API. Browser storage is only cleared here to avoid
+  // showing old demo/local rows that no longer exist in the database.
   useEffect(() => {
     fetchProjects();
   }, []);
@@ -163,40 +112,40 @@ export default function AllProjectsPage() {
         json = await res.json();
       }
       
-      const localData = localStorage.getItem('buildflow_all_projects');
-      let localList: ProjectItem[] = localData ? JSON.parse(localData) : [];
+      if (json && json.success && Array.isArray(json.data)) {
+        const mapped: ProjectItem[] = json.data.map((p: any, idx: number) => {
+          const milestones = mapMilestoneProgress(Array.isArray(p.milestones) ? p.milestones : []);
+          const milestoneProgress = calculateProgressFromMilestones(milestones);
 
-      if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
-        const mapped: ProjectItem[] = json.data.map((p: any, idx: number) => ({
-          id: p.id || `proj-${idx + 1}`,
-          name: p.name || `Project ${idx + 1}`,
-          clientName: p.clientName || p.client || 'Client',
-          location: p.location || 'Pune, MH',
-          managerName: p.managerName || p.manager || 'Project Manager',
-          status: p.status || 'ACTIVE',
-          progress: Number(p.progress || 25),
-          budget: Number(p.budget || 15000000),
-          spent: Number(p.actualCost || p.spent || 500000),
-          startDate: p.startDate ? new Date(p.startDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '01 Jan 2026',
-          endDate: p.endDate ? new Date(p.endDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '31 Dec 2026',
-          milestones: INITIAL_PROJECTS[0].milestones,
-          invoices: INITIAL_PROJECTS[0].invoices,
-          siteActivity: INITIAL_PROJECTS[0].siteActivity
-        }));
+          return {
+            id: p.id || `proj-${idx + 1}`,
+            name: p.name || `Project ${idx + 1}`,
+            clientName: p.clientName || p.client || '',
+            location: p.location || '',
+            managerName: p.managerName || p.manager || '',
+            status: (p.status === 'RUNNING' ? 'ACTIVE' : p.status) || 'ACTIVE',
+            progress: milestones.length > 0 ? milestoneProgress : Number(p.progress || 0),
+            estimatedCost: Number(p.estimatedCost || p.estimated || 0),
+            budget: Number(p.budget || 0),
+            spent: Number(p.actualCost || p.spent || 0),
+            startDate: p.startDate ? new Date(p.startDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
+            endDate: p.endDate ? new Date(p.endDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
+            milestones,
+            invoices: Array.isArray(p.invoices) ? p.invoices : [],
+            siteActivity: Array.isArray(p.siteActivity) ? p.siteActivity : []
+          };
+        });
 
-        const dbIds = new Set(mapped.map((m) => m.id));
-        const combined = [...mapped, ...localList.filter((lp) => !dbIds.has(lp.id))];
-        setProjects(combined);
-        localStorage.setItem('buildflow_all_projects', JSON.stringify(combined));
-      } else if (localList.length > 0) {
-        setProjects(localList);
+        setProjects(mapped);
+        setSelectedProject((current) => current ? mapped.find((project) => project.id === current.id) || null : null);
+        localStorage.removeItem('buildflow_all_projects');
       } else {
-        setProjects(INITIAL_PROJECTS);
-        localStorage.setItem('buildflow_all_projects', JSON.stringify(INITIAL_PROJECTS));
+        setProjects([]);
+        setSelectedProject(null);
       }
     } catch {
-      const localData = localStorage.getItem('buildflow_all_projects');
-      setProjects(localData ? JSON.parse(localData) : INITIAL_PROJECTS);
+      setProjects([]);
+      setSelectedProject(null);
     }
   };
 
@@ -232,53 +181,19 @@ export default function AllProjectsPage() {
       endDate: newEndDate ? new Date(newEndDate).toISOString() : undefined
     };
 
-    let createdId = `proj-${Date.now()}`;
     try {
       const res = await fetch('/api/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
-        const json = await res.json();
-        if (json && json.data && json.data.id) {
-          createdId = json.data.id;
-        }
-      }
+      if (!res.ok) throw new Error('Failed to create project');
     } catch (err) {
       console.error('Failed to sync project creation to DB API:', err);
+      return;
     }
-
-    const newProject: ProjectItem = {
-      id: createdId,
-      name: newName,
-      clientName: newClient,
-      location: newLocation || 'Pune, MH',
-      managerName: newManager || 'Project Manager',
-      status: newStatus,
-      progress: newStatus === 'PLANNING' ? 5 : 15,
-      budget: Number(newBudget) || 10000000,
-      spent: 0,
-      startDate: newStartDate || '01 Aug 2026',
-      endDate: newEndDate || '31 Mar 2027',
-      milestones: [
-        { name: 'Foundation', planned: 20, actual: 0, color: 'bg-amber-500' },
-        { name: 'Structure (RCC)', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-        { name: 'Brickwork', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-        { name: 'Electrical & Plumbing', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-        { name: 'Plastering', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-        { name: 'Finishing', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' },
-        { name: 'Handover', planned: 0, actual: 0, color: 'bg-slate-200 dark:bg-slate-800' }
-      ],
-      invoices: [],
-      siteActivity: [
-        { date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), note: 'Project created & saved to database.' }
-      ]
-    };
-
-    const updated = [newProject, ...projects];
-    saveProjectsState(updated);
     setIsCreateModalOpen(false);
+    await fetchProjects();
     
     // Reset form
     setNewName('');
@@ -298,23 +213,84 @@ export default function AllProjectsPage() {
     saveProjectsState(updatedList);
 
     try {
-      await fetch('/api/projects', {
+      const res = await fetch('/api/projects', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: selectedProject.id, status: newStat })
       });
+      if (res.ok) {
+        await fetchProjects();
+      }
     } catch (err) {
       console.error('Failed to patch status in DB API:', err);
     }
   };
 
+  const openEditProject = () => {
+    if (!selectedProject) return;
+
+    setNewName(selectedProject.name);
+    setNewClient(selectedProject.clientName);
+    setNewLocation(selectedProject.location);
+    setNewManager(selectedProject.managerName);
+    setNewBudget(selectedProject.budget);
+    setNewStatus(selectedProject.status);
+    setIsEditModalOpen(true);
+  };
+
+  const handleEditProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProject || !newName.trim()) return;
+
+    const payload = {
+      name: newName.trim(),
+      clientName: newClient.trim(),
+      location: newLocation.trim(),
+      budget: Number(newBudget) || 0,
+      status: newStatus,
+    };
+
+    try {
+      const res = await fetch('/api/projects', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: selectedProject.id, ...payload }),
+      });
+
+      const result = await res.json().catch(() => null);
+      if (!res.ok || result?.success === false) {
+        throw new Error(result?.error?.message || 'Failed to update project');
+      }
+
+      setIsEditModalOpen(false);
+      await fetchProjects();
+    } catch (err: any) {
+      console.error('Failed to update project in DB API:', err);
+      window.alert(err.message || 'Failed to update project');
+    }
+  };
+
   // Delete Project handler
-  const handleDeleteProject = () => {
+  const handleDeleteProject = async () => {
     if (!selectedProject) return;
     if (confirm(`Are you sure you want to delete project: ${selectedProject.name}?`)) {
       const updated = projects.filter((p) => p.id !== selectedProject.id);
-      saveProjectsState(updated);
-      setSelectedProject(null);
+      try {
+        const res = await fetch(`/api/projects?id=${encodeURIComponent(selectedProject.id)}`, {
+          method: 'DELETE',
+        });
+        const result = await res.json().catch(() => null);
+        if (!res.ok || result?.success === false) {
+          throw new Error(result?.error?.message || 'Failed to delete project');
+        }
+
+        setProjects(updated);
+        setSelectedProject(null);
+        await fetchProjects();
+      } catch (err) {
+        console.error('Failed to delete project in DB API:', err);
+        window.alert(err instanceof Error ? err.message : 'Failed to delete project');
+      }
     }
   };
 
@@ -442,8 +418,8 @@ export default function AllProjectsPage() {
                   </div>
                 </div>
 
-                {/* Bottom Details Grid (PM, Budget, Spent) */}
-                <div className="grid grid-cols-3 gap-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                {/* Bottom Details Grid (PM, Budget, Estimated, Spent) */}
+                <div className="grid grid-cols-4 gap-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800/80">
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">PM</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 truncate block">{project.managerName}</span>
@@ -451,6 +427,10 @@ export default function AllProjectsPage() {
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">BUDGET</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">{formatCurrency(project.budget)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">ESTIMATE</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200 block">{formatCurrency(project.estimatedCost)}</span>
                   </div>
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">SPENT</span>
@@ -515,8 +495,8 @@ export default function AllProjectsPage() {
             </div>
           </div>
 
-          {/* 4 Top KPI Cards (with left accent borders) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Top KPI Cards (with left accent borders) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
             {/* KPI 1: Status */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs space-y-2">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">STATUS</span>
@@ -543,7 +523,14 @@ export default function AllProjectsPage() {
               </div>
             </div>
 
-            {/* KPI 3: Budget (Green left border) */}
+            {/* KPI 3: Estimated Cost */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 border-l-cyan-500 rounded-xl p-4 shadow-xs space-y-1">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">ESTIMATED COST</span>
+              <div className="text-xl font-black text-slate-900 dark:text-slate-100">{formatCurrency(selectedProject.estimatedCost)}</div>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">From Estimation</p>
+            </div>
+
+            {/* KPI 4: Budget (Green left border) */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 border-l-emerald-500 rounded-xl p-4 shadow-xs space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">BUDGET</span>
               <div className="text-xl font-black text-slate-900 dark:text-slate-100">{formatCurrency(selectedProject.budget)}</div>
@@ -552,7 +539,7 @@ export default function AllProjectsPage() {
               </p>
             </div>
 
-            {/* KPI 4: Budget Used (Blue left border) */}
+            {/* KPI 5: Budget Used (Blue left border) */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 border-l-blue-500 rounded-xl p-4 shadow-xs space-y-1">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">BUDGET USED</span>
               <div className="text-xl font-black text-slate-900 dark:text-slate-100">
@@ -621,7 +608,7 @@ export default function AllProjectsPage() {
             </div>
 
             <div className="space-y-3.5 text-xs">
-              {selectedProject.milestones.map((m, idx) => (
+              {selectedProject.milestones.length > 0 ? selectedProject.milestones.map((m, idx) => (
                 <div key={idx} className="space-y-1">
                   <div className="flex justify-between font-semibold text-slate-700 dark:text-slate-300 text-xs">
                     <span>{m.name}</span>
@@ -636,7 +623,11 @@ export default function AllProjectsPage() {
                     />
                   </div>
                 </div>
-              ))}
+              )) : (
+                <div className="rounded-lg border border-dashed border-slate-200 dark:border-slate-800 p-4 text-center text-slate-500 font-semibold">
+                  No milestones added for this project yet.
+                </div>
+              )}
             </div>
           </div>
 
@@ -647,7 +638,7 @@ export default function AllProjectsPage() {
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <h4 className="text-xs font-black uppercase text-slate-900 dark:text-slate-100 tracking-wider">INVOICES</h4>
                 <button
-                  onClick={() => router.push(`/${slug}/finance/invoices`)}
+                  onClick={() => router.push(`/${slug}/finance/billing`)}
                   className="text-xs font-semibold text-slate-500 hover:text-blue-600"
                 >
                   Open Finance →
@@ -700,7 +691,7 @@ export default function AllProjectsPage() {
           {/* Footer Action Buttons */}
           <div className="flex items-center gap-3 pt-2">
             <button
-              onClick={() => setIsEditModalOpen(true)}
+              onClick={openEditProject}
               className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 transition-all shadow-xs"
             >
               Edit Project
@@ -737,7 +728,7 @@ export default function AllProjectsPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Riverside Residency — Tower A"
+                    placeholder="Enter project name"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     className="w-full p-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg text-slate-900 dark:text-slate-100 font-semibold"
@@ -812,6 +803,94 @@ export default function AllProjectsPage() {
                   className="px-5 py-2 bg-[#0F4C81] hover:bg-[#0C3B65] dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white text-white font-bold rounded-lg shadow-sm transition-all"
                 >
                   Create Project
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 2: EDIT PROJECT MODAL */}
+      {/* ========================================================================= */}
+      {isEditModalOpen && selectedProject && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="w-full max-w-lg space-y-4 overflow-hidden rounded-xl border border-slate-200 bg-white p-6 text-left shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
+              <h3 className="flex items-center gap-2 text-base font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                <Briefcase className="h-5 w-5 text-[#EA580C]" /> Edit Project
+              </h3>
+              <button type="button" onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditProject} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Project Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 font-semibold text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Client Company</label>
+                  <input
+                    type="text"
+                    value={newClient}
+                    onChange={(e) => setNewClient(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Location</label>
+                  <input
+                    type="text"
+                    value={newLocation}
+                    onChange={(e) => setNewLocation(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Status</label>
+                  <select
+                    value={newStatus}
+                    onChange={(e) => setNewStatus(e.target.value as typeof newStatus)}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 font-bold text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="PLANNING">PLANNING</option>
+                    <option value="ON_HOLD">ON HOLD</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="HANDED_OVER">HANDED OVER</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Total Budget</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newBudget}
+                    onChange={(e) => setNewBudget(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 font-bold text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="rounded-lg bg-slate-200 px-4 py-2 font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="rounded-lg bg-[#0F4C81] px-5 py-2 font-bold text-white shadow-sm transition-all hover:bg-[#0C3B65]">
+                  Save Changes
                 </button>
               </div>
             </form>

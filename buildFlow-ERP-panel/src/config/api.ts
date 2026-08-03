@@ -8,7 +8,7 @@
 export const BACKEND_BASE_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
   process.env.BACKEND_INTERNAL_URL ||
-  'http://localhost:4000';
+  'http://localhost:5001';
 
 // Backend API v1 Base URL (Live API link goes to NEXT_PUBLIC_API_URL)
 export const API_BASE_URL =

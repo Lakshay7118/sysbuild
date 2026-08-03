@@ -1,112 +1,70 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
-const MOCK_QUOTATIONS = [
-  {
-    id: 'quote-1',
-    quoteNumber: 'QT-2026-001',
-    clientName: 'Apex Developments',
-    totalAmount: 4500000,
-    status: 'SENT',
-    validUntil: '2026-08-15'
-  }
-];
-
-export async function GET(request: Request) {
+async function proxySalesQuotation(request: NextRequest, path = 'sales/quotations') {
   try {
-    const { searchParams } = new URL(request.url);
-    const queryString = searchParams.toString();
-    const targetUrl = `${BACKEND_URL}/sales/quotations${queryString ? `?${queryString}` : ''}`;
-
-    const res = await fetch(targetUrl, {
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
+    const query = request.nextUrl.searchParams.toString();
+    const id = request.nextUrl.searchParams.get('id');
+    const method = request.method;
+    const targetPath = method === 'DELETE' && id ? `sales/quotations/${id}` : path;
+    const shouldForwardQuery = query && path === 'sales/quotations' && method !== 'DELETE';
+    const response = await fetch(`${BACKEND_URL}/${targetPath}${shouldForwardQuery ? `?${query}` : ''}`, {
+      method,
+      headers: await backendAuthHeaders(request, {
+        'Content-Type': request.headers.get('Content-Type') || 'application/json',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
+      body: ['GET', 'HEAD', 'DELETE'].includes(method) ? undefined : await request.text(),
       cache: 'no-store',
     });
 
-    if (res.ok) {
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const data = await res.json();
-        return NextResponse.json(data);
-      }
+    const text = await response.text();
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json') && text) {
+      return NextResponse.json(JSON.parse(text), { status: response.status });
     }
 
-    return NextResponse.json({ success: true, data: MOCK_QUOTATIONS });
-  } catch (err: any) {
-    return NextResponse.json({ success: true, data: MOCK_QUOTATIONS });
-  }
-}
-
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const targetUrl = `${BACKEND_URL}/sales/quotations`;
-
-    const res = await fetch(targetUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
-      body: JSON.stringify(body),
+    return new NextResponse(text, {
+      status: response.status,
+      headers: { 'content-type': contentType || 'text/plain' },
     });
-
-    if (res.ok) {
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const data = await res.json();
-        return NextResponse.json(data, { status: res.status });
-      }
-    }
-
-    const newQuotation = {
-      id: `quote-${Date.now()}`,
-      quoteNumber: body.quoteNumber || `QT-2026-${Math.floor(100 + Math.random() * 900)}`,
-      clientName: body.clientName || 'Client Name',
-      totalAmount: Number(body.totalAmount) || 0,
-      status: body.status || 'PENDING',
-      validUntil: body.validUntil || new Date(Date.now() + 86400000 * 14).toISOString().split('T')[0],
-      createdAt: new Date().toISOString()
-    };
-
-    return NextResponse.json({ success: true, data: newQuotation }, { status: 201 });
-  } catch (err: any) {
+  } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to create quotation' } },
-      { status: 500 }
+      { success: false, error: { code: 'PROXY_ERROR', message: error.message || 'Sales quotation backend unavailable' } },
+      { status: 502 }
     );
   }
 }
 
-export async function DELETE(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ success: false, message: 'ID required' }, { status: 400 });
+export async function GET(request: NextRequest) {
+  return proxySalesQuotation(request);
+}
 
-    const targetUrl = `${BACKEND_URL}/sales/quotations/${id}`;
-    const res = await fetch(targetUrl, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
-    });
+export async function POST(request: NextRequest) {
+  return proxySalesQuotation(request);
+}
 
-    if (res.ok) {
-      const data = await res.json();
-      return NextResponse.json(data);
-    }
-
-    return NextResponse.json({ success: true, message: `Quotation ${id} deleted` });
-  } catch (err: any) {
-    return NextResponse.json({ success: true, message: 'Deleted' });
+export async function PATCH(request: NextRequest) {
+  const id = request.nextUrl.searchParams.get('id');
+  if (!id) {
+    return NextResponse.json(
+      { success: false, error: { code: 'BAD_REQUEST', message: 'Quotation ID required' } },
+      { status: 400 }
+    );
   }
+
+  return proxySalesQuotation(request, `sales/quotations/${id}`);
+}
+
+export async function DELETE(request: NextRequest) {
+  if (!request.nextUrl.searchParams.get('id')) {
+    return NextResponse.json(
+      { success: false, error: { code: 'BAD_REQUEST', message: 'Quotation ID required' } },
+      { status: 400 }
+    );
+  }
+
+  return proxySalesQuotation(request);
 }

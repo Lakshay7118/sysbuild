@@ -1,28 +1,14 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { proxyBackend } from '../_proxy';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+export async function GET(request: NextRequest) {
+  return proxyBackend(request, 'procurement/receipts');
+}
 
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+export async function POST(request: NextRequest) {
+  return proxyBackend(request, 'procurement/receipts');
+}
 
-    const res = await fetch(`${BACKEND_URL}/procurement/receipts`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
-        'x-tenant-id': tenantId,
-      },
-      body: JSON.stringify(body),
-    });
-
-    const data = await res.json();
-    return NextResponse.json(data, { status: res.status });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to create goods receipt' } },
-      { status: 500 }
-    );
-  }
+export async function PATCH(request: NextRequest) {
+  return proxyBackend(request, 'procurement/receipts/status');
 }

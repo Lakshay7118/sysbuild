@@ -11,18 +11,18 @@ import {
 import {
   signupSchema,
   loginSchema,
-  refreshTokenSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   inviteUserSchema,
   selectTenantSchema,
+  refreshSchema,
 } from './auth.schema';
 
 const router = Router();
 
 router.post('/signup', validate(signupSchema), AuthController.signup);
 router.post('/login', validate(loginSchema), AuthController.login);
-router.post('/refresh-token', validate(refreshTokenSchema), AuthController.refreshToken);
+router.post('/refresh', validate(refreshSchema), AuthController.refresh);
 router.post('/logout', AuthController.logout);
 
 // Authenticated routes

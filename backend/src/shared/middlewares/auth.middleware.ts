@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import { verifyAccessToken, AccessTokenPayload } from '../utils/jwt';
+import { AccessTokenPayload, verifyAccessToken } from '../utils/jwt';
+import { env } from '../config/env';
 import { AppError } from '../utils/errors';
-import { logger } from '../utils/logger';
 
 // Extend Express Request to include user context
 declare global {
@@ -14,69 +14,63 @@ declare global {
   }
 }
 
-/**
- * Authentication middleware - verifies JWT and attaches user to request.
- */
+export function isAuthDisabled() {
+  return env.DISABLE_AUTH && env.NODE_ENV !== 'production';
+}
+
+function attachBypassUser(req: Request) {
+  req.user = {
+    userId: (req.headers['x-user-id'] as string | undefined) || 'dev-bypass-user',
+    email: 'dev-bypass@buildflow.local',
+    tenantId: req.headers['x-tenant-id'] as string | undefined,
+    role: 'super-admin',
+    permissions: ['*'],
+    isSuperAdmin: true,
+  };
+}
+
+function readAccessToken(req: Request) {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    return authHeader.slice('Bearer '.length).trim();
+  }
+
+  return req.cookies?.access_token || req.cookies?.buildflow_access_token;
+}
+
 export function authenticate(req: Request, _res: Response, next: NextFunction) {
   try {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      if (token) {
-        try {
-          const payload = verifyAccessToken(token);
-          req.user = payload;
-          return next();
-        } catch (e) {
-          // Token invalid, fall through to dev user context
-        }
-      }
+    if (isAuthDisabled()) {
+      attachBypassUser(req);
+      return next();
     }
 
-    // Dev / Panel mode fallback: attach Super Admin context
-    req.user = {
-      userId: 'admin-dev',
-      tenantId: 'cms069w7q000lm0xcl3io4cgg',
-      role: 'SUPER_ADMIN',
-      isSuperAdmin: true,
-    } as any;
+    const token = readAccessToken(req);
+    if (!token) {
+      return next(AppError.unauthorized('Missing access token'));
+    }
 
-    next();
-  } catch (error: any) {
-    req.user = {
-      userId: 'admin-dev',
-      tenantId: 'cms069w7q000lm0xcl3io4cgg',
-      role: 'SUPER_ADMIN',
-      isSuperAdmin: true,
-    } as any;
-    next();
+    req.user = verifyAccessToken(token);
+    return next();
+  } catch {
+    return next(AppError.unauthorized('Invalid or expired access token'));
   }
 }
 
-/**
- * Optional authentication - does not throw if no token is present.
- */
 export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   try {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      if (token) {
-        req.user = verifyAccessToken(token);
-      }
+    if (isAuthDisabled()) {
+      attachBypassUser(req);
+      return next();
     }
-  } catch {
-    // Silently ignore
-  }
 
-  if (!req.user) {
-    req.user = {
-      userId: 'usr_superadmin',
-      email: 'admin@buildflow.io',
-      isSuperAdmin: true,
-      role: 'super-admin',
-      tenantId: req.tenantId || 'buildflow-infra'
-    } as any;
+    const token = readAccessToken(req);
+    if (token) {
+      req.user = verifyAccessToken(token);
+    }
+
+    return next();
+  } catch {
+    return next();
   }
-  next();
 }

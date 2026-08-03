@@ -6,6 +6,7 @@ import {
   CheckCircle2, Clock, AlertCircle, Calendar, Plus, RefreshCw, X, ShieldCheck, Flag
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { fetchProjectOptions, persistSelectedProjectId, resolveSelectedProjectId, type ProjectOption } from '@/lib/project-flow';
 
 interface MilestoneItem {
   id: string;
@@ -16,13 +17,8 @@ interface MilestoneItem {
   status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'DELAYED';
 }
 
-interface ProjectOption {
-  id: string;
-  name: string;
-  code?: string;
-}
-
 export default function MilestonesPage() {
+  const today = new Date().toISOString().split('T')[0];
   const [projectsList, setProjectsList] = useState<ProjectOption[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
 
@@ -33,62 +29,43 @@ export default function MilestonesPage() {
   // Form Fields
   const [formTitle, setFormTitle] = useState('');
   const [formDesc, setFormDesc] = useState('');
-  const [formDueDate, setFormDueDate] = useState('2026-08-15');
+  const [formDueDate, setFormDueDate] = useState(today);
   const [formStatus, setFormStatus] = useState<MilestoneItem['status']>('PENDING');
 
-  useEffect(() => {
-    const stored = localStorage.getItem('buildflow_all_projects');
-    let list: ProjectOption[] = [];
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        list = parsed.map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          code: p.code || p.id
-        }));
-      } catch {}
-    }
-    if (list.length === 0) {
-      list = [
-        { id: 'proj-1', name: 'Metro Tower Construction', code: 'PRJ-801' },
-        { id: 'proj-2', name: 'Skyline Commercial Hub', code: 'PRJ-802' },
-        { id: 'proj-3', name: 'Riverside Residency — Tower A', code: 'PRJ-803' }
-      ];
-    }
-    setProjectsList(list);
 
-    const activeId = localStorage.getItem('buildflow_selected_project_id') || list[0]?.id || '';
-    setSelectedProjectId(activeId);
+  useEffect(() => {
+    fetchProjectOptions().then((list) => {
+      setProjectsList(list);
+      setSelectedProjectId(resolveSelectedProjectId(list));
+    });
   }, []);
 
   const handleSelectProject = (id: string) => {
     setSelectedProjectId(id);
-    localStorage.setItem('buildflow_selected_project_id', id);
+    persistSelectedProjectId(id);
   };
 
   const fetchMilestones = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/milestones?projectId=cms06a85w001ym0xckhgn9igg');
+      if (!selectedProjectId) {
+        setMilestones([]);
+        return;
+      }
+      const res = await fetch(`/api/milestones?projectId=${encodeURIComponent(selectedProjectId)}`);
       const json = await res.json();
-      if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
+      if (json && json.success && Array.isArray(json.data)) {
         const mapped = json.data.map((m: any) => ({
           id: m.id,
-          projectId: m.projectId || 'cms06a85w001ym0xckhgn9igg',
+          projectId: m.projectId || selectedProjectId,
           title: m.title || 'Project Milestone',
           description: m.description || 'Milestone deliverable task',
-          dueDate: m.dueDate ? new Date(m.dueDate).toISOString().split('T')[0] : '2026-08-15',
+          dueDate: m.dueDate ? new Date(m.dueDate).toISOString().split('T')[0] : '',
           status: (m.status || 'PENDING').toUpperCase() as any
         }));
         setMilestones(mapped);
       } else {
-        setMilestones([
-          { id: 'm1', projectId: 'cms06a85w001ym0xckhgn9igg', title: 'Site Clearing & Land Surveying', description: 'Acreage markers locked and verified by council inspectors.', dueDate: '2026-07-05', status: 'COMPLETED' },
-          { id: 'm2', projectId: 'cms06a85w001ym0xckhgn9igg', title: 'Foundation Excavation & Sand Piling', description: 'All structural sand piles cleared and reinforced.', dueDate: '2026-07-15', status: 'COMPLETED' },
-          { id: 'm3', projectId: 'cms06a85w001ym0xckhgn9igg', title: 'Foundation Concrete Slab Pouring', description: 'Slab reinforcement rebar laying in progress.', dueDate: '2026-07-28', status: 'IN_PROGRESS' },
-          { id: 'm4', projectId: 'cms06a85w001ym0xckhgn9igg', title: 'Core Pillar Steel Frame Pillars', description: 'Steel framing and column erection scope.', dueDate: '2026-08-15', status: 'PENDING' }
-        ]);
+        setMilestones([]);
       }
     } catch (err) {
       console.error('Failed to fetch milestones:', err);
@@ -99,30 +76,26 @@ export default function MilestonesPage() {
 
   useEffect(() => {
     fetchMilestones();
-  }, []);
+  }, [selectedProjectId]);
 
   const handleCreateMilestone = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) return;
 
-    const created: MilestoneItem = {
-      id: `m_${Date.now()}`,
-      projectId: 'cms06a85w001ym0xckhgn9igg',
-      title: formTitle,
-      description: formDesc || 'Key project milestone deliverable',
-      dueDate: formDueDate,
-      status: formStatus
-    };
-
-    setMilestones([...milestones, created]);
-    setModalOpen(false);
-
     try {
-      await fetch('/api/milestones', {
+      const res = await fetch('/api/milestones', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(created)
+        body: JSON.stringify({
+          projectId: selectedProjectId,
+          title: formTitle,
+          description: formDesc,
+          dueDate: formDueDate,
+          status: formStatus
+        })
       });
+      if (!res.ok) throw new Error('Failed to create milestone');
+      setModalOpen(false);
       fetchMilestones();
     } catch (err) {
       console.error('Failed to post milestone:', err);
@@ -184,7 +157,7 @@ export default function MilestonesPage() {
               onClick={() => {
                 setFormTitle('');
                 setFormDesc('');
-                setFormDueDate('2026-08-15');
+                setFormDueDate(today);
                 setFormStatus('PENDING');
                 setModalOpen(true);
               }}

@@ -3,11 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   Building, User, ChevronRight, ChevronLeft, ArrowRight, X, Briefcase
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useErpStore } from '@/store/useErpStore';
 
 interface Opportunity {
   id: string;
@@ -51,18 +51,17 @@ const toBackendStage = (frontendStage: string): string => {
 export default function OpportunitiesPage() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const { addProject } = useErpStore();
 
   const fetchOpportunities = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/crm/opportunities');
+      const res = await authFetch('/api/crm/opportunities');
       const json = await res.json();
       if (json && json.success && Array.isArray(json.data)) {
         const backendOpps = json.data;
         const mappedOpps = backendOpps.map((o: any) => ({
           id: o.id,
-          companyName: o.lead?.companyName || o.customer?.name || o.notes || 'Constructo Group',
+          companyName: o.lead?.companyName || o.customer?.name || o.notes || 'Unlinked Account',
           dealName: o.title,
           value: Number(o.expectedRevenue) || 0,
           probability: o.probability || 0,
@@ -92,7 +91,7 @@ export default function OpportunitiesPage() {
   const [projLocation, setProjLocation] = useState('Sydney Site Branch');
   const [projBudget, setProjBudget] = useState(0);
   const [projEstCost, setProjEstCost] = useState(0);
-  const [projManager, setProjManager] = useState('Sarah Connor');
+  const [projManager, setProjManager] = useState('');
   const [projPriority, setProjPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('HIGH');
   const [projStartDate, setProjStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [projEndDate, setProjEndDate] = useState(new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
@@ -119,7 +118,7 @@ export default function OpportunitiesPage() {
       const backendStage = toBackendStage(nextStage);
 
       try {
-        const res = await fetch(`/api/crm/opportunities/${id}`, {
+        const res = await authFetch(`/api/crm/opportunities/${id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ stage: backendStage })
@@ -128,19 +127,19 @@ export default function OpportunitiesPage() {
           fetchOpportunities();
           if (nextStage === 'Won') {
             // Auto-create Customer in DB
-            fetch('/api/crm/customers', {
+            authFetch('/api/crm/customers', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 name: opp.companyName,
                 code: `CUST-${Date.now().toString().slice(-4)}`,
-                email: `info@${opp.companyName.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
-                phone: '+91 98765 43210'
+                email: '',
+                phone: ''
               })
             }).catch(console.error);
 
             // Auto-create Project in DB
-            fetch('/api/projects', {
+            authFetch('/api/projects', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -152,7 +151,7 @@ export default function OpportunitiesPage() {
               })
             }).catch(console.error);
 
-            alert(`🎉 Deal WON! Customer record "${opp.companyName}" and new Project have been automatically created in DB!`);
+            alert(`Deal won. Customer record "${opp.companyName}" and a new project were created in the database.`);
           }
         }
       } catch (err) {
@@ -164,7 +163,7 @@ export default function OpportunitiesPage() {
   const handleProbChange = async (id: string, prob: number) => {
     setOpportunities(prev => prev.map(o => o.id === id ? { ...o, probability: prob } : o));
     try {
-      await fetch(`/api/crm/opportunities/${id}`, {
+      await authFetch(`/api/crm/opportunities/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ probability: prob })
@@ -182,7 +181,7 @@ export default function OpportunitiesPage() {
     setProjLocation('Sydney Site Branch');
     setProjBudget(opp.value);
     setProjEstCost(Math.round(opp.value * 0.85));
-    setProjManager('Sarah Connor');
+    setProjManager('');
     setProjPriority('HIGH');
     setProjStartDate(new Date().toISOString().split('T')[0]);
     setProjEndDate(new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
@@ -208,33 +207,13 @@ export default function OpportunitiesPage() {
         status: 'PLANNING'
       };
 
-      const res = await fetch('/api/projects', {
+      const res = await authFetch('/api/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
 
       if (res.ok) {
-        // Add to Zustand store so it shows up in dashboard and other tabs immediately!
-        addProject({
-          name: projName,
-          code: projCode,
-          client: projClient,
-          location: projLocation,
-          budget: Number(projBudget),
-          estimatedCost: Number(projEstCost),
-          actualCost: 0,
-          manager: projManager,
-          priority: projPriority as any,
-          risk: 'LOW',
-          status: 'PLANNING',
-          progress: 0,
-          startDate: projStartDate,
-          endDate: projEndDate,
-          members: [projManager],
-          milestones: []
-        });
-
         alert(`Project "${projName}" (${projCode}) successfully onboarded with all database fields synced!`);
         setProjectModalOpen(false);
       } else {
@@ -261,7 +240,7 @@ export default function OpportunitiesPage() {
         notes: oppCompany
       };
 
-      const res = await fetch('/api/crm/opportunities', {
+      const res = await authFetch('/api/crm/opportunities', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -456,10 +435,10 @@ export default function OpportunitiesPage() {
                 <div>
                   <label className="text-[10px] font-bold text-muted-foreground uppercase">Project Manager</label>
                   <select value={projManager} onChange={e => setProjManager(e.target.value)} className="w-full px-2 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none">
-                    <option value="Sarah Connor">Sarah Connor</option>
-                    <option value="Dave Miller">Dave Miller</option>
-                    <option value="James Carter">James Carter</option>
-                    <option value="Rajesh Kumar">Rajesh Kumar</option>
+                    <option value="">Unassigned</option>
+                    <option value="Company Admin">Company Admin</option>
+                    <option value="Project Manager">Project Manager</option>
+                    <option value="Site Engineer">Site Engineer</option>
                   </select>
                 </div>
                 <div>

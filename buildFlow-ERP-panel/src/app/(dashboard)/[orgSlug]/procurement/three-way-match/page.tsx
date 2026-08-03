@@ -1,15 +1,20 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import {
-  ShieldCheck, AlertTriangle, CheckCircle2, XCircle, RefreshCw, ChevronRight, Eye, Check
+  ShieldCheck, AlertTriangle, CheckCircle2, XCircle, RefreshCw, ChevronRight, Eye, Check, ArrowRight
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useParams, useRouter } from 'next/navigation';
+import { authFetch } from '@/lib/auth-fetch';
 
 interface ThreeWayMatchItem {
   id: string;
+  purchaseOrderId?: string;
+  vendorId?: string;
+  vendorBillId?: string;
   poNumber: string;
   vendorName: string;
   itemDescription: string;
@@ -30,68 +35,139 @@ interface ThreeWayMatchItem {
   approved: boolean;
 }
 
-const initialMatchItems: ThreeWayMatchItem[] = [
-  {
-    id: '1',
-    poNumber: 'PO-2026-102',
-    vendorName: 'Apex Concrete Ltd',
-    itemDescription: 'Concrete Slab Mix Grade 40',
-    poQty: 30,
-    poUnitPrice: 900,
-    poTotal: 27000,
-    grnNumber: 'GRN-20260725-001',
-    grnQty: 30,
-    grnStatus: 'RECEIVED',
-    billNumber: 'BILL-20260720-001',
-    billAmount: 27000,
-    billStatus: 'RECEIVED',
-    matchStatus: 'MATCHED',
-    approved: true,
-  },
-  {
-    id: '2',
-    poNumber: 'PO-2026-103',
-    vendorName: 'Sydney Steel Supplies',
-    itemDescription: 'Reinforced Rebar 16mm',
-    poQty: 85,
-    poUnitPrice: 1200,
-    poTotal: 102000,
-    grnNumber: 'GRN-20260728-002',
-    grnQty: 80,
-    grnStatus: 'PARTIAL',
-    billNumber: 'BILL-20260728-002',
-    billAmount: 102000,
-    billStatus: 'RECEIVED',
-    matchStatus: 'QTY_MISMATCH',
-    approved: false,
-  },
-  {
-    id: '3',
-    poNumber: 'PO-2026-106',
-    vendorName: 'Vanguard Timber Mills',
-    itemDescription: 'Formwork Plywood 18mm',
-    poQty: 200,
-    poUnitPrice: 92.5,
-    poTotal: 18500,
-    grnNumber: 'GRN-20260725-003',
-    grnQty: 200,
-    grnStatus: 'RECEIVED',
-    billNumber: 'BILL-20260725-003',
-    billAmount: 18500,
-    billStatus: 'RECEIVED',
-    matchStatus: 'MATCHED',
-    approved: false,
-  },
-];
-
 export default function ThreeWayMatchPage() {
-  const [items, setItems] = useState<ThreeWayMatchItem[]>(initialMatchItems);
-  const [selectedItem, setSelectedItem] = useState<ThreeWayMatchItem | null>(null);
+  const router = useRouter();
+  const params = useParams();
+  const slug = (params?.orgSlug as string) || 'buildco';
 
-  const handleApproveMatch = (id: string) => {
-    setItems(prev => prev.map(i => i.id === id ? { ...i, approved: true } : i));
+  const [items, setItems] = useState<ThreeWayMatchItem[]>([]);
+  const [selectedItem, setSelectedItem] = useState<ThreeWayMatchItem | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const fetchLiveMatches = async () => {
+    try {
+      setIsLoading(true);
+      const [poRes, recRes, billRes] = await Promise.all([
+        authFetch('/api/procurement/orders'),
+        authFetch('/api/procurement/receipts'),
+        authFetch('/api/procurement/bills')
+      ]);
+
+      const poJson = poRes.ok ? await poRes.json() : [];
+      const recJson = recRes.ok ? await recRes.json() : [];
+      const billJson = billRes.ok ? await billRes.json() : [];
+
+      const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
+      const recList = Array.isArray(recJson) ? recJson : (recJson?.data || []);
+      const billList = Array.isArray(billJson) ? billJson : (billJson?.data || []);
+
+      if (recList.length > 0) {
+        const liveItems: ThreeWayMatchItem[] = recList.map((grn: any, idx: number) => {
+          const matchedPo = poList.find((p: any) => p.id === grn.purchaseOrderId || p.poNumber === grn.purchaseOrder?.poNumber) || grn.purchaseOrder;
+          const matchedBill = billList.find((b: any) => b.purchaseOrderId === matchedPo?.id || b.purchaseOrder?.poNumber === matchedPo?.poNumber);
+
+          const poTotal = Number(matchedPo?.totalAmount) || 0;
+          const grnQty = (Array.isArray(grn.items) && grn.items[0]?.receivedQty) ? Number(grn.items[0].receivedQty) : 0;
+          const poQty = (Array.isArray(grn.items) && grn.items[0]?.orderedQty) ? Number(grn.items[0].orderedQty) : grnQty;
+          const grnStatus = String(grn.status || 'PENDING').toUpperCase();
+
+          let matchStatus: ThreeWayMatchItem['matchStatus'] = 'PENDING_GRN';
+          if (grnStatus === 'ACCEPTED' || grnStatus === 'INSPECTED') {
+            if (grnQty >= poQty) {
+              matchStatus = 'MATCHED';
+            } else {
+              matchStatus = 'QTY_MISMATCH';
+            }
+          }
+
+          const billWorkflowStatus = String(matchedBill?.status || '').toUpperCase();
+
+          return {
+            id: grn.id || `live_${idx}`,
+            poNumber: matchedPo?.poNumber || grn.purchaseOrder?.poNumber || '',
+            vendorName: grn.purchaseOrder?.vendor?.name || matchedPo?.vendor?.name || '',
+            itemDescription: (Array.isArray(grn.items) && grn.items[0]?.description) || grn.notes || matchedPo?.notes || '',
+            poQty: poQty,
+            poUnitPrice: Math.round(poTotal / (poQty || 1)),
+            poTotal: poTotal,
+            grnNumber: grn.grnNumber || `GRN-${grn.id.slice(0, 6)}`,
+            grnQty: grnQty,
+            grnStatus: grnStatus === 'ACCEPTED' ? 'RECEIVED' : (grnStatus === 'REJECTED' ? 'PARTIAL' : 'PENDING'),
+            billNumber: matchedBill?.billNumber || '',
+            purchaseOrderId: matchedPo?.id,
+            vendorId: matchedPo?.vendorId || matchedPo?.vendor?.id || grn.purchaseOrder?.vendorId || grn.purchaseOrder?.vendor?.id,
+            vendorBillId: matchedBill?.id,
+            billAmount: Number(matchedBill?.totalAmount || matchedBill?.amount) || 0,
+            billStatus: matchedBill ? 'RECEIVED' : 'PENDING',
+            matchStatus: matchStatus,
+            approved: billWorkflowStatus === 'APPROVED' || billWorkflowStatus === 'PAID',
+          };
+        });
+
+        setItems(liveItems);
+      } else {
+        setItems([]);
+      }
+    } catch (err) {
+      console.error('Failed to fetch 3-way match data from DB:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLiveMatches();
+  }, []);
+
+  const handleApproveMatch = async (id: string) => {
+    const item = items.find(i => i.id === id);
+    if (!item) return;
+
+    setItems(prev => prev.map(i => i.id === id ? { ...i, approved: true, matchStatus: 'MATCHED' } : i));
     if (selectedItem?.id === id) {
-      setSelectedItem(prev => prev ? { ...prev, approved: true } : null);
+      setSelectedItem(prev => prev ? { ...prev, approved: true, matchStatus: 'MATCHED' } : null);
+    }
+
+    try {
+      let billId = item.vendorBillId;
+
+      if (!billId) {
+        if (!item.vendorId || !item.purchaseOrderId) {
+          throw new Error('Purchase order vendor details are missing for this match.');
+        }
+
+        const amount = item.billAmount || item.poTotal || item.poQty * item.poUnitPrice;
+        const billRes = await authFetch('/api/procurement/bills', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vendorId: item.vendorId,
+            purchaseOrderId: item.purchaseOrderId,
+            amount,
+            tax: 0,
+            dueDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+          }),
+        });
+        const billJson = await billRes.json().catch(() => null);
+        if (!billRes.ok) {
+          throw new Error(billJson?.error?.message || 'Failed to create vendor bill.');
+        }
+        billId = billJson?.data?.id || billJson?.id;
+      }
+
+      if (billId) {
+        const approveRes = await authFetch(`/api/procurement/bills/${billId}/approve`, { method: 'PATCH' });
+        if (!approveRes.ok) {
+          const approveJson = await approveRes.json().catch(() => null);
+          throw new Error(approveJson?.error?.message || 'Failed to approve vendor bill.');
+        }
+      }
+
+      await fetchLiveMatches();
+    } catch (err) {
+      console.error('Failed to approve match and vendor bill:', err);
+      alert(err instanceof Error ? err.message : 'Failed to approve vendor bill.');
+      await fetchLiveMatches();
     }
   };
 
@@ -107,6 +183,15 @@ export default function ThreeWayMatchPage() {
       <PageHeader
         title="3-Way Matching (PO ↔ GRN ↔ Vendor Bill)"
         description="Verify that purchase order quantities and prices match goods receipt notes and vendor invoices before releasing payment."
+        actions={
+          <button 
+            onClick={fetchLiveMatches}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
+            <span>Sync DB</span>
+          </button>
+        }
       />
 
       {/* Overview Cards */}
@@ -199,20 +284,25 @@ export default function ThreeWayMatchPage() {
                   {/* Actions */}
                   <td className="px-4 py-3.5 text-right">
                     {item.approved ? (
-                      <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded border border-emerald-200">
-                        ✓ Approved
-                      </span>
+                      <button
+                        onClick={() => router.push(`/${slug}/procurement/vendor-bills`)}
+                        className="px-2.5 py-1 rounded bg-emerald-600/10 text-emerald-600 hover:bg-emerald-600/20 border border-emerald-500/20 text-[10px] font-bold transition-all inline-flex items-center gap-1 cursor-pointer"
+                        title="Go to Vendor Bills to process payment"
+                      >
+                        <Check className="h-3 w-3" />
+                        <span>Approved — Pay Bill →</span>
+                      </button>
                     ) : item.matchStatus === 'MATCHED' ? (
                       <button
                         onClick={() => handleApproveMatch(item.id)}
-                        className="px-2.5 py-1 rounded bg-[#0F4C81] text-white hover:bg-[#0C3B65] text-[10px] font-bold transition-all shadow-xs"
+                        className="px-2.5 py-1 rounded bg-[#0F4C81] text-white hover:bg-[#0C3B65] text-[10px] font-bold transition-all shadow-xs cursor-pointer"
                       >
                         Approve for Payment
                       </button>
                     ) : (
                       <button
                         onClick={() => setSelectedItem(item)}
-                        className="px-2 py-1 rounded border border-amber-500/30 bg-amber-50 text-amber-700 text-[10px] font-bold hover:bg-amber-100 transition-all"
+                        className="px-2 py-1 rounded border border-amber-500/30 bg-amber-50 text-amber-700 text-[10px] font-bold hover:bg-amber-100 transition-all cursor-pointer"
                       >
                         Resolve Discrepancy
                       </button>
@@ -221,6 +311,13 @@ export default function ThreeWayMatchPage() {
                 </tr>
               );
             })}
+            {items.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground font-semibold">
+                  No match records yet. Log a GRN and vendor bill for a purchase order to start 3-way matching.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

@@ -5,7 +5,7 @@ dotenv.config();
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.coerce.number().default(4000),
+  PORT: z.coerce.number().default(5001),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
 
@@ -15,6 +15,7 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   JWT_ACCESS_EXPIRY: z.string().default('15m'),
   JWT_REFRESH_EXPIRY: z.string().default('7d'),
+  DISABLE_AUTH: z.coerce.boolean().default(false),
 
   CORS_ORIGIN: z.string().default('http://localhost:3001'),
 
@@ -27,8 +28,14 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('./uploads'),
   MAX_FILE_SIZE: z.coerce.number().default(10485760), // 10MB
 
+  CLOUDINARY_CLOUD_NAME: z.string().default(''),
+  CLOUDINARY_API_KEY: z.string().default(''),
+  CLOUDINARY_API_SECRET: z.string().default(''),
+  CLOUDINARY_URL: z.string().default(''),
+  CLOUDINARY_FOLDER: z.string().default('buildflow-erp/documents'),
+
   APP_NAME: z.string().default('BuildFlow ERP'),
-  APP_URL: z.string().default('http://localhost:4000'),
+  APP_URL: z.string().default('http://localhost:5001'),
   FRONTEND_URL: z.string().default('http://localhost:3001'),
   LANDING_PAGE_URL: z.string().default('http://localhost:3000'),
 

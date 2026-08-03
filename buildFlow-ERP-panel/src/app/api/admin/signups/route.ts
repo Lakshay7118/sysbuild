@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export async function GET(request: Request) {
   try {
@@ -8,10 +9,9 @@ export async function GET(request: Request) {
     const targetUrl = `${BACKEND_URL}/super-admin/signups${queryString ? `?${queryString}` : ''}`;
 
     const res = await fetch(targetUrl, {
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
-      },
+      }),
       cache: 'no-store',
     });
 

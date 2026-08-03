@@ -2,6 +2,36 @@ import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
 
 export class SiteOperationsService {
+  private static async ensureProject(tenantId: string, projectId?: string) {
+    if (!projectId) return;
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, tenantId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!project) {
+      throw AppError.badRequest('A valid project for the active tenant is required');
+    }
+  }
+
+  private static async resolveActorId(tenantId: string, requestedUserId: string) {
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: requestedUserId },
+          { memberships: { some: { tenantId } } },
+        ],
+      },
+      select: { id: true },
+    });
+
+    if (!user) {
+      throw AppError.badRequest('A valid site operations user is required');
+    }
+
+    return user.id;
+  }
+
   static async listSiteLogs(tenantId: string, projectId?: string, startDate?: Date, endDate?: Date) {
     const where: any = { tenantId };
     if (projectId) where.projectId = projectId;
@@ -14,6 +44,7 @@ export class SiteOperationsService {
   }
 
   static async createSiteLog(tenantId: string, data: any) {
+    await this.ensureProject(tenantId, data.projectId);
     return prisma.siteLog.create({
       data: { ...data, tenantId },
     });
@@ -22,6 +53,7 @@ export class SiteOperationsService {
   static async updateSiteLog(tenantId: string, id: string, data: any) {
     const log = await prisma.siteLog.findFirst({ where: { id, tenantId } });
     if (!log) throw AppError.notFound('Site log');
+    await this.ensureProject(tenantId, data.projectId);
     return prisma.siteLog.update({ where: { id }, data });
   }
 
@@ -41,14 +73,19 @@ export class SiteOperationsService {
   }
 
   static async createIssueTicket(tenantId: string, loggedById: string, data: any) {
+    const actorId = await this.resolveActorId(tenantId, loggedById);
+    await this.ensureProject(tenantId, data.projectId);
+
     return prisma.issueTicket.create({
-      data: { ...data, tenantId, loggedById, status: 'OPEN' },
+      data: { ...data, tenantId, loggedById: actorId, status: 'OPEN' },
+      include: { loggedBy: true },
     });
   }
 
   static async updateIssueTicket(tenantId: string, id: string, data: any) {
     const issue = await prisma.issueTicket.findFirst({ where: { id, tenantId } });
     if (!issue) throw AppError.notFound('Issue ticket');
+    await this.ensureProject(tenantId, data.projectId);
     return prisma.issueTicket.update({ where: { id }, data });
   }
 
@@ -76,14 +113,19 @@ export class SiteOperationsService {
   }
 
   static async createInspection(tenantId: string, inspectorId: string, data: any) {
+    const actorId = await this.resolveActorId(tenantId, inspectorId);
+    await this.ensureProject(tenantId, data.projectId);
+
     return prisma.inspection.create({
-      data: { ...data, tenantId, inspectorId, status: 'SCHEDULED' },
+      data: { ...data, tenantId, inspectorId: actorId, status: 'SCHEDULED' },
+      include: { inspector: true },
     });
   }
 
   static async updateInspection(tenantId: string, id: string, data: any) {
     const inspection = await prisma.inspection.findFirst({ where: { id, tenantId } });
     if (!inspection) throw AppError.notFound('Inspection');
+    await this.ensureProject(tenantId, data.projectId);
     return prisma.inspection.update({ where: { id }, data });
   }
 

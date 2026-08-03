@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   Calendar, Clock, User, Plus, Search, Video, 
   Trash2, Edit, CheckCircle, ExternalLink, ShieldAlert, X, Copy, Users, Save 
@@ -17,20 +19,23 @@ interface Meeting {
   status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 }
 
-const AVAILABLE_MEMBERS = [
-  'Alex Vance (Project Manager)',
-  'Sarah Connor (Sales Executive)',
-  'Michael Chen (Structural Lead)',
-  'Robert Dow (Site Engineer)',
-  'Jessica Alba (Commercial Director)',
-  'David Miller (Procurement Head)'
-];
+interface MeetingParticipant {
+  id: string;
+  name: string;
+  category: 'Client' | 'Client Contact' | 'Vendor' | 'Staff / Employee';
+  email?: string;
+  role?: string;
+}
 
 export default function MeetingsPage() {
+  const params = useParams<{ orgSlug: string }>();
+  const organizationSlug = String(params?.orgSlug || 'organization').replace(/[^a-zA-Z0-9-]/g, '-');
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [isAdmin, setIsAdmin] = useState(true); // Admin privilege mode
+  const isAdmin = true;
+  const [participants, setParticipants] = useState<MeetingParticipant[]>([]);
+  const [participantsLoading, setParticipantsLoading] = useState(true);
 
   // Schedule Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -38,7 +43,7 @@ export default function MeetingsPage() {
   const [contactName, setContactName] = useState('');
   const [dueDate, setDueDate] = useState(new Date().toISOString().split('T')[0]);
   const [dueTime, setDueTime] = useState('14:30');
-  const [selectedMembers, setSelectedMembers] = useState<string[]>(['Sarah Connor (Sales Executive)']);
+  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
 
   // Edit Meeting / Manage Members Modal State
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -52,24 +57,107 @@ export default function MeetingsPage() {
 
   useEffect(() => {
     fetchMeetings();
+    fetchMeetingParticipants();
   }, []);
+
+  const fetchMeetingParticipants = async () => {
+    try {
+      setParticipantsLoading(true);
+      const [membersRes, clientsRes, vendorsRes] = await Promise.all([
+        authFetch('/api/members'),
+        authFetch('/api/crm/customers'),
+        authFetch('/api/procurement/vendors'),
+      ]);
+
+      const [membersJson, clientsJson, vendorsJson] = await Promise.all([
+        membersRes.json().catch(() => null),
+        clientsRes.json().catch(() => null),
+        vendorsRes.json().catch(() => null),
+      ]);
+
+      const nextParticipants: MeetingParticipant[] = [];
+      const addParticipant = (participant: MeetingParticipant) => {
+        if (participant.name.trim() && !nextParticipants.some((item) => item.id === participant.id)) {
+          nextParticipants.push({ ...participant, name: participant.name.trim() });
+        }
+      };
+
+      const members = Array.isArray(membersJson?.data) ? membersJson.data : [];
+      members.forEach((member: any) => {
+        const user = member.user || member;
+        const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || 'Organization Member';
+        addParticipant({
+          id: `staff:${user.id || user.email || name}`,
+          name,
+          category: 'Staff / Employee',
+          email: user.email,
+          role: member.role?.name || member.role?.slug,
+        });
+      });
+
+      const clients = Array.isArray(clientsJson?.data) ? clientsJson.data : [];
+      clients.forEach((client: any) => {
+        addParticipant({
+          id: `client:${client.id}`,
+          name: client.name,
+          category: 'Client',
+          email: client.email,
+        });
+
+        (Array.isArray(client.contacts) ? client.contacts : []).forEach((contact: any) => {
+          addParticipant({
+            id: `client-contact:${contact.id}`,
+            name: contact.name,
+            category: 'Client Contact',
+            email: contact.email,
+            role: contact.title,
+          });
+        });
+      });
+
+      const vendors = Array.isArray(vendorsJson?.data)
+        ? vendorsJson.data
+        : Array.isArray(vendorsJson)
+          ? vendorsJson
+          : [];
+      vendors.forEach((vendor: any) => {
+        addParticipant({
+          id: `vendor:${vendor.id}`,
+          name: vendor.name,
+          category: 'Vendor',
+          email: vendor.email,
+          role: vendor.contactPerson,
+        });
+      });
+
+      setParticipants(nextParticipants.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)));
+    } catch (err) {
+      console.error('Failed to fetch organization meeting participants:', err);
+      setParticipants([]);
+    } finally {
+      setParticipantsLoading(false);
+    }
+  };
 
   const fetchMeetings = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/crm/meetings');
+      const res = await authFetch('/api/crm/meetings');
       const json = await res.json();
       if (json && json.success && Array.isArray(json.data)) {
-        const mapped = json.data.map((item: any) => {
+        const mapped = json.data
+          .filter((item: any) => item.type === 'MEETING')
+          .map((item: any) => {
           const desc = item.description || '';
-          let contact = item.contactName || 'Client Contact';
+          let contact = item.contactName || '';
           let meet = item.meetLink || '';
-          let members = item.members || ['Sarah Connor (Sales Executive)'];
+          let members = item.members || [];
 
           if (desc.includes('Client Contact:')) {
             const parts = desc.split('|').map((p: string) => p.trim());
             parts.forEach((p: string) => {
               if (p.startsWith('Client Contact:')) contact = p.replace('Client Contact:', '').trim();
+              if (p.startsWith('Meeting Link:')) meet = p.replace('Meeting Link:', '').trim();
               if (p.startsWith('Google Meet:')) meet = p.replace('Google Meet:', '').trim();
               if (p.startsWith('Members:')) members = p.replace('Members:', '').split(',').map((m: string) => m.trim());
             });
@@ -79,34 +167,15 @@ export default function MeetingsPage() {
             id: item.id,
             subject: item.subject || 'Client Meeting',
             contactName: contact,
-            meetLink: meet || 'https://meet.google.com/apx-strc-mty',
-            members: Array.isArray(members) && members.length > 0 ? members : ['Sarah Connor (Sales Executive)'],
+            meetLink: meet,
+            members: Array.isArray(members) ? members.filter(Boolean) : [],
             dueDate: item.dueDate ? new Date(item.dueDate).toISOString() : new Date().toISOString(),
             status: item.status || 'SCHEDULED'
           };
-        });
+          });
         setMeetings(mapped);
       } else {
-        setMeetings([
-          {
-            id: 'm-1',
-            subject: 'Commercial Terms & Site Structural Audit',
-            contactName: 'Alex Vance',
-            meetLink: 'https://meet.google.com/apx-strc-mty',
-            members: ['Sarah Connor (Sales Executive)', 'Michael Chen (Structural Lead)'],
-            dueDate: new Date(Date.now() + 86400000).toISOString(),
-            status: 'SCHEDULED'
-          },
-          {
-            id: 'm-2',
-            subject: 'Metro Infrastructure Final Scope Review',
-            contactName: 'Sarah Jenkins',
-            meetLink: 'https://meet.google.com/mtr-audt-rvw',
-            members: ['Alex Vance (Project Manager)', 'Robert Dow (Site Engineer)'],
-            dueDate: new Date(Date.now() - 3600000 * 4).toISOString(),
-            status: 'COMPLETED'
-          }
-        ]);
+        setMeetings([]);
       }
     } catch (err) {
       console.error('Failed to fetch meetings:', err);
@@ -119,13 +188,12 @@ export default function MeetingsPage() {
     e.preventDefault();
     if (!subject || !contactName) return;
 
-    const randPart1 = Math.random().toString(36).substring(2, 5);
-    const randPart2 = Math.random().toString(36).substring(2, 6);
-    const randPart3 = Math.random().toString(36).substring(2, 5);
-    const generatedMeetLink = `https://meet.google.com/${randPart1}-${randPart2}-${randPart3}`;
+    const roomToken = Math.random().toString(36).slice(2, 10);
+    const generatedMeetLink = `https://meet.jit.si/BuildFlow-${organizationSlug}-${Date.now()}-${roomToken}`;
 
     const newMeetingData = {
       subject,
+      type: 'MEETING',
       contactName,
       meetLink: generatedMeetLink,
       members: selectedMembers,
@@ -134,32 +202,22 @@ export default function MeetingsPage() {
     };
 
     try {
-      const res = await fetch('/api/crm/meetings', {
+      const res = await authFetch('/api/crm/meetings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newMeetingData)
       });
 
-      if (res.ok) {
-        alert(`Google Meet created successfully!\nLink: ${generatedMeetLink}`);
-        setMeetings(prev => [
-          {
-            id: `m-${Date.now()}`,
-            subject,
-            contactName,
-            meetLink: generatedMeetLink,
-            members: selectedMembers,
-            dueDate: new Date(`${dueDate}T${dueTime}:00`).toISOString(),
-            status: 'SCHEDULED'
-          },
-          ...prev
-        ]);
-        fetchMeetings();
+      const result = await res.json().catch(() => null);
+      if (res.ok && result?.success !== false) {
+        alert(`Video meeting created successfully!\nLink: ${generatedMeetLink}`);
+        await fetchMeetings();
         setModalOpen(false);
         setSubject('');
         setContactName('');
+        setSelectedMembers([]);
       } else {
-        alert('Failed to save meeting in database');
+        alert(result?.error?.message || 'Failed to save meeting in database');
       }
     } catch (err) {
       console.error(err);
@@ -193,7 +251,7 @@ export default function MeetingsPage() {
     };
 
     try {
-      const res = await fetch(`/api/crm/meetings?id=${editingMeeting.id}`, {
+      const res = await authFetch(`/api/crm/meetings?id=${editingMeeting.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updatedData)
@@ -218,7 +276,7 @@ export default function MeetingsPage() {
     if (confirm('Are you sure you want to cancel and delete this meeting?')) {
       try {
         setMeetings(prev => prev.filter(m => m.id !== id));
-        const res = await fetch(`/api/crm/meetings?id=${id}`, { method: 'DELETE' });
+        const res = await authFetch(`/api/crm/meetings?id=${id}`, { method: 'DELETE' });
         if (res.ok) {
           fetchMeetings();
         } else {
@@ -242,9 +300,13 @@ export default function MeetingsPage() {
     );
   };
 
+  const formatParticipant = (participant: MeetingParticipant) => (
+    `${participant.category}: ${participant.name}${participant.role ? ` (${participant.role})` : ''}${participant.email ? ` - ${participant.email}` : ''}`
+  );
+
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
-    alert('Google Meet link copied to clipboard!');
+    alert('Video meeting link copied to clipboard!');
   };
 
   const filteredMeetings = meetings.filter(m => {
@@ -258,7 +320,7 @@ export default function MeetingsPage() {
     <div className="p-6 space-y-6 text-left animate-in fade-in duration-300">
       <PageHeader
         title="CRM Meetings & Virtual Connect"
-        description="Schedule client conferences, generate Google Meet URLs, assign team members, and restrict meeting access."
+        description="Schedule client conferences, generate secure video meeting rooms, assign team members, and restrict meeting access."
         actions={
           <div className="flex items-center gap-3">
             <button
@@ -266,7 +328,7 @@ export default function MeetingsPage() {
               className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#0F4C81] hover:bg-[#0C3B65] rounded-lg shadow-md transition-all"
             >
               <Plus className="w-4 h-4" />
-              <span>Schedule Google Meet</span>
+              <span>Schedule Video Meeting</span>
             </button>
           </div>
         }
@@ -291,7 +353,7 @@ export default function MeetingsPage() {
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-            Google Meets Active: <strong className="text-slate-100">{meetings.filter(m => m.meetLink).length}</strong>
+            Video Meetings Active: <strong className="text-slate-100">{meetings.filter(m => m.meetLink).length}</strong>
           </span>
         </div>
       </div>
@@ -303,7 +365,7 @@ export default function MeetingsPage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  <Video className="w-3 h-3" /> Google Meet
+                  <Video className="w-3 h-3" /> Video Meeting
                 </span>
                 <span className="text-xs text-slate-400 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-blue-400" />
@@ -336,14 +398,14 @@ export default function MeetingsPage() {
                 </div>
               </div>
 
-              {/* Google Meet Link Display */}
+              {/* Video Meeting Link Display */}
               {m.meetLink && (
                 <div className="flex items-center justify-between bg-blue-950/40 border border-blue-800/40 p-2.5 rounded-lg text-xs">
                   <span className="text-blue-300 font-mono truncate max-w-[180px]">{m.meetLink}</span>
                   <button 
                     onClick={() => copyToClipboard(m.meetLink)}
                     className="p-1 text-blue-400 hover:text-blue-200 transition-colors"
-                    title="Copy Google Meet Link"
+                    title="Copy video meeting link"
                   >
                     <Copy className="w-3.5 h-3.5" />
                   </button>
@@ -396,7 +458,7 @@ export default function MeetingsPage() {
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-                <Video className="w-5 h-5 text-emerald-400" /> Schedule Google Meet Conference
+                <Video className="w-5 h-5 text-emerald-400" /> Schedule Video Meeting
               </h2>
               <button onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-100">
                 <X className="w-5 h-5" />
@@ -418,14 +480,21 @@ export default function MeetingsPage() {
 
               <div>
                 <label className="block text-slate-300 font-medium mb-1">Client Contact Person *</label>
-                <input
-                  type="text"
+                <select
                   required
-                  placeholder="e.g. Alex Vance (Apex Developments)"
                   value={contactName}
                   onChange={(e) => setContactName(e.target.value)}
+                  disabled={participantsLoading}
                   className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-blue-500 focus:outline-none"
-                />
+                >
+                  <option value="">
+                    {participantsLoading ? 'Loading organization contacts...' : 'Select a client, vendor, or employee'}
+                  </option>
+                  {participants.map((participant) => {
+                    const label = formatParticipant(participant);
+                    return <option key={`contact-${participant.id}`} value={label}>{label}</option>;
+                  })}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -453,23 +522,28 @@ export default function MeetingsPage() {
               <div className="space-y-1.5">
                 <label className="block text-slate-300 font-medium">Assign Authorized Members (DB User Access)</label>
                 <div className="max-h-36 overflow-y-auto bg-slate-950 border border-slate-800 rounded-lg p-2 space-y-1">
-                  {AVAILABLE_MEMBERS.map((mem) => (
-                    <label key={mem} className="flex items-center gap-2 p-1.5 hover:bg-slate-900 rounded cursor-pointer text-slate-300">
+                  {participantsLoading ? (
+                    <p className="p-1.5 text-slate-500">Loading organization users...</p>
+                  ) : participants.length === 0 ? (
+                    <p className="p-1.5 text-slate-500">No organization users found.</p>
+                  ) : participants.map((participant) => {
+                    const label = formatParticipant(participant);
+                    return <label key={`member-${participant.id}`} className="flex items-center gap-2 p-1.5 hover:bg-slate-900 rounded cursor-pointer text-slate-300">
                       <input
                         type="checkbox"
-                        checked={selectedMembers.includes(mem)}
-                        onChange={() => toggleMemberSelection(mem)}
+                        checked={selectedMembers.includes(label)}
+                        onChange={() => toggleMemberSelection(label)}
                         className="rounded border-slate-700 text-blue-600 focus:ring-0"
                       />
-                      <span>{mem}</span>
-                    </label>
-                  ))}
+                      <span>{label}</span>
+                    </label>;
+                  })}
                 </div>
               </div>
 
               <div className="bg-emerald-950/30 border border-emerald-800/40 p-3 rounded-lg text-emerald-300 text-[11px] flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Google Meet link will be generated and saved to DB upon scheduling.</span>
+                <span>A real Jitsi video room will be generated and saved to the database upon scheduling.</span>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
@@ -519,17 +593,28 @@ export default function MeetingsPage() {
 
               <div>
                 <label className="block text-slate-300 font-medium mb-1">Client Contact Person *</label>
-                <input
-                  type="text"
+                <select
                   required
                   value={editContactName}
                   onChange={(e) => setEditContactName(e.target.value)}
+                  disabled={participantsLoading}
                   className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-blue-500 focus:outline-none"
-                />
+                >
+                  {editContactName && !participants.some((participant) => formatParticipant(participant) === editContactName) && (
+                    <option value={editContactName}>{editContactName}</option>
+                  )}
+                  <option value="">
+                    {participantsLoading ? 'Loading organization contacts...' : 'Select a client, vendor, or employee'}
+                  </option>
+                  {participants.map((participant) => {
+                    const label = formatParticipant(participant);
+                    return <option key={`edit-contact-${participant.id}`} value={label}>{label}</option>;
+                  })}
+                </select>
               </div>
 
               <div>
-                <label className="block text-slate-300 font-medium mb-1">Google Meet Link</label>
+                <label className="block text-slate-300 font-medium mb-1">Video Meeting Link</label>
                 <input
                   type="text"
                   value={editMeetLink}
@@ -563,17 +648,22 @@ export default function MeetingsPage() {
               <div className="space-y-1.5">
                 <label className="block text-slate-300 font-medium">Add / Remove Authorized Members</label>
                 <div className="max-h-36 overflow-y-auto bg-slate-950 border border-slate-800 rounded-lg p-2 space-y-1">
-                  {AVAILABLE_MEMBERS.map((mem) => (
-                    <label key={mem} className="flex items-center gap-2 p-1.5 hover:bg-slate-900 rounded cursor-pointer text-slate-300">
+                  {participantsLoading ? (
+                    <p className="p-1.5 text-slate-500">Loading organization users...</p>
+                  ) : participants.length === 0 ? (
+                    <p className="p-1.5 text-slate-500">No organization users found.</p>
+                  ) : participants.map((participant) => {
+                    const label = formatParticipant(participant);
+                    return <label key={`edit-member-${participant.id}`} className="flex items-center gap-2 p-1.5 hover:bg-slate-900 rounded cursor-pointer text-slate-300">
                       <input
                         type="checkbox"
-                        checked={editMembers.includes(mem)}
-                        onChange={() => toggleEditMemberSelection(mem)}
+                        checked={editMembers.includes(label)}
+                        onChange={() => toggleEditMemberSelection(label)}
                         className="rounded border-slate-700 text-blue-600 focus:ring-0"
                       />
-                      <span>{mem}</span>
-                    </label>
-                  ))}
+                      <span>{label}</span>
+                    </label>;
+                  })}
                 </div>
               </div>
 

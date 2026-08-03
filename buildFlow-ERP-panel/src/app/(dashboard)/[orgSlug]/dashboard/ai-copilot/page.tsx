@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { 
-  Sparkles, Send, RefreshCw, Cpu, User, ArrowRight, FileText, Calendar, ShieldCheck, Clock, Calculator, AlertOctagon, HelpCircle
+  Sparkles, Send, RefreshCw, Cpu, User, ArrowRight, Clock, Calculator, ShieldCheck, Mic, MicOff
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -18,7 +18,10 @@ export default function AiCopilotPage() {
     { id: '1', role: 'assistant', content: 'Hello! I am your BuildFlow AI Copilot. Choose one of the quick actions below to generate reports, audit budgets, or forecast delay risks.' }
   ]);
   const [inputVal, setInputVal] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
+  const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -51,6 +54,55 @@ export default function AiCopilotPage() {
       const aiMsg: ChatMessage = { id: 'a_' + Date.now(), role: 'assistant', content: replyText };
       setMessages(prev => [...prev, aiMsg]);
     }, 1000);
+  };
+
+  const handleVoiceInput = () => {
+    if (typeof window === 'undefined') return;
+
+    if (recognitionRef.current && isListening) {
+      recognitionRef.current.stop();
+      return;
+    }
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setVoiceError('Voice input is not supported in this browser.');
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    recognition.onstart = () => {
+      setIsListening(true);
+      setVoiceError(null);
+    };
+
+    recognition.onresult = (event: any) => {
+      const transcript = Array.from(event.results)
+        .map((result: any) => result[0]?.transcript || '')
+        .join(' ')
+        .trim();
+
+      setInputVal(transcript);
+    };
+
+    recognition.onerror = () => {
+      setVoiceError('Could not capture voice. Please try again.');
+      setIsListening(false);
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
   };
 
   const copilotActions = [
@@ -126,11 +178,27 @@ export default function AiCopilotPage() {
               placeholder="Ask Copilot or type action..." 
               value={inputVal}
               onChange={e => setInputVal(e.target.value)}
-              className="w-full pl-4 pr-12 py-2.5 text-xs rounded-lg border border-border bg-background focus:outline-none"
+              className="w-full pl-4 pr-20 py-2.5 text-xs rounded-lg border border-border bg-background focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={handleVoiceInput}
+              className={cn(
+                'absolute right-10 top-5 p-1 rounded border transition-all',
+                isListening
+                  ? 'bg-red-500 text-white border-red-500'
+                  : 'bg-secondary text-muted-foreground border-border hover:text-foreground'
+              )}
+              title={isListening ? 'Stop voice capture' : 'Capture voice'}
+            >
+              {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+            </button>
             <button type="submit" className="absolute right-2 top-5 p-1 rounded bg-[#0F4C81] text-white hover:bg-[#0C3B65]">
               <Send className="h-3.5 w-3.5" />
             </button>
+            {voiceError && (
+              <p className="mt-2 text-[10px] font-semibold text-red-500">{voiceError}</p>
+            )}
           </form>
         </div>
 

@@ -8,38 +8,52 @@ import {
   Terminal, Briefcase, Eye, EyeOff, Globe, Sparkles
 } from 'lucide-react';
 
-import { getErpRedirectUrl } from '@/config/api';
+import { API_BASE_URL, getErpRedirectUrl } from '@/config/api';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
   
   // Dynamic enterprise fields
   const [detectedCompany, setDetectedCompany] = useState<{name: string, domain: string, lastLogin: string} | null>(null);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const emailLower = email.toLowerCase();
-    let targetPath = '/buildco';
-    if (emailLower.includes('apex')) {
-      targetPath = '/apex';
-    } else if (emailLower.includes('admin') || emailLower.includes('super')) {
-      targetPath = '/admin';
-    }
-    
-    if (typeof window !== 'undefined') {
-      const namePart = email.split('@')[0];
-      const fullName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
-      const userProfile = {
-        fullName,
-        email: email,
-        signedInAt: new Date().toISOString(),
-      };
-      window.localStorage.setItem('buildflow_user', JSON.stringify(userProfile));
+    setError('');
+    setIsSubmitting(true);
 
-      window.location.href = getErpRedirectUrl(targetPath);
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const json = await res.json();
+      if (!res.ok || json?.success === false) {
+        throw new Error(json?.error?.message || 'Invalid email or password');
+      }
+
+      const session = json.data;
+      if (typeof window !== 'undefined') {
+        const fullName = [session.user?.firstName, session.user?.lastName].filter(Boolean).join(' ') || email.split('@')[0];
+        window.localStorage.setItem('buildflow_user', JSON.stringify({
+          fullName,
+          email: session.user?.email || email,
+          signedInAt: new Date().toISOString(),
+        }));
+
+        const encodedSession = window.btoa(unescape(encodeURIComponent(JSON.stringify(session))));
+        window.location.href = `${getErpRedirectUrl('/login')}#session=${encodedSession}`;
+      }
+    } catch (err: any) {
+      setError(err.message || 'Unable to sign in');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -190,6 +204,11 @@ export default function LoginPage() {
 
           {/* Form */}
           <form className="space-y-4 text-left" onSubmit={handleLogin}>
+            {error && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {error}
+              </div>
+            )}
             
             {/* Email field */}
             <div className="space-y-1.5">
@@ -268,8 +287,12 @@ export default function LoginPage() {
             </div>
 
             {/* Sign In Button */}
-            <button type="submit" className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer">
-              Sign In to Workspace <ArrowRight className="h-4 w-4" />
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full btn-premium py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {isSubmitting ? 'Signing In...' : 'Sign In to Workspace'} <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 

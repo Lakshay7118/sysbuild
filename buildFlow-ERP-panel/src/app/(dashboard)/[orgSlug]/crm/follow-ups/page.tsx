@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   Calendar, Clock, Phone, Mail, CheckCircle2, 
   AlertCircle, ChevronRight, User, Building, Plus, Search, Filter 
@@ -34,51 +35,41 @@ export default function FollowUpsPage() {
     try {
       setLoading(true);
       const [leadsRes, actRes] = await Promise.all([
-        fetch('/api/crm/leads'),
-        fetch('/api/crm/activities')
+        authFetch('/api/crm/leads'),
+        authFetch('/api/crm/activities')
       ]);
 
       const leadsJson = await leadsRes.json();
       const leads = (leadsJson && Array.isArray(leadsJson.data)) ? leadsJson.data : [];
+      const actJson = await actRes.json();
+      const activities = (actJson && Array.isArray(actJson.data)) ? actJson.data : [];
 
       const now = new Date();
       const todayStr = now.toISOString().split('T')[0];
 
-      const mappedFollowUps: FollowUp[] = leads.map((l: any, idx: number) => {
-        // Calculate status dynamically based on dates
-        const createdDate = l.createdAt ? new Date(l.createdAt) : new Date();
-        const createdStr = createdDate.toISOString().split('T')[0];
-
+      const mappedFollowUps: FollowUp[] = activities.map((activity: any) => {
+        const dueDate = activity.dueDate ? new Date(activity.dueDate) : now;
+        const dueDateStr = dueDate.toISOString().split('T')[0];
+        const relatedLead = leads.find((lead: any) => lead.id === activity.leadId);
         let status: FollowUp['status'] = 'UPCOMING';
-        if (idx === 0) status = 'TODAY';
-        else if (idx === 1) status = 'UPCOMING';
-        else if (idx === 2) status = 'MISSED';
-        else if (idx >= 3) status = 'COMPLETED';
+        if (activity.status === 'COMPLETED') status = 'COMPLETED';
+        else if (dueDateStr === todayStr) status = 'TODAY';
+        else if (dueDate < now) status = 'MISSED';
 
         return {
-          id: `follow-${l.id}`,
-          leadName: l.contactPerson || l.ownerName || 'Key Contact',
-          companyName: l.companyName || 'Corporate Lead',
-          phone: l.phone || '+91 98765 43210',
-          email: l.email || 'lead@example.com',
-          type: (idx % 2 === 0 ? 'CALL' : 'EMAIL') as FollowUp['type'],
-          notes: l.notes ? (Array.isArray(l.notes) ? l.notes[0] : l.notes) : 'Follow up on structural proposal details and timeline.',
-          dueDate: createdStr,
+          id: activity.id,
+          leadName: relatedLead?.contactPerson || activity.user?.firstName || 'CRM Contact',
+          companyName: relatedLead?.companyName || activity.subject || 'CRM Activity',
+          phone: relatedLead?.phone || '',
+          email: relatedLead?.email || activity.user?.email || '',
+          type: (activity.type || 'CALL') as FollowUp['type'],
+          notes: activity.description || activity.subject || 'Follow-up activity',
+          dueDate: dueDateStr,
           status
         };
       });
 
-      if (mappedFollowUps.length === 0) {
-        setFollowUps([
-          { id: 'f-1', leadName: 'Alex Vance', companyName: 'Apex Developments', phone: '+91 98765 43210', email: 'alex@apexdev.com', type: 'CALL', notes: 'Discuss commercial BOQ discount structure.', dueDate: todayStr, status: 'TODAY' },
-          { id: 'f-2', leadName: 'Sarah Jenkins', companyName: 'Metro Transit Hub', phone: '+91 99887 76655', email: 'sjenkins@metro.org', type: 'MEETING', notes: 'Present revised project milestone roadmap.', dueDate: todayStr, status: 'TODAY' },
-          { id: 'f-3', leadName: 'Robert Dow', companyName: 'Vortex Cubes Co', phone: '+91 98123 45678', email: 'robert@vortex.io', type: 'EMAIL', notes: 'Send signed MOU document copy.', dueDate: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0], status: 'UPCOMING' },
-          { id: 'f-4', leadName: 'Michael Chen', companyName: 'Constructo Group', phone: '+91 97766 55443', email: 'mchen@constructo.com', type: 'CALL', notes: 'Missed call regarding initial site inspection.', dueDate: new Date(Date.now() - 86400000 * 2).toISOString().split('T')[0], status: 'MISSED' },
-          { id: 'f-5', leadName: 'Jessica Alba', companyName: 'Urban Infra Corp', phone: '+91 96655 44332', email: 'jalba@urbaninfra.com', type: 'EMAIL', notes: 'Proposal terms accepted and archived.', dueDate: new Date(Date.now() - 86400000 * 5).toISOString().split('T')[0], status: 'COMPLETED' }
-        ]);
-      } else {
-        setFollowUps(mappedFollowUps);
-      }
+      setFollowUps(mappedFollowUps);
     } catch (err) {
       console.error('Failed to fetch follow ups:', err);
     } finally {
@@ -86,8 +77,15 @@ export default function FollowUpsPage() {
     }
   };
 
-  const markCompleted = (id: string) => {
-    setFollowUps(prev => prev.map(f => f.id === id ? { ...f, status: 'COMPLETED' } : f));
+  const markCompleted = async (id: string) => {
+    const res = await authFetch(`/api/crm/meetings?id=${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'COMPLETED' }),
+    });
+    if (res.ok) {
+      setFollowUps(prev => prev.map(f => f.id === id ? { ...f, status: 'COMPLETED' } : f));
+    }
   };
 
   const filteredFollowUps = followUps.filter(f => {

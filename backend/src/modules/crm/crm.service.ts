@@ -1,5 +1,10 @@
 import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
+import { env } from '../../shared/config/env';
+
+function isAuthDisabled() {
+  return env.DISABLE_AUTH && env.NODE_ENV !== 'production';
+}
 
 export class CrmService {
   // Leads
@@ -63,9 +68,9 @@ export class CrmService {
     return prisma.crmLead.create({
       data: {
         ...cleanData,
-        companyName: data.companyName || 'New Lead',
-        contactPerson: data.contactPerson || data.ownerName || 'Contact Person',
-        email: data.email || 'lead@example.com',
+        companyName: data.companyName,
+        contactPerson: data.contactPerson || data.ownerName || 'Unassigned',
+        email: data.email,
         estimatedValue: data.estimatedValue ? Number(data.estimatedValue) : data.value ? Number(data.value) : undefined,
         tenantId,
         ownerId: validOwnerId,
@@ -104,7 +109,7 @@ export class CrmService {
         data: {
           tenantId,
           leadId,
-          title: `Opportunity: ${lead.companyName}`,
+          title: lead.companyName,
           expectedRevenue: lead.estimatedValue || 0,
           stage: 'QUALIFICATION',
         },
@@ -240,7 +245,7 @@ export class CrmService {
         skip,
         take: limit,
         orderBy: { name: 'asc' },
-        include: { contacts: true },
+        include: { contacts: true, opportunities: true, projects: true, invoices: true },
       }),
       prisma.crmCustomer.count({ where }),
     ]);
@@ -313,11 +318,12 @@ export class CrmService {
       }
     }
 
-    if (!validUserId) {
-      const fallbackUser = await prisma.user.findFirst();
-      if (fallbackUser) {
-        validUserId = fallbackUser.id;
-      }
+    if (!validUserId && isAuthDisabled()) {
+      const tenantUser = await prisma.tenantUser.findFirst({
+        where: { tenantId, status: 'active' },
+        select: { userId: true },
+      });
+      validUserId = tenantUser?.userId;
     }
 
     if (!validUserId) {
@@ -327,7 +333,7 @@ export class CrmService {
     const descriptionText = [
       data.description || '',
       data.contactName ? `Client Contact: ${data.contactName}` : '',
-      data.meetLink ? `Google Meet: ${data.meetLink}` : '',
+      data.meetLink ? `Meeting Link: ${data.meetLink}` : '',
       data.members ? `Members: ${Array.isArray(data.members) ? data.members.join(', ') : data.members}` : ''
     ].filter(Boolean).join(' | ');
 
@@ -357,10 +363,13 @@ export class CrmService {
   }
 
   static async updateActivity(tenantId: string, id: string, data: any) {
+    const activity = await prisma.crmActivity.findFirst({ where: { id, tenantId } });
+    if (!activity) throw AppError.notFound('Activity');
+
     const descriptionText = [
       data.description || '',
       data.contactName ? `Client Contact: ${data.contactName}` : '',
-      data.meetLink ? `Google Meet: ${data.meetLink}` : '',
+      data.meetLink ? `Meeting Link: ${data.meetLink}` : '',
       data.members ? `Members: ${Array.isArray(data.members) ? data.members.join(', ') : data.members}` : ''
     ].filter(Boolean).join(' | ');
 
@@ -377,6 +386,9 @@ export class CrmService {
   }
 
   static async deleteActivity(tenantId: string, id: string) {
+    const activity = await prisma.crmActivity.findFirst({ where: { id, tenantId } });
+    if (!activity) throw AppError.notFound('Activity');
+
     return prisma.crmActivity.delete({
       where: { id },
     });
@@ -397,10 +409,22 @@ export class CrmService {
   }
 
   static async createNote(tenantId: string, data: any, authorId: string) {
+    let validAuthorId = authorId;
+    const existingAuthor = await prisma.user.findUnique({ where: { id: authorId } });
+    if (!existingAuthor && isAuthDisabled()) {
+      const tenantUser = await prisma.tenantUser.findFirst({
+        where: { tenantId, status: 'active' },
+        select: { userId: true },
+      });
+      if (tenantUser?.userId) {
+        validAuthorId = tenantUser.userId;
+      }
+    }
+
     return prisma.crmNote.create({
       data: {
         ...data,
-        authorId,
+        authorId: validAuthorId,
         tenantId,
       },
     });

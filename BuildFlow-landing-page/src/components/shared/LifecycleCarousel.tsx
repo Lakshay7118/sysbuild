@@ -116,7 +116,7 @@ export default function LifecycleCarousel() {
   return (
     <section
       id="lifecycle"
-      className="bg-white border-b border-slate-200 py-24 overflow-hidden"
+      className="overflow-hidden border-b border-slate-200 bg-white py-16 sm:py-24"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* ── Section Header ── */}
@@ -134,9 +134,9 @@ export default function LifecycleCarousel() {
         </div>
 
         {/* ── Main Content Grid ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-10">
           {/* ── LEFT: Timeline ── */}
-          <div className="lg:col-span-5 xl:col-span-4">
+          <div className="min-w-0 lg:col-span-5 xl:col-span-4">
             <div className="relative">
 
               {/* Steps */}
@@ -148,7 +148,7 @@ export default function LifecycleCarousel() {
                       key={step.number}
                       onClick={() => goToStep(idx)}
                       className={`
-                        group relative w-full text-left flex items-start gap-4 p-4 rounded-2xl transition-all duration-500 cursor-pointer
+                        group relative flex w-full min-w-0 items-start gap-3 rounded-2xl p-3 text-left transition-all duration-500 cursor-pointer sm:gap-4 sm:p-4
                         ${isActive
                           ? 'bg-blue-50/80 border border-blue-100'
                           : 'bg-transparent border border-transparent hover:bg-slate-50/80 hover:border-slate-100'
@@ -247,8 +247,8 @@ export default function LifecycleCarousel() {
           </div>
 
           {/* ── RIGHT: Image Carousel ── */}
-          <div className="lg:col-span-7 xl:col-span-8">
-            <div className="relative rounded-2xl overflow-hidden bg-slate-100 shadow-xl shadow-slate-200/60 border border-slate-200/60">
+          <div className="min-w-0 lg:col-span-7 xl:col-span-8">
+            <div className="relative overflow-hidden rounded-2xl border border-slate-200/60 bg-slate-100 shadow-xl shadow-slate-200/60">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={`badge-${activeIndex}`}

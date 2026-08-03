@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const createSiteLogSchema = z.object({
-  projectId: z.string().uuid(),
+  projectId: z.string().min(1),
   date: z.string().datetime().or(z.date()),
   weather: z.string().optional(),
   progressDescription: z.string().min(1),
@@ -15,7 +15,7 @@ export const createSiteLogSchema = z.object({
 export const updateSiteLogSchema = createSiteLogSchema.partial();
 
 export const createIssueTicketSchema = z.object({
-  projectId: z.string().uuid(),
+  projectId: z.string().min(1),
   title: z.string().min(1),
   description: z.string().optional(),
   severity: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
@@ -27,7 +27,7 @@ export const updateIssueTicketSchema = createIssueTicketSchema.partial().extend(
 });
 
 export const createInspectionSchema = z.object({
-  projectId: z.string().uuid(),
+  projectId: z.string().min(1),
   title: z.string().min(1),
   type: z.string().optional(),
   scheduledAt: z.string().datetime().or(z.date()),

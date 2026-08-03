@@ -77,6 +77,5 @@ function sanitizeBody(body: any): any {
   delete sanitized.password;
   delete sanitized.passwordHash;
   delete sanitized.token;
-  delete sanitized.refreshToken;
   return sanitized;
 }

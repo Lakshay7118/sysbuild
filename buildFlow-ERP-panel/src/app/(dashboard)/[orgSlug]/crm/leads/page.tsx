@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   Building, User, Mail, Phone, Plus, Search, Filter, 
   Trash2, Edit, Eye, Upload, Download, X, FileText, CheckCircle2, AlertCircle, Briefcase
@@ -29,10 +30,19 @@ export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  const readApiError = async (res: Response, fallback: string) => {
+    try {
+      const payload = await res.json();
+      return payload?.error?.message || payload?.message || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
   const fetchLeads = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/crm/leads');
+      const res = await authFetch('/api/crm/leads');
       const json = await res.json();
       if (json && json.success && Array.isArray(json.data)) {
         const backendLeads = json.data;
@@ -45,7 +55,7 @@ export default function LeadsPage() {
           value: Number(l.estimatedValue ?? l.value ?? 0) || 0,
           status: l.stage || l.status || 'NEW',
           source: l.source || 'Web',
-          employee: l.employee || l.assigned_to_name || (l.owner ? `${l.owner.firstName} ${l.owner.lastName}` : 'Sarah Connor'),
+          employee: l.employee || l.assigned_to_name || (l.owner ? `${l.owner.firstName} ${l.owner.lastName}` : 'Unassigned'),
           priority: l.priority || 'MEDIUM',
           notes: l.notes ? (Array.isArray(l.notes) ? l.notes : [l.notes]) : [],
           attachments: l.attachments || [],
@@ -86,7 +96,7 @@ export default function LeadsPage() {
   const [formValue, setFormValue] = useState(250000);
   const [formStatus, setFormStatus] = useState<'NEW' | 'CONTACTED' | 'QUALIFIED' | 'LOST' | 'WON' | 'CONVERTED'>('NEW');
   const [formSource, setFormSource] = useState<'Web' | 'Referral' | 'Ads' | 'Events'>('Web');
-  const [formEmployee, setFormEmployee] = useState('Sarah Connor');
+  const [formEmployee, setFormEmployee] = useState('');
   const [formPriority, setFormPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('MEDIUM');
   
   const [newNote, setNewNote] = useState('');
@@ -99,7 +109,7 @@ export default function LeadsPage() {
     setFormValue(250000);
     setFormStatus('NEW');
     setFormSource('Web');
-    setFormEmployee('Sarah Connor');
+    setFormEmployee('');
     setFormPriority('MEDIUM');
     setAddModalOpen(true);
   };
@@ -120,17 +130,17 @@ export default function LeadsPage() {
         priority: formPriority,
       };
 
-      const res = await fetch('/api/crm/leads', {
+      const res = await authFetch('/api/crm/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
 
       if (res.ok) {
-        fetchLeads();
+        await fetchLeads();
         setAddModalOpen(false);
       } else {
-        alert('Failed to save lead in database');
+        alert(await readApiError(res, 'Failed to save lead in database'));
       }
     } catch (err) {
       console.error(err);
@@ -167,17 +177,17 @@ export default function LeadsPage() {
         priority: formPriority
       };
 
-      const res = await fetch(`/api/crm/leads/${selectedLead.id}`, {
+      const res = await authFetch(`/api/crm/leads/${selectedLead.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
 
       if (res.ok) {
-        fetchLeads();
+        await fetchLeads();
         setEditModalOpen(false);
       } else {
-        alert('Failed to update lead in database');
+        alert(await readApiError(res, 'Failed to update lead in database'));
       }
     } catch (err) {
       console.error(err);
@@ -188,13 +198,13 @@ export default function LeadsPage() {
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this lead?')) {
       try {
-        const res = await fetch(`/api/crm/leads/${id}`, {
+        const res = await authFetch(`/api/crm/leads/${id}`, {
           method: 'DELETE'
         });
         if (res.ok) {
-          fetchLeads();
+          await fetchLeads();
         } else {
-          alert('Failed to delete lead from database');
+          alert(await readApiError(res, 'Failed to delete lead from database'));
         }
       } catch (err) {
         console.error(err);
@@ -206,14 +216,14 @@ export default function LeadsPage() {
   const handleConvert = async (id: string) => {
     if (confirm('Are you sure you want to convert this lead to a pipeline opportunity?')) {
       try {
-        const res = await fetch(`/api/crm/leads/${id}/convert-to-opportunity`, {
+        const res = await authFetch(`/api/crm/leads/${id}/convert-to-opportunity`, {
           method: 'POST'
         });
         if (res.ok) {
           alert('Lead successfully converted to Opportunity!');
-          fetchLeads();
+          await fetchLeads();
         } else {
-          alert('Failed to convert lead');
+          alert(await readApiError(res, 'Failed to convert lead'));
         }
       } catch (err) {
         console.error(err);
@@ -232,7 +242,7 @@ export default function LeadsPage() {
     setNewNote('');
   };
 
-  const mockExport = () => {
+  const exportCsv = () => {
     const headers = 'Company,Representative,Email,Phone,Opportunity Value,Status,Source,Executive,Priority\n';
     const rows = leads.map(l => `"${l.companyName}","${l.ownerName}","${l.email}","${l.phone}",${l.value},"${l.status}","${l.source}","${l.employee}","${l.priority}"`).join('\n');
     
@@ -266,15 +276,15 @@ export default function LeadsPage() {
         const cols = row.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
         if (cols.length >= 1 && cols[0]) {
           const companyName = cols[0];
-          const contactPerson = cols[1] || 'Contact Person';
-          const email = cols[2] || `${companyName.toLowerCase().replace(/[^a-z0-9]/g, '')}@example.com`;
-          const phone = cols[3] || '+91 98765 00000';
-          const estimatedValue = Number(cols[4]) || 1000000;
+          const contactPerson = cols[1] || 'Unassigned';
+          const email = cols[2] || '';
+          const phone = cols[3] || '';
+          const estimatedValue = Number(cols[4]) || 0;
           const source = cols[5] || 'Web';
           const priority = cols[6] || 'MEDIUM';
 
           try {
-            await fetch('/api/crm/leads', {
+            await authFetch('/api/crm/leads', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -344,7 +354,7 @@ export default function LeadsPage() {
               <span>Import CSV</span>
             </button>
             <button 
-              onClick={mockExport}
+              onClick={exportCsv}
               className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all"
             >
               <Download className="h-4 w-4" />

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../utils/errors';
+import { isAuthDisabled } from './auth.middleware';
 
 // Define system permissions
 export const PERMISSIONS = {
@@ -85,6 +86,13 @@ export const PERMISSIONS = {
   ADMIN_MANAGE_USERS: 'admin:manage-users',
   ADMIN_VIEW_AUDIT: 'admin:view-audit',
   ADMIN_SETTINGS: 'admin:settings',
+
+  // Resources
+  RESOURCES_READ: 'resources:read',
+  RESOURCES_CREATE: 'resources:create',
+  RESOURCES_UPDATE: 'resources:update',
+  RESOURCES_DELETE: 'resources:delete',
+  RESOURCES_WRITE: 'resources:update',
 } as const;
 
 // Default role permission mappings
@@ -149,6 +157,10 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
  */
 export function requirePermission(...requiredPermissions: string[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
+    if (isAuthDisabled()) {
+      return next();
+    }
+
     if (!req.user) {
       return next(AppError.unauthorized());
     }
@@ -163,8 +175,9 @@ export function requirePermission(...requiredPermissions: string[]) {
       return next(AppError.forbidden('No role assigned'));
     }
 
-    const rolePerms = ROLE_PERMISSIONS[userRole] || [];
-    const hasPermission = requiredPermissions.some(perm => rolePerms.includes(perm));
+    const dynamicPerms = Array.isArray(req.user.permissions) ? req.user.permissions : [];
+    const rolePerms = dynamicPerms.length > 0 ? dynamicPerms : (ROLE_PERMISSIONS[userRole] || []);
+    const hasPermission = rolePerms.includes('*') || requiredPermissions.some(perm => rolePerms.includes(perm));
 
     if (!hasPermission) {
       return next(
@@ -178,11 +191,31 @@ export function requirePermission(...requiredPermissions: string[]) {
   };
 }
 
+export function requireSuperAdmin(req: Request, _res: Response, next: NextFunction) {
+  if (isAuthDisabled()) {
+    return next();
+  }
+
+  if (!req.user) {
+    return next(AppError.unauthorized());
+  }
+
+  if (!req.user.isSuperAdmin) {
+    return next(AppError.forbidden('Super Admin access required'));
+  }
+
+  next();
+}
+
 /**
  * Checks if the user has a specific role (or higher).
  */
 export function requireRole(...allowedRoles: string[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
+    if (isAuthDisabled()) {
+      return next();
+    }
+
     if (!req.user) {
       return next(AppError.unauthorized());
     }

@@ -17,6 +17,13 @@ import {
   updatePurchaseOrderSchema,
   createGoodsReceiptSchema,
   createVendorBillSchema,
+  createMaterialReturnSchema,
+  updateMaterialReturnSchema,
+  createSupplierQuoteSchema,
+  awardSupplierQuoteSchema,
+  createWarehouseBinSchema,
+  createWarehouseTransferSchema,
+  updateWarehouseTransferSchema,
 } from './procurement.schema';
 
 const router = Router();
@@ -103,7 +110,9 @@ router.post(
 );
 
 // Goods Receipts
+router.get('/receipts', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.listGoodsReceipts);
 router.get('/orders/:poId/receipts', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.listGoodsReceipts);
+router.patch('/receipts/status', requirePermission(PERMISSIONS.PROCUREMENT_WRITE), ProcurementController.updateGoodsReceiptStatus);
 router.post(
   '/receipts',
   requirePermission(PERMISSIONS.PROCUREMENT_WRITE),
@@ -132,6 +141,65 @@ router.patch(
   requirePermission(PERMISSIONS.PROCUREMENT_APPROVE),
   auditLog('VendorBill'),
   ProcurementController.payVendorBill
+);
+
+// Material Returns
+router.get('/returns', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.listMaterialReturns);
+router.post(
+  '/returns',
+  requirePermission(PERMISSIONS.PROCUREMENT_WRITE),
+  validate(createMaterialReturnSchema),
+  auditLog('ProcurementReturn'),
+  ProcurementController.createMaterialReturn
+);
+router.patch(
+  '/returns/:id',
+  requirePermission(PERMISSIONS.PROCUREMENT_WRITE),
+  validate(updateMaterialReturnSchema),
+  auditLog('ProcurementReturn'),
+  ProcurementController.updateMaterialReturn
+);
+
+// Supplier Quote Comparisons / RFQs
+router.get('/supplier-quotes', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.listSupplierQuotes);
+router.post(
+  '/supplier-quotes',
+  requirePermission(PERMISSIONS.PROCUREMENT_WRITE),
+  validate(createSupplierQuoteSchema),
+  auditLog('SupplierQuoteComparison'),
+  ProcurementController.createSupplierQuote
+);
+router.patch(
+  '/supplier-quotes/:id/award',
+  requirePermission(PERMISSIONS.PROCUREMENT_APPROVE),
+  validate(awardSupplierQuoteSchema),
+  auditLog('SupplierQuoteComparison'),
+  ProcurementController.awardSupplierQuote
+);
+
+// Warehouse Bins & Transfers
+router.get('/warehouse-bins', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.listWarehouseBins);
+router.post(
+  '/warehouse-bins',
+  requirePermission(PERMISSIONS.PROCUREMENT_WRITE),
+  validate(createWarehouseBinSchema),
+  auditLog('WarehouseBin'),
+  ProcurementController.createWarehouseBin
+);
+router.get('/warehouse-transfers', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.listWarehouseTransfers);
+router.post(
+  '/warehouse-transfers',
+  requirePermission(PERMISSIONS.PROCUREMENT_WRITE),
+  validate(createWarehouseTransferSchema),
+  auditLog('WarehouseTransfer'),
+  ProcurementController.createWarehouseTransfer
+);
+router.patch(
+  '/warehouse-transfers/:id',
+  requirePermission(PERMISSIONS.PROCUREMENT_WRITE),
+  validate(updateWarehouseTransferSchema),
+  auditLog('WarehouseTransfer'),
+  ProcurementController.updateWarehouseTransfer
 );
 
 export const procurementRoutes = router;

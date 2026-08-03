@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export async function GET(request: Request) {
   try {
@@ -8,11 +9,10 @@ export async function GET(request: Request) {
     const targetUrl = `${BACKEND_URL}/enquiries${queryString ? `?${queryString}` : ''}`;
 
     const res = await fetch(targetUrl, {
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
       cache: 'no-store',
     });
 
@@ -67,11 +67,10 @@ export async function PATCH(request: Request) {
 
     const res = await fetch(targetUrl, {
       method: 'PATCH',
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
-        Authorization: request.headers.get('Authorization') || '',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
       body: JSON.stringify(updateData),
     });
 

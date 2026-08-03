@@ -5,10 +5,9 @@ import { Search, Download, RefreshCw, ChevronLeft, ChevronRight, Package, AlertT
 import { cn } from '@/lib/utils';
 
 async function fetchBilling(path: string, opts?: RequestInit) {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
   const res = await fetch(`/api/super-admin/billing${path}`, {
     ...opts,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...((opts?.headers ?? {}) as any) },
+    headers: { 'Content-Type': 'application/json', ...((opts?.headers ?? {}) as any) },
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data?.error?.message ?? 'Request failed');

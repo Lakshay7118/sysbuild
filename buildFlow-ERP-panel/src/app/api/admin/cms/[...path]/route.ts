@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   const pathStr = path ? path.join('/') : '';
   const { searchParams } = new URL(req.url);
-  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
 
   const backendRes = await fetch(`${BACKEND_URL}/api/v1/super-admin/website-pages/${pathStr}?${searchParams.toString()}`, {
     method: 'GET',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await backendAuthHeaders(req, { 'Content-Type': 'application/json' }),
     cache: 'no-store',
   });
 
@@ -20,11 +21,11 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ path: s
   const { path } = await context.params;
   const pathStr = path ? path.join('/') : '';
   const body = await req.json();
-  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
 
   const backendRes = await fetch(`${BACKEND_URL}/api/v1/super-admin/website-pages/${pathStr}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await backendAuthHeaders(req, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
 
@@ -36,11 +37,11 @@ export async function POST(req: NextRequest, context: { params: Promise<{ path: 
   const { path } = await context.params;
   const pathStr = path ? path.join('/') : '';
   const body = await req.json();
-  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
+  const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5001';
 
   const backendRes = await fetch(`${BACKEND_URL}/api/v1/super-admin/website-pages/${pathStr}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await backendAuthHeaders(req, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
 

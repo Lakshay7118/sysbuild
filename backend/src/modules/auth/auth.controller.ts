@@ -4,11 +4,11 @@ import { sendSuccess, sendCreated } from '../../shared/utils/response';
 import {
   signupSchema,
   loginSchema,
-  refreshTokenSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   inviteUserSchema,
   selectTenantSchema,
+  refreshSchema,
 } from './auth.schema';
 
 export class AuthController {
@@ -32,10 +32,10 @@ export class AuthController {
     }
   }
 
-  static async refreshToken(req: Request, res: Response, next: NextFunction) {
+  static async refresh(req: Request, res: Response, next: NextFunction) {
     try {
-      const { refreshToken } = refreshTokenSchema.parse(req.body);
-      const result = await AuthService.refreshToken(refreshToken);
+      const { refreshToken } = refreshSchema.parse(req.body);
+      const result = await AuthService.refresh(refreshToken);
       return sendSuccess(res, result);
     } catch (error) {
       next(error);
@@ -44,8 +44,7 @@ export class AuthController {
 
   static async logout(req: Request, res: Response, next: NextFunction) {
     try {
-      const { refreshToken } = req.body;
-      const result = await AuthService.logout(refreshToken);
+      const result = await AuthService.logout();
       return sendSuccess(res, result);
     } catch (error) {
       next(error);

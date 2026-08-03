@@ -19,17 +19,10 @@ export interface OrgUser {
   createdAt: string;
 }
 
+
 export default function UsersPage() {
-  const [users, setUsers] = useState<OrgUser[]>([
-    { id: 'usr_1', firstName: 'Sarah', lastName: 'Connor', email: 'sarah.c@buildflow.io', phone: '+61-412-390-112', role: 'PROJECT_MANAGER', department: 'Sydney Project Operations', status: 'ACTIVE', createdAt: '2026-01-15' },
-    { id: 'usr_2', firstName: 'John', lastName: 'Oakridge', email: 'john.o@apexconcrete.com.au', phone: '+61-402-991-822', role: 'VENDOR', department: 'Concrete & Aggregate Supplies', status: 'ACTIVE', createdAt: '2026-02-10' },
-    { id: 'usr_3', firstName: 'Dave', lastName: 'Miller', email: 'dave.m@buildflow.io', phone: '+61-433-882-901', role: 'SITE_ENGINEER', department: 'Metro Tower Block C', status: 'ACTIVE', createdAt: '2026-03-01' },
-    { id: 'usr_4', firstName: 'Lalit', lastName: 'Mehra', email: 'admin@buildflow.io', phone: '+61-400-000-000', role: 'SUPER_ADMIN', department: 'Executive Governance', status: 'ACTIVE', createdAt: '2026-01-01' },
-    { id: 'usr_5', firstName: 'Sarah', lastName: 'Jenkins', email: 'sarah@sydneysteel.com.au', phone: '+61-455-102-393', role: 'VENDOR', department: 'Structural Steel Supplies', status: 'ACTIVE', createdAt: '2026-04-12' },
-    { id: 'usr_6', firstName: 'Marcus', lastName: 'Vance', email: 'marcus.v@buildflow.io', phone: '+61-499-231-[0F4C81]', role: 'FINANCE', department: 'Cost Control & Billing', status: 'ACTIVE', createdAt: '2026-05-02' },
-    { id: 'usr_7', firstName: 'Elena', lastName: 'Rostova', email: 'elena.r@buildflow.io', phone: '+61-477-881-229', role: 'HR', department: 'Human Resources & Talent', status: 'ACTIVE', createdAt: '2026-05-20' },
-    { id: 'usr_8', firstName: 'Robert', lastName: 'Formwork', email: 'robert@subcontractors.com.au', phone: '+61-488-332-[0F4C81]', role: 'SUBCONTRACTOR', department: 'Formwork & Shuttering Crew', status: 'ACTIVE', createdAt: '2026-06-01' }
-  ]);
+  const [users, setUsers] = useState<OrgUser[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
 
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,6 +40,7 @@ export default function UsersPage() {
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<OrgUser['role']>('PROJECT_MANAGER');
   const [department, setDepartment] = useState('Construction Management');
+  const [error, setError] = useState('');
 
   // Fetch real users from backend API
   const fetchUsers = async () => {
@@ -54,7 +48,10 @@ export default function UsersPage() {
       setIsLoading(true);
       const res = await fetch('/api/members');
       const json = await res.json();
-      if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
+      if (!res.ok || json?.success === false) {
+        throw new Error(json?.error?.message || 'Failed to load organization members');
+      }
+      if (json && Array.isArray(json.data)) {
         const mappedUsers = json.data.map((u: any) => {
           const rawRole = typeof u.role === 'string' ? u.role : (u.role?.name || u.role?.code || 'PROJECT_MANAGER');
           const roleStr = String(rawRole || 'PROJECT_MANAGER').toUpperCase();
@@ -76,8 +73,8 @@ export default function UsersPage() {
         });
         setUsers(mappedUsers);
       }
-    } catch (err) {
-      console.error('Failed to fetch users from DB:', err);
+    } catch (err: any) {
+      setError(err.message || 'Failed to fetch users from backend');
     } finally {
       setIsLoading(false);
     }
@@ -85,25 +82,22 @@ export default function UsersPage() {
 
   useEffect(() => {
     fetchUsers();
+    fetch('/api/admin/roles').then((res) => res.json()).then((json) => {
+      if (json?.success !== false && Array.isArray(json?.data)) setRoles(json.data);
+    }).catch(() => undefined);
   }, []);
 
-  const handleAddUser = (e: React.FormEvent) => {
+  const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firstName.trim() || !email.trim()) return;
 
-    const created: OrgUser = {
-      id: `usr_${Date.now()}`,
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email.trim(),
-      phone: phone.trim() || '+61-400-000-000',
-      role,
-      department: department.trim() || 'General Operations',
-      status: 'ACTIVE',
-      createdAt: new Date().toISOString().split('T')[0]
-    };
-
-    setUsers([created, ...users]);
+    const normalizeRole = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const roleRecord = roles.find((item) => normalizeRole(String(item.name || item.code || '')).includes(normalizeRole(role)));
+    if (!roleRecord?.id) { setError('No backend role is available for this member type'); return; }
+    const response = await fetch('/api/members', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), firstName: firstName.trim(), lastName: lastName.trim(), roleId: roleRecord.id }) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || payload?.success === false) { setError(payload?.error?.message || 'Failed to invite member'); return; }
+    await fetchUsers();
     setAddModalOpen(false);
 
     // Reset Form
@@ -115,18 +109,25 @@ export default function UsersPage() {
     setDepartment('Construction Management');
   };
 
-  const handleEditUser = (e: React.FormEvent) => {
+  const handleEditUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
 
-    setUsers(prev => prev.map(u => u.id === editingUser.id ? editingUser : u));
+    const response = await fetch(`/api/members/${editingUser.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ firstName: editingUser.firstName, lastName: editingUser.lastName, phone: editingUser.phone, status: editingUser.status.toLowerCase() }) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || payload?.success === false) { setError(payload?.error?.message || 'Failed to update member'); return; }
+    await fetchUsers();
     setEditModalOpen(false);
     setEditingUser(null);
   };
 
   const handleDeleteUser = (id: string) => {
     if (confirm('Are you sure you want to remove this user from the organization workspace?')) {
-      setUsers(prev => prev.filter(u => u.id !== id));
+      fetch(`/api/members/${id}`, { method: 'DELETE' }).then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.success === false) throw new Error(payload?.error?.message || 'Failed to delete member');
+        await fetchUsers();
+      }).catch((err: any) => setError(err.message));
     }
   };
 
@@ -182,6 +183,7 @@ export default function UsersPage() {
           </button>
         }
       />
+      {error && <div className="border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600">{error}</div>}
 
       {/* Role Filter Tabs */}
       <div className="flex border-b border-border text-xs font-semibold gap-6 select-none overflow-x-auto pb-0">
@@ -189,11 +191,8 @@ export default function UsersPage() {
           { label: 'All Users', key: 'ALL' },
           { label: 'Project Managers (PM)', key: 'PROJECT_MANAGER' },
           { label: 'Site Engineers', key: 'SITE_ENGINEER' },
-          { label: 'Vendors', key: 'VENDOR' },
           { label: 'Subcontractors', key: 'SUBCONTRACTOR' },
-          { label: 'Finance & Billing', key: 'FINANCE' },
-          { label: 'HR', key: 'HR' },
-          { label: 'Super Admins', key: 'SUPER_ADMIN' }
+          { label: 'Finance & Billing', key: 'FINANCE' }
         ].map((tab) => {
           const count = users.filter(u => tab.key === 'ALL' || u.role === tab.key).length;
           return (

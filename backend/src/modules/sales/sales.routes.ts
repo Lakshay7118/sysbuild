@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { SalesController } from './sales.controller';
 import {
   authenticate,
-  optionalAuth,
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
@@ -21,7 +20,7 @@ import {
 
 const router = Router();
 
-router.use(optionalAuth, resolveTenant);
+router.use(authenticate, resolveTenant, verifyTenantMembership);
 
 // Quotations
 router.get('/quotations', requirePermission(PERMISSIONS.SALES_READ), SalesController.getQuotations);

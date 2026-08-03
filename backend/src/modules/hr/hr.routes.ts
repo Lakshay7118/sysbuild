@@ -17,8 +17,11 @@ import {
   createEmployeeSchema,
   updateEmployeeSchema,
   createAttendanceSchema,
-  createLeaveRequestSchema,
-  createPayrollSchema,
+  createRoleSchema,
+  createBankSchema,
+  depositBankSchema,
+  employeePaymentSchema,
+  createLoanSchema,
 } from './hr.schema';
 
 const router = Router();
@@ -27,6 +30,16 @@ router.use(authenticate, resolveTenant, verifyTenantMembership);
 
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.HR_READ), HrController.getDashboardStats);
+
+// Roles
+router.get('/roles', requirePermission(PERMISSIONS.HR_READ), HrController.listRoles);
+router.post(
+  '/roles',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createRoleSchema),
+  auditLog('Role'),
+  HrController.createRole
+);
 
 // Departments
 router.get('/departments', requirePermission(PERMISSIONS.HR_READ), HrController.listDepartments);
@@ -77,6 +90,21 @@ router.post(
   auditLog('Employee'),
   HrController.createEmployee
 );
+router.get('/staff', requirePermission(PERMISSIONS.HR_READ), HrController.listEmployees);
+router.post(
+  '/staff',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createEmployeeSchema),
+  auditLog('Employee'),
+  HrController.createEmployee
+);
+router.post(
+  '/contact-staff',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createEmployeeSchema),
+  auditLog('Employee'),
+  HrController.createEmployee
+);
 router.get('/employees/:id', requirePermission(PERMISSIONS.HR_READ), HrController.getEmployeeById);
 router.patch(
   '/employees/:id',
@@ -99,51 +127,55 @@ router.post(
   requirePermission(PERMISSIONS.HR_WRITE),
   validate(createAttendanceSchema),
   auditLog('Attendance'),
-  HrController.createAttendance
-);
-
-// Leaves
-router.get('/leaves', requirePermission(PERMISSIONS.HR_READ), HrController.listLeaves);
-router.post(
-  '/leaves',
-  requirePermission(PERMISSIONS.HR_WRITE),
-  validate(createLeaveRequestSchema),
-  auditLog('LeaveRequest'),
-  HrController.createLeaveRequest
-);
-router.patch(
-  '/leaves/:id/approve',
-  requirePermission(PERMISSIONS.HR_WRITE),
-  auditLog('LeaveRequest'),
-  HrController.approveLeave
-);
-router.patch(
-  '/leaves/:id/reject',
-  requirePermission(PERMISSIONS.HR_WRITE),
-  auditLog('LeaveRequest'),
-  HrController.rejectLeave
+  HrController.markAttendance
 );
 
 // Payroll
 router.get('/payroll', requirePermission(PERMISSIONS.HR_READ), HrController.listPayroll);
 router.post(
-  '/payroll',
-  requirePermission(PERMISSIONS.HR_WRITE),
-  validate(createPayrollSchema),
-  auditLog('Payroll'),
-  HrController.createPayroll
-);
-router.patch(
-  '/payroll/:id/process',
+  '/payroll/generate',
   requirePermission(PERMISSIONS.HR_WRITE),
   auditLog('Payroll'),
-  HrController.processPayroll
+  HrController.generatePayroll
 );
-router.patch(
+router.post(
   '/payroll/:id/pay',
   requirePermission(PERMISSIONS.HR_WRITE),
   auditLog('Payroll'),
-  HrController.markPayrollPaid
+  HrController.payPayroll
 );
+
+// Banks & Advances
+router.get('/loans', requirePermission(PERMISSIONS.HR_READ), HrController.listLoans);
+router.post(
+  '/loans',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createLoanSchema),
+  auditLog('HrLoan'),
+  HrController.issueLoan
+);
+router.get('/banks', requirePermission(PERMISSIONS.HR_READ), HrController.listBankAccounts);
+router.post(
+  '/banks',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createBankSchema),
+  auditLog('HrBankAccount'),
+  HrController.createBankAccount
+);
+router.post(
+  '/banks/:id/deposit',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(depositBankSchema),
+  auditLog('HrBankTransaction'),
+  HrController.depositMoney
+);
+router.post(
+  '/payments',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(employeePaymentSchema),
+  auditLog('HrBankTransaction'),
+  HrController.makeEmployeePayment
+);
+router.get('/transactions', requirePermission(PERMISSIONS.HR_READ), HrController.listBankTransactions);
 
 export const hrRoutes = router;

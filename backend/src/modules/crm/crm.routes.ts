@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { CrmController } from './crm.controller';
 import {
   authenticate,
-  optionalAuth,
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
@@ -24,7 +23,7 @@ import {
 
 const router = Router();
 
-router.use(optionalAuth, resolveTenant);
+router.use(authenticate, resolveTenant, verifyTenantMembership);
 
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.CRM_READ), CrmController.getDashboard);
@@ -34,7 +33,7 @@ router.get('/leads', requirePermission(PERMISSIONS.CRM_READ), CrmController.getL
 router.get('/leads/:id', requirePermission(PERMISSIONS.CRM_READ), CrmController.getLeadById);
 router.post(
   '/leads',
-  requirePermission(PERMISSIONS.CRM_WRITE),
+  requirePermission(PERMISSIONS.CRM_CREATE, PERMISSIONS.CRM_WRITE),
   validate(createLeadSchema),
   auditLog('CrmLead'),
   CrmController.createLead

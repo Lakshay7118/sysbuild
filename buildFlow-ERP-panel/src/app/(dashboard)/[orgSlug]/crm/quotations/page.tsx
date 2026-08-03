@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import { 
   Plus, Search, CheckCircle2, Clock, Edit, Trash2, X, FileCheck, Eye, 
   Send, AlertCircle, Trash
@@ -32,62 +33,6 @@ export interface Quotation {
   createdAt?: string;
 }
 
-const DEFAULT_QUOTATIONS: Quotation[] = [
-  {
-    id: 'qt-1',
-    quoteNumber: 'QT-2026-001',
-    version: 'v2',
-    clientName: 'Mehta Builders',
-    totalAmount: 18500000,
-    status: 'ACCEPTED',
-    validUntil: '18 Jun 2026',
-    items: [
-      { id: 'i1', description: 'Civil & structural work (RCC frame)', qty: 1, unit: 'lump sum', rate: 9500000, amount: 9500000 },
-      { id: 'i2', description: 'Brickwork & plastering', qty: 1, unit: 'lump sum', rate: 3200000, amount: 3200000 },
-      { id: 'i3', description: 'Electrical & plumbing', qty: 1, unit: 'lump sum', rate: 2800000, amount: 2800000 },
-      { id: 'i4', description: 'Finishing & fixtures', qty: 1, unit: 'lump sum', rate: 3000000, amount: 3000000 },
-    ]
-  },
-  {
-    id: 'qt-2',
-    quoteNumber: 'QT-2026-014',
-    version: 'v2',
-    clientName: 'Priya Constructions',
-    totalAmount: 4500000,
-    status: 'NEGOTIATION',
-    validUntil: '17 Aug 2026',
-    items: [
-      { id: 'i5', description: 'Earthwork & Excavation', qty: 1, unit: 'lump sum', rate: 1500000, amount: 1500000 },
-      { id: 'i6', description: 'Foundation RCC Work', qty: 1, unit: 'lump sum', rate: 3000000, amount: 3000000 },
-    ]
-  },
-  {
-    id: 'qt-3',
-    quoteNumber: 'QT-2026-021',
-    version: 'v1',
-    clientName: 'Directorate of Roads',
-    totalAmount: 9800000,
-    status: 'SENT',
-    validUntil: '15 Aug 2026',
-    items: [
-      { id: 'i7', description: 'Asphalt Paving & Sub-grade Grading', qty: 2, unit: 'km', rate: 4900000, amount: 9800000 }
-    ]
-  },
-  {
-    id: 'qt-4',
-    quoteNumber: 'QT-2026-009',
-    version: 'v1',
-    clientName: 'Om Sai Developers',
-    totalAmount: 12000000,
-    status: 'ACCEPTED',
-    validUntil: '28 Jun 2026',
-    items: [
-      { id: 'i8', description: 'Structural Steel Framing', qty: 1, unit: 'lump sum', rate: 7000000, amount: 7000000 },
-      { id: 'i9', description: 'Glass Facade & Cladding', qty: 1, unit: 'lump sum', rate: 5000000, amount: 5000000 }
-    ]
-  }
-];
-
 export default function QuotationsPage() {
   const params = useParams();
   const router = useRouter();
@@ -107,10 +52,10 @@ export default function QuotationsPage() {
   const [newQuoteNo, setNewQuoteNo] = useState('');
   const [newVersion, setNewVersion] = useState('v1');
   const [newClient, setNewClient] = useState('');
-  const [newValidTill, setNewValidTill] = useState('30 Sep 2026');
+  const [newValidTill, setNewValidTill] = useState('');
   const [newStatus, setNewStatus] = useState<'ACCEPTED' | 'NEGOTIATION' | 'SENT' | 'DRAFT'>('SENT');
   const [newItems, setNewItems] = useState<QuoteItem[]>([
-    { id: '1', description: 'Civil Works & Infrastructure', qty: 1, unit: 'lump sum', rate: 5000000, amount: 5000000 }
+    { id: '1', description: '', qty: 1, unit: 'lump sum', rate: 0, amount: 0 }
   ]);
 
   useEffect(() => {
@@ -120,45 +65,29 @@ export default function QuotationsPage() {
   const fetchQuotations = async () => {
     setLoading(true);
     try {
-      const localData = localStorage.getItem('buildflow_quotations_data');
-      if (localData) {
-        setQuotations(JSON.parse(localData));
-        const res = await fetch('/api/crm/quotations');
-        let json: any = null;
-        if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
-          json = await res.json();
-        }
-        if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
-          const mapped: Quotation[] = json.data.map((q: any, idx: number) => ({
-            id: q.id || `qt-api-${idx}`,
-            quoteNumber: q.quoteNumber || `QT-2026-00${idx + 1}`,
-            version: q.version || 'v1',
-            clientName: q.clientName || q.customer?.name || 'Client',
-            totalAmount: Number(q.totalAmount ?? q.amount ?? 5000000),
-            status: q.status || 'SENT',
-            validUntil: q.validUntil ? new Date(q.validUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '30 Aug 2026',
-            items: q.items || [
-              { id: `item-${idx}-1`, description: 'General Contracting & Material Execution', qty: 1, unit: 'lump sum', rate: Number(q.totalAmount || 5000000), amount: Number(q.totalAmount || 5000000) }
-            ]
-          }));
-          setQuotations(mapped);
-          localStorage.setItem('buildflow_quotations_data', JSON.stringify(mapped));
-        } else {
-          setQuotations(DEFAULT_QUOTATIONS);
-          localStorage.setItem('buildflow_quotations_data', JSON.stringify(DEFAULT_QUOTATIONS));
-        }
-      }
+      const res = await authFetch('/api/crm/quotations');
+      const json = await res.json();
+      const rows = Array.isArray(json?.data?.data) ? json.data.data : Array.isArray(json?.data) ? json.data : [];
+      const mapped: Quotation[] = rows.map((q: any, idx: number) => {
+        const totalAmount = Number(q.totalAmount ?? q.amount ?? 0);
+        return {
+          id: q.id,
+          quoteNumber: q.quoteNumber || `QT-${idx + 1}`,
+          version: q.version || 'v1',
+          clientName: q.clientName || q.customer?.name || q.title || 'Unlinked Client',
+          totalAmount,
+          status: q.status || 'SENT',
+          validUntil: q.validUntil ? new Date(q.validUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
+          items: Array.isArray(q.items) ? q.items : []
+        };
+      });
+      setQuotations(mapped);
     } catch (err) {
       console.error(err);
-      setQuotations(DEFAULT_QUOTATIONS);
+      setQuotations([]);
     } finally {
       setLoading(false);
     }
-  };
-
-  const saveQuotationsToState = (updatedList: Quotation[]) => {
-    setQuotations(updatedList);
-    localStorage.setItem('buildflow_quotations_data', JSON.stringify(updatedList));
   };
 
   // Add Item to new form
@@ -193,27 +122,33 @@ export default function QuotationsPage() {
     const generatedNo = newQuoteNo || `QT-2026-0${quotations.length + 25}`;
 
     const newObj: Quotation = {
-      id: `qt-${Date.now()}`,
+      id: '',
       quoteNumber: generatedNo,
       version: newVersion || 'v1',
       clientName: newClient,
       totalAmount: total,
       status: newStatus,
-      validUntil: newValidTill || '30 Sep 2026',
+      validUntil: newValidTill,
       items: newItems.length > 0 ? newItems : [
-        { id: '1', description: 'General Scope Work', qty: 1, unit: 'lump sum', rate: total, amount: total }
+        { id: '1', description: '', qty: 1, unit: 'lump sum', rate: total, amount: total }
       ]
     };
 
-    const updated = [newObj, ...quotations];
-    saveQuotationsToState(updated);
-
     try {
-      await fetch('/api/crm/quotations', {
+      const res = await authFetch('/api/crm/quotations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newObj)
+        body: JSON.stringify({
+          ...newObj,
+          title: newClient,
+          amount: total,
+          totalAmount: total,
+          validUntil: newValidTill ? new Date(newValidTill).toISOString() : undefined
+        })
       });
+      if (res.ok) {
+        await fetchQuotations();
+      }
     } catch (err) {
       console.error(err);
     }
@@ -242,11 +177,11 @@ export default function QuotationsPage() {
     if (!editQuote) return;
     const newItem: QuoteItem = {
       id: `item-${Date.now()}`,
-      description: 'Additional Work Scope',
+      description: '',
       qty: 1,
       unit: 'lump sum',
-      rate: 100000,
-      amount: 100000
+      rate: 0,
+      amount: 0
     };
     const updatedItems = [...editQuote.items, newItem];
     const newTotal = updatedItems.reduce((sum, i) => sum + (i.amount || 0), 0);
@@ -260,24 +195,42 @@ export default function QuotationsPage() {
     setEditQuote({ ...editQuote, items: updatedItems, totalAmount: newTotal });
   };
 
-  const handleSaveEditQuotation = (e: React.FormEvent) => {
+  const handleSaveEditQuotation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editQuote) return;
-
-    const updated = quotations.map(q => q.id === editQuote.id ? editQuote : q);
-    saveQuotationsToState(updated);
-    setEditQuote(null);
-
-    if (viewQuote && viewQuote.id === editQuote.id) {
-      setViewQuote(editQuote);
+    try {
+      const res = await authFetch(`/api/crm/quotations?id=${editQuote.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          quoteNumber: editQuote.quoteNumber,
+          title: editQuote.clientName,
+          clientName: editQuote.clientName,
+          amount: editQuote.totalAmount,
+          totalAmount: editQuote.totalAmount,
+          status: editQuote.status,
+          items: editQuote.items,
+        })
+      });
+      if (res.ok) {
+        await fetchQuotations();
+        setEditQuote(null);
+        if (viewQuote && viewQuote.id === editQuote.id) {
+          setViewQuote(editQuote);
+        }
+      }
+    } catch (err) {
+      console.error(err);
     }
   };
 
-  const handleDeleteQuotation = (id: string) => {
+  const handleDeleteQuotation = async (id: string) => {
     if (confirm('Are you sure you want to delete this quotation?')) {
-      const updated = quotations.filter(q => q.id !== id);
-      saveQuotationsToState(updated);
-      if (viewQuote && viewQuote.id === id) setViewQuote(null);
+      const res = await authFetch(`/api/crm/quotations?id=${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        await fetchQuotations();
+        if (viewQuote && viewQuote.id === id) setViewQuote(null);
+      }
     }
   };
 
@@ -547,7 +500,7 @@ export default function QuotationsPage() {
             </div>
 
             <form onSubmit={handleSaveEditQuotation} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 font-bold mb-1">Quote No.</label>
                   <input
@@ -734,7 +687,7 @@ export default function QuotationsPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Mehta Builders"
+                    placeholder="Client company name"
                     value={newClient}
                     onChange={(e) => setNewClient(e.target.value)}
                     className="w-full p-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg text-slate-900 dark:text-slate-100 font-semibold"
@@ -752,6 +705,15 @@ export default function QuotationsPage() {
                     <option value="ACCEPTED">ACCEPTED</option>
                     <option value="DRAFT">DRAFT</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 dark:text-slate-400 font-bold mb-1">Valid Till</label>
+                  <input
+                    type="date"
+                    value={newValidTill}
+                    onChange={(e) => setNewValidTill(e.target.value)}
+                    className="w-full p-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg text-slate-900 dark:text-slate-100 font-semibold"
+                  />
                 </div>
               </div>
 

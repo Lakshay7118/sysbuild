@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
+import { authFetch } from '@/lib/auth-fetch';
 import {
-  RotateCcw, Plus, Check, X, AlertTriangle, FileText, Building, Calendar, Eye
+  RotateCcw, Plus, Check, X, AlertTriangle, FileText, Building, Calendar, Eye, RefreshCw
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -24,55 +25,115 @@ interface MaterialReturn {
   status: 'RAISED' | 'PICKED_UP' | 'CREDIT_NOTE_ISSUED' | 'CLOSED';
 }
 
-const initialReturns: MaterialReturn[] = [
-  {
-    id: '1',
-    returnNumber: 'RET-20260728-001',
-    poNumber: 'PO-2026-102',
-    grnNumber: 'GRN-20260725-001',
-    vendorName: 'Apex Concrete Ltd',
-    itemDescription: 'Concrete Slab Mix Grade 40',
-    quantityReturned: 2,
-    unit: 'Cu.m',
-    reason: 'EXCESS_DELIVERY',
-    creditNoteNumber: 'CN-APEX-9921',
-    creditAmount: 1800,
-    returnDate: '2026-07-28',
-    status: 'CREDIT_NOTE_ISSUED',
-  },
-  {
-    id: '2',
-    returnNumber: 'RET-20260726-002',
-    poNumber: 'PO-2026-103',
-    grnNumber: 'GRN-20260728-002',
-    vendorName: 'Sydney Steel Supplies',
-    quantityReturned: 5,
-    itemDescription: 'Reinforced Rebar 16mm',
-    unit: 'Tons',
-    reason: 'DAMAGED',
-    returnDate: '2026-07-26',
-    creditAmount: 6000,
-    status: 'RAISED',
-  },
-];
-
 export default function ReturnsPage() {
-  const [returnsList, setReturnsList] = useState<MaterialReturn[]>(initialReturns);
+  const [returnsList, setReturnsList] = useState<MaterialReturn[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [selectedReturn, setSelectedReturn] = useState<MaterialReturn | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [poGrnOptions, setPoGrnOptions] = useState<Array<{ purchaseOrderId?: string; goodsReceiptId?: string; poNumber: string; grnNumber: string; vendor: string; material: string; unit: string }>>([]);
 
   const [form, setForm] = useState({
-    poNumber: 'PO-2026-103',
-    grnNumber: 'GRN-20260728-002',
-    vendorName: 'Sydney Steel Supplies',
-    itemDescription: 'Reinforced Rebar 16mm',
-    quantityReturned: '5',
-    unit: 'Tons',
+    poNumber: '',
+    grnNumber: '',
+    vendorName: '',
+    itemDescription: '',
+    quantityReturned: '',
+    unit: '',
     reason: 'DAMAGED' as MaterialReturn['reason'],
-    creditAmount: '6000',
+    creditAmount: '',
   });
 
-  const handleCreateReturn = () => {
+  const fetchDbPOsAndGRNs = async () => {
+    try {
+      setIsLoading(true);
+      const [poRes, recRes] = await Promise.all([
+        authFetch('/api/procurement/orders'),
+        authFetch('/api/procurement/receipts')
+      ]);
+
+      const poJson = poRes.ok ? await poRes.json() : [];
+      const recJson = recRes.ok ? await recRes.json() : [];
+      const poList = Array.isArray(poJson) ? poJson : (poJson?.data || []);
+      const recList = recRes.ok ? (Array.isArray(recJson) ? recJson : (recJson?.data || [])) : [];
+
+      const mappedOptions = recList
+        .filter((receipt: any) => ['ACCEPTED', 'REJECTED'].includes(receipt.status))
+        .map((receipt: any) => {
+          const po = receipt.purchaseOrder || poList.find((order: any) => order.id === receipt.purchaseOrderId);
+          const firstItem = Array.isArray(receipt.items) ? receipt.items[0] : null;
+          return {
+            purchaseOrderId: po?.id || receipt.purchaseOrderId,
+            goodsReceiptId: receipt.id,
+            poNumber: po?.poNumber || '',
+            grnNumber: receipt.grnNumber || '',
+            vendor: po?.vendor?.name || '',
+            material: firstItem?.description || firstItem?.material || po?.notes || '',
+            unit: firstItem?.unit || '',
+          };
+        })
+        .filter((option: any) => option.poNumber && option.grnNumber);
+
+      setPoGrnOptions(mappedOptions);
+
+      if (mappedOptions.length > 0) {
+        setForm(f => ({
+          ...f,
+          poNumber: f.poNumber || mappedOptions[0].poNumber,
+          grnNumber: f.grnNumber || mappedOptions[0].grnNumber,
+          vendorName: f.vendorName || mappedOptions[0].vendor,
+          itemDescription: f.itemDescription || mappedOptions[0].material,
+          unit: f.unit || mappedOptions[0].unit,
+        }));
+      }
+    } catch (err) {
+      console.error('Failed to fetch DB orders/receipts for returns:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const fetchReturns = async () => {
+    try {
+      setIsLoading(true);
+      const res = await authFetch('/api/procurement/returns');
+      if (!res.ok) return;
+
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : (json?.data || []);
+      const mapped: MaterialReturn[] = list.map((ret: any) => ({
+        id: ret.id,
+        returnNumber: ret.returnNumber || '',
+        poNumber: ret.poNumber || '',
+        grnNumber: ret.grnNumber || '',
+        vendorName: ret.vendorName || '',
+        itemDescription: ret.itemDescription || '',
+        quantityReturned: Number(ret.quantityReturned) || 0,
+        unit: ret.unit || '',
+        reason: ret.reason || 'DAMAGED',
+        creditNoteNumber: ret.creditNoteNumber || undefined,
+        creditAmount: Number(ret.creditAmount) || 0,
+        returnDate: ret.returnDate ? new Date(ret.returnDate).toISOString().slice(0, 10) : '',
+        status: ret.status || 'RAISED',
+      }));
+      setReturnsList(mapped);
+    } catch (err) {
+      console.error('Failed to fetch material returns:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDbPOsAndGRNs();
+    fetchReturns();
+  }, []);
+
+  const saveReturnsToStorage = (updated: MaterialReturn[]) => {
+    setReturnsList(updated);
+  };
+
+  const handleCreateReturn = async () => {
+    const selectedOption = poGrnOptions.find(option => option.grnNumber === form.grnNumber && option.poNumber === form.poNumber);
     const newReturn: MaterialReturn = {
       id: String(Date.now()),
       returnNumber: `RET-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(returnsList.length + 1).padStart(3, '0')}`,
@@ -87,18 +148,53 @@ export default function ReturnsPage() {
       returnDate: new Date().toISOString().slice(0, 10),
       status: 'RAISED',
     };
-    setReturnsList([newReturn, ...returnsList]);
+    saveReturnsToStorage([newReturn, ...returnsList]);
     setShowModal(false);
+
+    try {
+      await authFetch('/api/procurement/returns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          purchaseOrderId: selectedOption?.purchaseOrderId,
+          goodsReceiptId: selectedOption?.goodsReceiptId,
+          poNumber: form.poNumber,
+          grnNumber: form.grnNumber,
+          vendorName: form.vendorName,
+          itemDescription: form.itemDescription,
+          quantityReturned: Number(form.quantityReturned) || 1,
+          unit: form.unit,
+          reason: form.reason,
+          creditAmount: Number(form.creditAmount) || 0,
+        }),
+      });
+      fetchReturns();
+    } catch (err) {
+      console.error('Failed to save material return:', err);
+    }
   };
 
-  const updateStatus = (id: string, status: MaterialReturn['status'], creditNoteNumber?: string) => {
-    setReturnsList(prev => prev.map(r => r.id === id ? {
+  const updateStatus = async (id: string, status: MaterialReturn['status'], creditNoteNumber?: string) => {
+    const updated = returnsList.map(r => r.id === id ? {
       ...r,
       status,
       creditNoteNumber: creditNoteNumber || r.creditNoteNumber
-    } : r));
+    } : r);
+
+    saveReturnsToStorage(updated);
     if (selectedReturn?.id === id) {
       setSelectedReturn(prev => prev ? { ...prev, status, creditNoteNumber: creditNoteNumber || prev.creditNoteNumber } : null);
+    }
+
+    try {
+      await authFetch(`/api/procurement/returns/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, creditNoteNumber }),
+      });
+      fetchReturns();
+    } catch (err) {
+      console.error('Failed to update material return:', err);
     }
   };
 
@@ -122,13 +218,22 @@ export default function ReturnsPage() {
         title="Material Returns & Rejections Management"
         description="Log damaged, wrong, or excess material returns sent back to vendors and track corresponding credit notes."
         actions={
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Raise Return Note
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={fetchDbPOsAndGRNs}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
+              <span>Sync DB</span>
+            </button>
+            <button
+              onClick={() => setShowModal(true)}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Raise Return Note</span>
+            </button>
+          </div>
         }
       />
 
@@ -180,83 +285,89 @@ export default function ReturnsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {returnsList.map(ret => (
-              <tr key={ret.id} className="hover:bg-secondary/20 transition-colors">
-                <td className="px-4 py-3 font-bold text-foreground">{ret.returnNumber}</td>
-                <td className="px-4 py-3 text-muted-foreground space-y-0.5">
-                  <span className="block font-semibold text-foreground">{ret.poNumber}</span>
-                  <span className="text-[10px] block">{ret.grnNumber}</span>
+            {returnsList.map(r => (
+              <tr key={r.id} className="hover:bg-secondary/20 transition-colors">
+                <td className="px-4 py-3 font-bold text-foreground">{r.returnNumber}</td>
+                <td className="px-4 py-3 text-muted-foreground">
+                  <span className="block font-bold text-foreground">{r.poNumber}</span>
+                  <span className="text-[10px]">{r.grnNumber}</span>
                 </td>
-                <td className="px-4 py-3 text-foreground font-semibold">{ret.vendorName}</td>
+                <td className="px-4 py-3 text-foreground font-semibold">{r.vendorName}</td>
                 <td className="px-4 py-3 text-foreground">
-                  <span className="font-bold block">{ret.itemDescription}</span>
-                  <span className="text-[10px] text-amber-600 font-bold">{ret.quantityReturned} {ret.unit}</span>
+                  <span className="block font-bold">{r.itemDescription}</span>
+                  <span className="text-amber-500 font-bold">{r.quantityReturned} {r.unit}</span>
                 </td>
+                <td className="px-4 py-3 text-muted-foreground">{reasonLabels[r.reason]}</td>
+                <td className="px-4 py-3 text-emerald-600 font-bold">{r.creditNoteNumber || '—'}</td>
+                <td className="px-4 py-3 font-black text-foreground">{formatCurrency(r.creditAmount)}</td>
                 <td className="px-4 py-3">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-secondary text-muted-foreground border border-border">
-                    {reasonLabels[ret.reason]}
-                  </span>
-                </td>
-                <td className="px-4 py-3 font-bold text-emerald-600">
-                  {ret.creditNoteNumber || <span className="text-muted-foreground text-[10px] italic">Pending</span>}
-                </td>
-                <td className="px-4 py-3 font-black text-foreground">{formatCurrency(ret.creditAmount)}</td>
-                <td className="px-4 py-3">
-                  <span className={cn('text-[9px] font-black px-2 py-0.5 rounded border uppercase', statusConfig[ret.status])}>
-                    {ret.status.replace(/_/g, ' ')}
+                  <span className={cn('text-[9px] font-black px-2 py-0.5 rounded border uppercase', statusConfig[r.status])}>
+                    {r.status.replace(/_/g, ' ')}
                   </span>
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
-                    <button onClick={() => setSelectedReturn(ret)} className="p-1.5 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all" title="View Details">
+                    <button onClick={() => setSelectedReturn(r)} className="p-1.5 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all cursor-pointer" title="View Details">
                       <Eye className="h-3.5 w-3.5" />
                     </button>
-                    {ret.status === 'RAISED' && (
-                      <button onClick={() => updateStatus(ret.id, 'PICKED_UP')} className="px-2 py-1 rounded bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700 transition-all">
+                    {r.status === 'RAISED' && (
+                      <button onClick={() => updateStatus(r.id, 'PICKED_UP')} className="px-2 py-1 rounded bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700 transition-all cursor-pointer">
                         Mark Picked Up
                       </button>
                     )}
-                    {ret.status === 'PICKED_UP' && (
-                      <button
-                        onClick={() => {
-                          const cnNum = prompt('Enter Credit Note Number received from vendor:', 'CN-VENDOR-1001');
-                          if (cnNum) updateStatus(ret.id, 'CREDIT_NOTE_ISSUED', cnNum);
-                        }}
-                        className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 transition-all"
-                      >
-                        Add Credit Note
+                    {r.status === 'PICKED_UP' && (
+                      <button onClick={() => updateStatus(r.id, 'CREDIT_NOTE_ISSUED', `CN-${r.vendorName.substring(0, 4).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`)} className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 transition-all cursor-pointer">
+                        Issue Credit Note
                       </button>
                     )}
                   </div>
                 </td>
               </tr>
             ))}
+            {returnsList.length === 0 && (
+              <tr>
+                <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground font-semibold">
+                  No material returns found. Raise a return after a GRN is accepted or rejected.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
 
-      {/* Add Return Modal */}
+      {/* Raise Return Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 p-6 space-y-4 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black flex items-center gap-2"><RotateCcw className="h-4 w-4 text-[#0F4C81]" /> Log Material Return & Rejection</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 rounded hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
+              <h3 className="text-sm font-black flex items-center gap-2"><RotateCcw className="h-4 w-4 text-[#0F4C81]" /> Raise Material Return Note</h3>
+              <button onClick={() => setShowModal(false)} className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold text-muted-foreground uppercase text-[10px]">PO Reference</label>
-                  <input value={form.poNumber} onChange={e => setForm(f => ({ ...f, poNumber: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-muted-foreground uppercase text-[10px]">GRN Reference</label>
-                  <input value={form.grnNumber} onChange={e => setForm(f => ({ ...f, grnNumber: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
-                </div>
-              </div>
               <div className="space-y-1">
-                <label className="font-bold text-muted-foreground uppercase text-[10px]">Vendor Name</label>
-                <input value={form.vendorName} onChange={e => setForm(f => ({ ...f, vendorName: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
+                <label className="font-bold text-muted-foreground uppercase text-[10px]">Select PO & GRN Reference</label>
+                <select
+                  value={form.poNumber}
+                  onChange={e => {
+                    const opt = poGrnOptions.find(p => p.poNumber === e.target.value);
+                    if (opt) {
+                      setForm(f => ({
+                        ...f,
+                        poNumber: opt.poNumber,
+                        grnNumber: opt.grnNumber,
+                        vendorName: opt.vendor,
+                        itemDescription: opt.material,
+                        unit: opt.unit
+                      }));
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
+                >
+                  <option value="">Select PO and GRN</option>
+                  {poGrnOptions.map(p => (
+                    <option key={p.poNumber} value={p.poNumber}>{p.poNumber} ({p.grnNumber}) — {p.vendor}</option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -264,58 +375,69 @@ export default function ReturnsPage() {
                   <input value={form.itemDescription} onChange={e => setForm(f => ({ ...f, itemDescription: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Returned Qty & Unit</label>
-                  <div className="flex gap-2">
-                    <input type="number" value={form.quantityReturned} onChange={e => setForm(f => ({ ...f, quantityReturned: e.target.value }))} className="w-2/3 px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
-                    <input value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))} className="w-1/3 px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
-                  </div>
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Vendor Name</label>
+                  <input value={form.vendorName} onChange={e => setForm(f => ({ ...f, vendorName: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
-                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Reason for Return</label>
-                  <select
-                    value={form.reason}
-                    onChange={e => setForm(f => ({ ...f, reason: e.target.value as any }))}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none"
-                  >
-                    <option value="DAMAGED">Damaged Goods</option>
-                    <option value="WRONG_ITEM">Wrong Specification</option>
-                    <option value="SUBSTANDARD">Substandard Quality</option>
-                    <option value="EXCESS_DELIVERY">Excess Delivery</option>
-                  </select>
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Return Qty</label>
+                  <input type="number" value={form.quantityReturned} onChange={e => setForm(f => ({ ...f, quantityReturned: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Expected Credit (INR)</label>
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Unit</label>
+                  <input value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-muted-foreground uppercase text-[10px]">Debit Amount</label>
                   <input type="number" value={form.creditAmount} onChange={e => setForm(f => ({ ...f, creditAmount: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none" />
                 </div>
               </div>
+              <div className="space-y-1">
+                <label className="font-bold text-muted-foreground uppercase text-[10px]">Return Reason</label>
+                <select value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value as any }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
+                  <option value="DAMAGED">Damaged Goods / Packaging</option>
+                  <option value="SUBSTANDARD">Substandard / Low Quality</option>
+                  <option value="WRONG_ITEM">Wrong Specification</option>
+                  <option value="EXCESS_DELIVERY">Excess Delivery</option>
+                </select>
+              </div>
             </div>
             <div className="flex gap-2 pt-2">
-              <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary">Cancel</button>
-              <button onClick={handleCreateReturn} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65]">Raise Return Note</button>
+              <button onClick={() => setShowModal(false)} className="flex-1 py-2 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:bg-secondary cursor-pointer">Cancel</button>
+              <button onClick={handleCreateReturn} disabled={!form.poNumber || !form.grnNumber || !form.itemDescription || !form.quantityReturned} className="flex-1 py-2 rounded-lg bg-[#0F4C81] text-white text-xs font-bold hover:bg-[#0C3B65] disabled:opacity-40 cursor-pointer">Save Return Note</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Return View Detail Modal */}
+      {/* View Detail Modal */}
       {selectedReturn && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 space-y-4 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black">{selectedReturn.returnNumber}</h3>
-              <button onClick={() => setSelectedReturn(null)} className="p-1 rounded hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
+              <button onClick={() => setSelectedReturn(null)} className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <div className="space-y-2 text-xs border border-border rounded-xl p-4 bg-secondary/10">
               <div className="flex justify-between"><span className="text-muted-foreground font-bold">PO Ref:</span><span className="font-bold">{selectedReturn.poNumber}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground font-bold">GRN Ref:</span><span>{selectedReturn.grnNumber}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground font-bold">GRN Ref:</span><span className="font-bold">{selectedReturn.grnNumber}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground font-bold">Vendor:</span><span>{selectedReturn.vendorName}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground font-bold">Item:</span><span className="font-bold text-foreground">{selectedReturn.itemDescription} ({selectedReturn.quantityReturned} {selectedReturn.unit})</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground font-bold">Returned Item:</span><span className="font-bold">{selectedReturn.itemDescription} ({selectedReturn.quantityReturned} {selectedReturn.unit})</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground font-bold">Reason:</span><span className="text-amber-600 font-bold">{reasonLabels[selectedReturn.reason]}</span></div>
-              <div className="flex justify-between border-t border-border pt-2"><span className="font-bold">Credit Note No.:</span><span className="font-bold text-emerald-600">{selectedReturn.creditNoteNumber || 'Not Issued Yet'}</span></div>
-              <div className="flex justify-between"><span className="font-bold">Credit Amount:</span><span className="font-black text-foreground">{formatCurrency(selectedReturn.creditAmount)}</span></div>
+              <div className="flex justify-between border-t border-border pt-2"><span className="font-bold text-foreground">Credit Amount:</span><span className="font-black text-foreground">{formatCurrency(selectedReturn.creditAmount)}</span></div>
+              {selectedReturn.creditNoteNumber && <div className="flex justify-between"><span className="text-muted-foreground font-bold">Credit Note No.:</span><span className="text-emerald-600 font-bold">{selectedReturn.creditNoteNumber}</span></div>}
             </div>
+            {selectedReturn.status === 'RAISED' && (
+              <button onClick={() => updateStatus(selectedReturn.id, 'PICKED_UP')} className="w-full py-2.5 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all cursor-pointer">
+                Mark as Picked Up by Vendor
+              </button>
+            )}
+            {selectedReturn.status === 'PICKED_UP' && (
+              <button onClick={() => updateStatus(selectedReturn.id, 'CREDIT_NOTE_ISSUED', `CN-${selectedReturn.vendorName.substring(0, 4).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`)} className="w-full py-2.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all cursor-pointer">
+                Issue Vendor Credit Note
+              </button>
+            )}
           </div>
         </div>
       )}

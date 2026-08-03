@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Building, User, MapPin, ClipboardList, ShieldCheck, HelpCircle, Truck, Clock, AlertCircle
+  Building, User, MapPin, ClipboardList, ShieldCheck, HelpCircle, Truck, Clock, AlertCircle, Plus, X
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -21,7 +21,7 @@ interface FleetVehicle {
 }
 
 export default function FleetPage() {
-  const [vehicles] = useState<FleetVehicle[]>([
+  const [vehicles, setVehicles] = useState<FleetVehicle[]>([
     {
       id: '1',
       name: 'Toyota Hilux 4x4 Crew',
@@ -46,6 +46,93 @@ export default function FleetPage() {
     }
   ]);
 
+  const [modalOpen, setModalOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [serialNumber, setSerialNumber] = useState('');
+  const [licensePlate, setLicensePlate] = useState('');
+  const [driverName, setDriverName] = useState('');
+  const [gpsCoordinates, setGpsCoordinates] = useState('-33.8688° S, 151.2093° E');
+  const [insurancePolicy, setInsurancePolicy] = useState('POL-NSW-10022');
+  const [insuranceExpiry, setInsuranceExpiry] = useState('2026-12-31');
+  const [odometerKm, setOdometerKm] = useState(0);
+  const [nextServiceKm, setNextServiceKm] = useState(10000);
+  const [acquisitionCost, setAcquisitionCost] = useState(25000);
+
+  const fetchFleet = () => {
+    fetch('/api/resources/fleet')
+      .then(res => res.json())
+      .then(json => {
+        const data = json.data || json;
+        if (Array.isArray(data)) {
+          const mapped: FleetVehicle[] = data.map((item: any) => ({
+            id: item.id,
+            name: item.asset?.name || 'Vehicle',
+            plate: item.licensePlate,
+            gps: item.gpsCoordinates || 'Depot Yard',
+            driver: item.driverName || 'Unassigned',
+            insurancePolicy: item.insurancePolicy || 'POL-REF-001',
+            insuranceExpiry: item.insuranceExpiry ? new Date(item.insuranceExpiry).toISOString().split('T')[0] : '2026-12-31',
+            nextServiceKm: item.nextServiceKm || 10000,
+            odometerKm: item.odometerKm || 0,
+          }));
+          setVehicles(mapped);
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    fetchFleet();
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const newVehicle: FleetVehicle = {
+      id: `flt_${Date.now()}`,
+      name,
+      plate: licensePlate,
+      gps: gpsCoordinates,
+      driver: driverName || 'Unassigned',
+      insurancePolicy,
+      insuranceExpiry,
+      nextServiceKm,
+      odometerKm,
+    };
+
+    try {
+      const res = await fetch('/api/resources/fleet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          serialNumber: serialNumber || `FLT-${Date.now().toString().slice(-5)}`,
+          licensePlate,
+          gpsCoordinates,
+          driverName,
+          insurancePolicy,
+          insuranceExpiry,
+          odometerKm,
+          nextServiceKm,
+          acquisitionCost,
+        }),
+      });
+
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        if (res.status === 409 || json?.error?.code === 'P2002') {
+          alert(`Serial Code "${serialNumber}" already exists in the database. Please enter a unique serial code.`);
+          return;
+        }
+      }
+
+      fetchFleet();
+    } catch (err) {
+      setVehicles([newVehicle, ...vehicles]);
+    }
+
+    setModalOpen(false);
+  };
+
   const [trips] = useState([
     { time: 'Today, 9:00 AM', vehicle: 'Toyota Hilux', route: 'Depot A to Block C Site', status: 'COMPLETED' },
     { time: 'Today, 10:15 AM', vehicle: 'Isuzu Tipper', route: 'Cement Mill to Sydney North Yard', status: 'IN_TRANSIT' }
@@ -56,11 +143,25 @@ export default function FleetPage() {
       <PageHeader
         title="Fleet Telemetry & Vehicles Tracker"
         description="Verify active service fleet coordinates, check insurance expiry policies, and audit trip schedules."
+        actions={
+          <button 
+            onClick={() => { setName(''); setSerialNumber(''); setLicensePlate(''); setModalOpen(true); }}
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Onboard Fleet Vehicle</span>
+          </button>
+        }
       />
 
       <div className="grid gap-6 md:grid-cols-3">
         {/* Vehicles list */}
         <div className="md:col-span-2 space-y-4">
+          {vehicles.length === 0 && (
+            <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center text-xs font-semibold text-muted-foreground">
+              No fleet vehicles found. Onboard a vehicle to start fleet tracking.
+            </div>
+          )}
           {vehicles.map((v) => {
             const serviceDue = v.nextServiceKm - v.odometerKm;
             const needsService = serviceDue <= 3000;
@@ -127,6 +228,67 @@ export default function FleetPage() {
           </div>
         </div>
       </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200 text-left">
+            <div className="flex items-center justify-between p-5 border-b border-border">
+              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider">Onboard Fleet Vehicle</h3>
+              <button onClick={() => setModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
+            </div>
+            <form onSubmit={handleCreate} className="p-5 space-y-4">
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase">Vehicle Name</label>
+                <input type="text" value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Isuzu NPR Tipper" className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Serial Code</label>
+                  <input type="text" value={serialNumber} onChange={e => setSerialNumber(e.target.value)} required placeholder="FLT-00451" className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">License Plate</label>
+                  <input type="text" value={licensePlate} onChange={e => setLicensePlate(e.target.value)} required placeholder="NSW-FLE-902" className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Assigned Driver</label>
+                  <input type="text" value={driverName} onChange={e => setDriverName(e.target.value)} placeholder="Driver Name" className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Insurance Policy Ref</label>
+                  <input type="text" value={insurancePolicy} onChange={e => setInsurancePolicy(e.target.value)} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Insurance Expiry Date</label>
+                  <input type="date" value={insuranceExpiry} onChange={e => setInsuranceExpiry(e.target.value)} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Odometer Reading (Km)</label>
+                  <input type="number" value={odometerKm} onChange={e => setOdometerKm(Number(e.target.value))} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Next Service Target (Km)</label>
+                  <input type="number" value={nextServiceKm} onChange={e => setNextServiceKm(Number(e.target.value))} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Acquisition Cost ($)</label>
+                  <input type="number" value={acquisitionCost} onChange={e => setAcquisitionCost(Number(e.target.value))} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border">
+                <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-xs font-bold rounded-lg border border-border bg-background hover:bg-secondary">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65]">Save Fleet Vehicle</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

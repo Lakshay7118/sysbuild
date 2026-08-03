@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from './shared/config/env';
 import { logger } from './shared/utils/logger';
 import { errorHandler, notFoundHandler } from './shared/middlewares/error.middleware';
+import { authenticate, requireSuperAdmin } from './shared/middlewares';
 
 // Domain module routes
 import { authRoutes } from './modules/auth/auth.routes';
@@ -18,6 +19,7 @@ import { inventoryRoutes } from './modules/inventory/inventory.routes';
 import { procurementRoutes } from './modules/procurement/procurement.routes';
 import { siteOperationsRoutes } from './modules/site-operations/site-operations.routes';
 import { planningRoutes } from './modules/planning/planning.routes';
+import { resourcesRoutes } from './modules/resources/resources.routes';
 import { documentsRoutes } from './modules/documents/documents.routes';
 import { adminRoutes } from './modules/admin/admin.routes';
 import { AdminController } from './modules/admin/admin.controller';
@@ -71,7 +73,6 @@ const corsOptions: cors.CorsOptions = {
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: [
     'Content-Type',
-    'Authorization',
     'x-tenant-id',
     'x-org-id',
     'x-request-id',
@@ -164,8 +165,8 @@ app.use('/api/v1/super-admin/billing', billingRouter);
 app.use('/api/v1/webhooks', webhookRouter);
 
 // Super Admin Tenant Management Routes
-app.get('/api/v1/super-admin/tenants', AdminController.getTenants);
-app.patch('/api/v1/super-admin/tenants', AdminController.toggleTenantStatus);
+app.get('/api/v1/super-admin/tenants', authenticate, requireSuperAdmin, AdminController.getTenants);
+app.patch('/api/v1/super-admin/tenants', authenticate, requireSuperAdmin, AdminController.toggleTenantStatus);
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/crm', crmRoutes);
@@ -177,6 +178,7 @@ app.use('/api/v1/inventory', inventoryRoutes);
 app.use('/api/v1/procurement', procurementRoutes);
 app.use('/api/v1/site-operations', siteOperationsRoutes);
 app.use('/api/v1/planning', planningRoutes);
+app.use('/api/v1/resources', resourcesRoutes);
 app.use('/api/v1/documents', documentsRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/notifications', notificationsRoutes);

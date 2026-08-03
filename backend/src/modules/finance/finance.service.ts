@@ -2,6 +2,24 @@ import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
 
 export class FinanceService {
+  private static async ensureProject(tenantId: string, projectId?: string | null) {
+    if (!projectId) return;
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, tenantId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!project) throw AppError.notFound('Project');
+  }
+
+  private static async ensureCustomer(tenantId: string, customerId?: string | null) {
+    if (!customerId) return;
+    const customer = await prisma.crmCustomer.findFirst({
+      where: { id: customerId, tenantId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!customer) throw AppError.notFound('Customer');
+  }
+
   // Accounts
   static async listAccounts(tenantId: string) {
     return prisma.account.findMany({
@@ -92,6 +110,9 @@ export class FinanceService {
   }
 
   static async createInvoice(tenantId: string, data: any) {
+    await FinanceService.ensureProject(tenantId, data.projectId);
+    await FinanceService.ensureCustomer(tenantId, data.customerId);
+
     const invoiceNumber = await FinanceService.generateInvoiceNumber(tenantId);
     const amount = Number(data.amount || 0);
     const tax = Number(data.tax || 0);
@@ -116,6 +137,8 @@ export class FinanceService {
 
   static async updateInvoice(tenantId: string, id: string, data: any) {
     const invoice = await FinanceService.getInvoiceById(tenantId, id);
+    await FinanceService.ensureProject(tenantId, data.projectId);
+    await FinanceService.ensureCustomer(tenantId, data.customerId);
 
     let totalAmount = Number(invoice.totalAmount);
     if (data.amount !== undefined || data.tax !== undefined || data.discount !== undefined) {
@@ -155,6 +178,11 @@ export class FinanceService {
   static async recordPayment(tenantId: string, invoiceId: string, data: any) {
     const invoice = await FinanceService.getInvoiceById(tenantId, invoiceId);
     const paymentAmount = Number(data.amount);
+    const outstandingAmount = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount || 0));
+    if (paymentAmount > outstandingAmount) {
+      throw AppError.badRequest('Payment amount exceeds the outstanding invoice balance');
+    }
+
     const newPaidAmount = Number(invoice.paidAmount || 0) + paymentAmount;
     const totalAmount = Number(invoice.totalAmount);
 
@@ -223,6 +251,8 @@ export class FinanceService {
   }
 
   static async createExpense(tenantId: string, createdBy: string, data: any) {
+    await FinanceService.ensureProject(tenantId, data.projectId);
+
     return prisma.expense.create({
       data: {
         ...data,
@@ -237,6 +267,8 @@ export class FinanceService {
 
   static async updateExpense(tenantId: string, id: string, data: any) {
     await FinanceService.getExpenseById(tenantId, id);
+    await FinanceService.ensureProject(tenantId, data.projectId);
+
     return prisma.expense.update({
       where: { id },
       data: {

@@ -14,7 +14,6 @@ import {
   Users2,
   HardHat,
   Receipt,
-  PlusCircle,
   HelpCircle,
   Moon,
   Sun,
@@ -24,11 +23,9 @@ import {
   ChevronLeft,
   Briefcase,
   FileText,
-  BarChart3,
   ShieldCheck,
   Settings,
   LayoutDashboard,
-  UserPlus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -41,8 +38,21 @@ interface AccordionModule {
   name: string;
   slug: string; // e.g. 'business-sales'
   icon: React.ComponentType<{ className?: string }>;
-  submodules: SubmoduleItem[];
+  submodules?: SubmoduleItem[];
 }
+
+const MODULE_SLUGS = [
+  'dashboard',
+  'crm',
+  'projects',
+  'procurement',
+  'resources',
+  'hr',
+  'site-operations',
+  'finance',
+  'documents',
+  'administration',
+] as const;
 
 export function SidebarShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -59,6 +69,18 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
     const isDark = document.documentElement.classList.contains('dark');
     setDarkMode(isDark);
   }, []);
+
+  // Keep the parent module open when a submodule is loaded directly or refreshed.
+  useEffect(() => {
+    const pathParts = pathname.split('/').filter(Boolean);
+    const activeModule = pathParts[0] === slug ? pathParts[1] : undefined;
+    if (!activeModule || !MODULE_SLUGS.includes(activeModule as typeof MODULE_SLUGS[number])) return;
+
+    setExpanded((previous) => ({
+      ...previous,
+      [activeModule]: true,
+    }));
+  }, [pathname, slug]);
 
   const toggleDarkMode = () => {
     if (darkMode) {
@@ -81,7 +103,6 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
     'site-operations': false,
     'finance': false,
     'documents': false,
-    'analytics': false,
     'administration': false
   });
 
@@ -110,9 +131,13 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       return nextState;
     });
 
-    // Only route to the first submodule if we are opening it
-    if (!isCurrentlyOpen && mod.submodules && mod.submodules.length > 0) {
-      router.push(`/${slug}/${mod.slug}/${mod.submodules[0].slug}`);
+    // Route to first submodule if present, else route directly to module slug
+    if (!isCurrentlyOpen) {
+      if (mod.submodules && mod.submodules.length > 0) {
+        router.push(`/${slug}/${mod.slug}/${mod.submodules[0].slug}`);
+      } else {
+        router.push(`/${slug}/${mod.slug}`);
+      }
     }
   };
 
@@ -180,7 +205,10 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       submodules: [
         { name: 'Assets', slug: 'assets' },
         { name: 'Machinery', slug: 'machinery' },
-        { name: 'Fleet', slug: 'fleet' }
+        { name: 'Fleet', slug: 'fleet' },
+        { name: 'Scheduling', slug: 'allocations' },
+        { name: 'Fuel Logs', slug: 'fuel-logs' },
+        { name: 'Work Orders', slug: 'work-orders' }
       ]
     },
     {
@@ -188,11 +216,11 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       slug: 'hr',
       icon: Users2,
       submodules: [
-        { name: 'Users & Roles', slug: 'users' },
-        { name: 'Employees', slug: 'employees' },
-        { name: 'Attendance', slug: 'attendance' },
-        { name: 'Payroll', slug: 'payroll' },
-        { name: 'Leave', slug: 'leave' }
+        { name: 'Overview', slug: 'overview' },
+        { name: 'Users & Roles', slug: 'users-roles' },
+        { name: 'Staff & Payroll', slug: 'staff-payroll' },
+        { name: 'Departments', slug: 'departments' },
+        { name: 'Banks & Advances', slug: 'banks-advances' }
       ]
     },
     {
@@ -229,16 +257,6 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
         { name: 'Contracts', slug: 'contracts' },
         { name: 'BOQ Files', slug: 'boq-files' },
         { name: 'Site Photos', slug: 'site-photos' }
-      ]
-    },
-    {
-      name: 'Analytics',
-      slug: 'analytics',
-      icon: BarChart3,
-      submodules: [
-        { name: 'Dashboards', slug: 'dashboards' },
-        { name: 'Reports', slug: 'reports' },
-        { name: 'AI Insights', slug: 'ai-insights' }
       ]
     },
     {
@@ -297,13 +315,13 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
                     <Icon className="h-4.5 w-4.5 shrink-0" />
                     {!sidebarCollapsed && <span className="truncate">{mod.name}</span>}
                   </div>
-                  {!sidebarCollapsed && (
+                  {!sidebarCollapsed && mod.submodules && mod.submodules.length > 0 && (
                     isOpen ? <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   )}
                 </button>
 
                 {/* Submodules lists accordion */}
-                {isOpen && !sidebarCollapsed && (
+                {isOpen && !sidebarCollapsed && mod.submodules && mod.submodules.length > 0 && (
                   <div className="pl-9 space-y-1 animate-submodule-slide text-[11px] font-medium border-l border-border/80 ml-5">
                     {mod.submodules.map((sub) => {
                       const subPath = `/${slug}/${mod.slug}/${sub.slug}`;
@@ -328,21 +346,6 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
             );
           })}
 
-          {/* SUPER ADMIN NEW USER DATA LINK */}
-          <Link
-            href="/admin/signups"
-            className={cn(
-              "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-150",
-              pathname === '/admin/signups'
-                ? "bg-primary text-primary-foreground shadow-md shadow-primary/10"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            )}
-            title={sidebarCollapsed ? 'New User Data' : undefined}
-          >
-            <UserPlus className="h-4.5 w-4.5 shrink-0" />
-            {!sidebarCollapsed && <span>New User Data</span>}
-          </Link>
-
           {/* STANDALONE SETTINGS PAGE LINK (TOP LEVEL ON SIDEBAR) */}
           <Link
             href={`/${slug}/settings`}
@@ -361,19 +364,6 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
 
         {/* Sidebar Footer Controls */}
         <div className="p-3 border-t border-border shrink-0 bg-[#EDF2F9]/80 dark:bg-card/60 space-y-2 text-xs">
-          {/* New Opportunity button matches ss */}
-          {!sidebarCollapsed && (
-            <button
-              onClick={() => {
-                alert('Trigger Opportunity onboarding workflow!');
-              }}
-              className="flex items-center justify-center gap-1.5 w-full py-2.5 rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold shadow-md text-[11px] transition-all"
-            >
-              <PlusCircle className="h-4 w-4" />
-              <span>+ New Opportunity</span>
-            </button>
-          )}
-
           <div className="space-y-1">
             {/* Support */}
             <button
@@ -384,23 +374,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
               {!sidebarCollapsed && <span>Support</span>}
             </button>
 
-            {/* Dark Mode switch */}
-            <button
-              onClick={toggleDarkMode}
-              className="flex items-center gap-3 w-full px-3 py-1.5 text-muted-foreground hover:text-foreground text-[11px] font-semibold text-left rounded"
-            >
-              {darkMode ? (
-                <>
-                  <Sun className="h-4.5 w-4.5 text-amber-500 shrink-0" />
-                  {!sidebarCollapsed && <span>Light Mode</span>}
-                </>
-              ) : (
-                <>
-                  <Moon className="h-4.5 w-4.5 text-muted-foreground shrink-0" />
-                  {!sidebarCollapsed && <span>Dark Mode</span>}
-                </>
-              )}
-            </button>
+
           </div>
 
           {/* Manual Toggle sidebar collapsed state */}
