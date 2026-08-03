@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useErpStore } from '@/store/useErpStore';
 import { usePathname, useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useLayoutStore } from '@/store/layout.store';
@@ -53,34 +52,51 @@ export function Topbar() {
     }
   };
 
-  // Zustand Store states
-  const {
-    simulatedRole,
-    setSimulatedRole,
-    notifications,
-    markNotificationsAsRead
-  } = useErpStore();
-
   // Dropdown states
-  const [roleOpen, setRoleOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notificationError, setNotificationError] = useState('');
+  const unreadCount = notifications.filter((n) => !n.read && !n.isRead).length;
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  useEffect(() => {
+    fetch('/api/notifications').then(async (response) => {
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.success === false) throw new Error(payload?.error?.message || 'Failed to load notifications');
+      setNotifications(Array.isArray(payload?.data) ? payload.data : []);
+    }).catch((error: any) => setNotificationError(error.message));
+  }, []);
 
-  const handleRoleSelect = (role: 'SUPER_ADMIN' | 'OWNER' | 'PM' | 'SITE_ENG') => {
-    setSimulatedRole(role);
-    setRoleOpen(false);
-  };
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (!query) { setSearchResults([]); setSearchError(''); return; }
+    const timer = window.setTimeout(async () => {
+      setSearchLoading(true);
+      setSearchError('');
+      try {
+        const responses = await Promise.all([fetch(`/api/projects?search=${encodeURIComponent(query)}`), fetch(`/api/members?search=${encodeURIComponent(query)}`), fetch(`/api/crm/leads?search=${encodeURIComponent(query)}`)]);
+        const payloads = await Promise.all(responses.map((response) => response.json().catch(() => null)));
+        if (responses.some((response) => !response.ok)) throw new Error('Search backend request failed');
+        const records = [
+          ...((Array.isArray(payloads[0]?.data) ? payloads[0].data : []).map((item: any) => ({ type: 'Project', name: item.name || item.code, desc: item.status || 'Project record' }))),
+          ...((Array.isArray(payloads[1]?.data) ? payloads[1].data : []).map((item: any) => ({ type: 'Member', name: `${item.firstName || item.user?.firstName || ''} ${item.lastName || item.user?.lastName || ''}`.trim() || item.email, desc: item.email || 'Organization member' }))),
+          ...((Array.isArray(payloads[2]?.data) ? payloads[2].data : []).map((item: any) => ({ type: 'Lead', name: item.companyName || item.name || item.email, desc: item.stage || 'CRM lead' }))),
+        ];
+        setSearchResults(records.filter((item) => item.name));
+      } catch (error: any) {
+        setSearchError(error.message || 'Search failed');
+        setSearchResults([]);
+      } finally { setSearchLoading(false); }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
-  const getRoleLabel = (r: string) => {
-    switch (r) {
-      case 'SUPER_ADMIN': return 'Super Admin';
-      case 'OWNER': return 'Owner';
-      case 'PM': return 'Project Manager';
-      case 'SITE_ENG': return 'Site Engineer';
-      default: return r;
-    }
+  const markNotificationsAsRead = async () => {
+    const response = await fetch('/api/notifications', { method: 'POST' });
+    if (response.ok) setNotifications((items) => items.map((item) => ({ ...item, read: true, isRead: true })));
   };
 
   const isAdminPage = pathname.startsWith('/admin');
@@ -127,26 +143,7 @@ export function Topbar() {
           {searchQuery.trim() !== '' && (
             <div className="absolute top-12 left-0 w-full rounded-2xl border border-border bg-card shadow-2xl z-50 p-2 text-xs text-foreground max-h-80 overflow-y-auto">
               <div className="px-2 py-1 text-[9px] uppercase font-bold text-muted-foreground tracking-wider border-b border-border mb-1">Search Results</div>
-              {(() => {
-                const dataset = [
-                  { type: 'Project', name: 'Metropolitan Square Tower', desc: 'Active construction slab work' },
-                  { type: 'Project', name: 'Sydney Bridge Restoration', desc: 'Planning phase logistics' },
-                  { type: 'Employee', name: 'Sarah Connor', desc: 'Project Manager (Operations)' },
-                  { type: 'Employee', name: 'Dave Miller', desc: 'Procurement Specialist (Logistics)' },
-                  { type: 'Lead', name: 'Apex Commercial Ltd', desc: 'CRM Lead pipeline' },
-                  { type: 'Lead', name: 'Vance Construction', desc: 'Meeting schedule set' },
-                  { type: 'PO', name: 'PO-00212 (Ironwood Timber)', desc: 'Pending materials delivery' },
-                  { type: 'PO', name: 'PO-00104 (Subcontractor Labor)', desc: 'Approved billing' },
-                  { type: 'Invoice', name: 'INV-CL-001 (Apex billing)', desc: 'Paid base value $150,000' },
-                  { type: 'Document', name: 'Tower_Core_Slab_Architectural_v2.pdf', desc: 'Drawings directory' },
-                  { type: 'Asset', name: 'Scaffolding Pack V3', desc: 'Active asset register' }
-                ];
-                const matches = dataset.filter(item => 
-                  item.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                  item.type.toLowerCase().includes(searchQuery.toLowerCase())
-                );
-                if (matches.length === 0) return <div className="p-3 text-muted-foreground text-center">No matches found</div>;
-                return matches.map((item, idx) => (
+              {searchLoading ? <div className="p-3 text-muted-foreground text-center">Searching backend records...</div> : searchError ? <div className="p-3 text-red-600 text-center">{searchError}</div> : searchResults.length === 0 ? <div className="p-3 text-muted-foreground text-center">No matches found</div> : searchResults.map((item, idx) => (
                   <div 
                     key={idx} 
                     onClick={() => {
@@ -161,8 +158,7 @@ export function Topbar() {
                     </div>
                     <span className="text-[10px] text-muted-foreground">{item.desc}</span>
                   </div>
-                ));
-              })()}
+              ))}
             </div>
           )}
         </div>
@@ -196,7 +192,9 @@ export function Topbar() {
                 </span>
               </div>
               <div className="p-2 max-h-72 overflow-y-auto space-y-1">
-                {notifications.length === 0 ? (
+                {notificationError ? (
+                  <div className="p-4 text-center text-xs text-red-600">{notificationError}</div>
+                ) : notifications.length === 0 ? (
                   <div className="p-4 text-center text-xs text-muted-foreground italic">No notifications</div>
                 ) : (
                   notifications.map((n) => (

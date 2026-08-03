@@ -1,9 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../utils/errors';
-
-function isAuthDisabled() {
-  return true;
-}
+import { isAuthDisabled } from './auth.middleware';
 
 // Define system permissions
 export const PERMISSIONS = {

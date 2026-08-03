@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { resolveTenantContext, tenantContextError } from '@/lib/server-tenant';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
@@ -12,14 +14,15 @@ export async function GET(request: Request) {
         { status: 400 }
       );
     }
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('milestones');
     const targetUrl = `${BACKEND_URL}/projects/${projectId}/milestones`;
 
     const res = await fetch(targetUrl, {
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
         'x-tenant-id': tenantId,
-      },
+      }),
       cache: 'no-store',
     });
 
@@ -51,15 +54,16 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('milestones');
     const targetUrl = `${BACKEND_URL}/projects/${projectId}/milestones`;
 
     const res = await fetch(targetUrl, {
       method: 'POST',
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
         'x-tenant-id': tenantId,
-      },
+      }),
       body: JSON.stringify(body),
     });
 
@@ -77,7 +81,8 @@ export async function PATCH(request: Request) {
   try {
     const body = await request.json();
     const { id, isComplete, ...updateData } = body;
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('milestones');
 
     const targetUrl = isComplete 
       ? `${BACKEND_URL}/projects/milestones/${id}/complete` 
@@ -87,10 +92,10 @@ export async function PATCH(request: Request) {
 
     const res = await fetch(targetUrl, {
       method,
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
         'x-tenant-id': tenantId,
-      },
+      }),
       body: JSON.stringify(updateData),
     });
 

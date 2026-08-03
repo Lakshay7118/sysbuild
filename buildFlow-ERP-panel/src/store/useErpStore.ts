@@ -95,6 +95,15 @@ interface ErpState {
   markNotificationsAsRead: () => void;
 }
 
+export function companyIdFromSlug(slug?: string) {
+  const normalized = (slug || 'buildco').trim().toLowerCase();
+
+  if (normalized === 'apex') return 'comp_apex';
+  if (normalized === 'buildco') return 'comp_buildco';
+
+  return `tenant:${normalized}`;
+}
+
 export const useErpStore = create<ErpState>()(
   persist(
     (set, get) => ({
@@ -105,8 +114,9 @@ export const useErpStore = create<ErpState>()(
 
       setActiveCompanySlug: (slug) => {
         const store = get();
+        const companyId = companyIdFromSlug(slug);
         // Automatically switch project when switching company
-        const firstProj = store.projects.find((p) => p.companyId === (slug === 'apex' ? 'comp_apex' : 'comp_buildco'));
+        const firstProj = store.projects.find((p) => p.companyId === companyId);
         set({
           activeCompanySlug: slug,
           activeProjectId: firstProj ? firstProj.id : '',
@@ -301,7 +311,7 @@ export const useErpStore = create<ErpState>()(
 
       // State CRUD handlers
       addProject: (p) => {
-        const companyId = get().activeCompanySlug === 'apex' ? 'comp_apex' : 'comp_buildco';
+        const companyId = companyIdFromSlug(get().activeCompanySlug);
         const newProj: Project = {
           ...p,
           id: `proj_${Date.now()}`,
@@ -463,7 +473,7 @@ export const useErpStore = create<ErpState>()(
       },
 
       addCrmLead: (lead) => {
-        const companyId = get().activeCompanySlug === 'apex' ? 'comp_apex' : 'comp_buildco';
+        const companyId = companyIdFromSlug(get().activeCompanySlug);
         const newLead: CrmLead = {
           ...lead,
           id: `ld_${Date.now()}`,
@@ -481,7 +491,7 @@ export const useErpStore = create<ErpState>()(
       },
 
       addInvoice: (inv) => {
-        const companyId = get().activeCompanySlug === 'apex' ? 'comp_apex' : 'comp_buildco';
+        const companyId = companyIdFromSlug(get().activeCompanySlug);
         const newInv: Invoice = {
           ...inv,
           id: `inv_${Date.now()}`,
@@ -519,7 +529,7 @@ export const useErpStore = create<ErpState>()(
       },
 
       addEmployee: (emp) => {
-        const companyId = get().activeCompanySlug === 'apex' ? 'comp_apex' : 'comp_buildco';
+        const companyId = companyIdFromSlug(get().activeCompanySlug);
         const newEmp: Employee = {
           ...emp,
           id: `e_${Date.now()}`,

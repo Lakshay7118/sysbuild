@@ -142,13 +142,13 @@ export default function WorkflowShowcase() {
   }, []);
 
   return (
-    <section id="lifecycle-showcase" ref={containerRef} className="bg-slate-50 text-slate-800 border-b border-slate-200 py-24 relative overflow-hidden bg-dot-pattern">
+    <section id="lifecycle-showcase" ref={containerRef} className="relative overflow-hidden border-b border-slate-200 bg-slate-50 py-16 text-slate-800 bg-dot-pattern sm:py-24">
       <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-transparent to-slate-50 pointer-events-none" />
       
-      <div className="relative z-10 mx-auto max-w-7xl px-6 md:px-12">
+      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 md:px-12">
         
         {/* Header Section */}
-        <div className="text-center max-w-3xl mx-auto space-y-4 mb-20">
+        <div className="mx-auto mb-12 max-w-3xl space-y-4 text-center sm:mb-20">
           <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-blue-600 uppercase tracking-widest bg-blue-500/10 px-2.5 py-1 border border-blue-500/20 rounded-full">
             <Activity className="h-3 w-3 text-blue-500" /> Integrated Lifecycle
           </div>
@@ -161,10 +161,10 @@ export default function WorkflowShowcase() {
         </div>
 
         {/* 12-Step Visual Flow Panel */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-16">
           
           {/* Left Column (5/12 width): Lifecycle Interactive Timeline */}
-          <div className="lg:col-span-5 space-y-3 max-h-[700px] overflow-y-auto pr-3 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent">
+          <div className="min-w-0 max-h-[700px] space-y-3 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent sm:pr-3 lg:col-span-5">
             {LIFECYCLE_STAGES.map((stage) => {
               const Icon = stage.icon;
               const isActive = activeStep === stage.id;
@@ -252,7 +252,7 @@ export default function WorkflowShowcase() {
                   <span className="h-2.5 w-2.5 rounded-full bg-slate-200" />
                   <span className="h-2.5 w-2.5 rounded-full bg-slate-200" />
                 </div>
-                <div className="rounded-lg border border-slate-100 bg-slate-50 px-10 py-1 text-[10px] text-slate-400 font-mono">
+                <div className="min-w-0 max-w-[48%] truncate rounded-lg border border-slate-100 bg-slate-50 px-2 py-1 font-mono text-[9px] text-slate-400 sm:px-10 sm:text-[10px]">
                   app.buildflow.erp/project/harbour-tower/workflow
                 </div>
                 <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
@@ -261,7 +261,7 @@ export default function WorkflowShowcase() {
               </div>
 
               {/* Live Dynamic Dashboard Screen Container */}
-              <div className="bg-slate-50/50 border border-slate-200/40 rounded-2xl min-h-[380px] p-5 relative overflow-hidden flex flex-col justify-between">
+              <div className="relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/40 bg-slate-50/50 p-3 sm:min-h-[380px] sm:p-5">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeStep}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
@@ -11,10 +12,10 @@ async function proxySalesQuotation(request: NextRequest, path = 'sales/quotation
     const shouldForwardQuery = query && path === 'sales/quotations' && method !== 'DELETE';
     const response = await fetch(`${BACKEND_URL}/${targetPath}${shouldForwardQuery ? `?${query}` : ''}`, {
       method,
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': request.headers.get('Content-Type') || 'application/json',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
       body: ['GET', 'HEAD', 'DELETE'].includes(method) ? undefined : await request.text(),
       cache: 'no-store',
     });

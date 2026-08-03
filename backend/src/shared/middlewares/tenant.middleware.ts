@@ -4,6 +4,19 @@ import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { isAuthDisabled } from './auth.middleware';
 
+function normalizePermissions(value: any): string[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 /**
  * Tenant resolution middleware - extracts tenantId from the request context
  * and attaches a scoped Prisma client.
@@ -118,9 +131,7 @@ export async function verifyTenantMembership(req: Request, _res: Response, next:
 
     // Attach role info to request for RBAC.
     req.user.role = membership.role.slug;
-    req.user.permissions = Array.isArray(membership.role.permissions)
-      ? (membership.role.permissions as string[])
-      : [];
+    req.user.permissions = normalizePermissions(membership.role.permissions);
 
     next();
   } catch (error) {

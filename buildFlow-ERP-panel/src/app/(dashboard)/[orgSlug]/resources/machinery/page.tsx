@@ -40,7 +40,7 @@ export default function MachineryPage() {
       .then(res => res.json())
       .then(json => {
         const data = json.data || json;
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           const mapped: HeavyMachinery[] = data.map((item: any) => ({
             id: item.id,
             name: item.asset?.name || 'Machinery',
@@ -136,6 +136,11 @@ export default function MachineryPage() {
       />
 
       <div className="grid gap-6 md:grid-cols-3">
+        {machineries.length === 0 && (
+          <div className="md:col-span-3 rounded-xl border border-dashed border-border bg-card p-10 text-center text-xs font-semibold text-muted-foreground">
+            No machinery found. Onboard machinery to begin availability tracking.
+          </div>
+        )}
         {machineries.map((m) => (
           <div key={m.id} className="p-5 rounded-xl border border-border bg-card shadow-sm flex flex-col space-y-4 hover:border-primary/20 transition-all text-left">
             <div className="flex items-start justify-between border-b border-border pb-3">

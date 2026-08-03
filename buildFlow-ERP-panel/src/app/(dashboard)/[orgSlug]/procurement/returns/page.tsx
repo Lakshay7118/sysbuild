@@ -30,7 +30,7 @@ export default function ReturnsPage() {
   const [showModal, setShowModal] = useState(false);
   const [selectedReturn, setSelectedReturn] = useState<MaterialReturn | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [poGrnOptions, setPoGrnOptions] = useState<Array<{ poNumber: string; grnNumber: string; vendor: string; material: string; unit: string }>>([]);
+  const [poGrnOptions, setPoGrnOptions] = useState<Array<{ purchaseOrderId?: string; goodsReceiptId?: string; poNumber: string; grnNumber: string; vendor: string; material: string; unit: string }>>([]);
 
   const [form, setForm] = useState({
     poNumber: '',
@@ -62,6 +62,8 @@ export default function ReturnsPage() {
           const po = receipt.purchaseOrder || poList.find((order: any) => order.id === receipt.purchaseOrderId);
           const firstItem = Array.isArray(receipt.items) ? receipt.items[0] : null;
           return {
+            purchaseOrderId: po?.id || receipt.purchaseOrderId,
+            goodsReceiptId: receipt.id,
             poNumber: po?.poNumber || '',
             grnNumber: receipt.grnNumber || '',
             vendor: po?.vendor?.name || '',
@@ -90,15 +92,48 @@ export default function ReturnsPage() {
     }
   };
 
+  const fetchReturns = async () => {
+    try {
+      setIsLoading(true);
+      const res = await authFetch('/api/procurement/returns');
+      if (!res.ok) return;
+
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : (json?.data || []);
+      const mapped: MaterialReturn[] = list.map((ret: any) => ({
+        id: ret.id,
+        returnNumber: ret.returnNumber || '',
+        poNumber: ret.poNumber || '',
+        grnNumber: ret.grnNumber || '',
+        vendorName: ret.vendorName || '',
+        itemDescription: ret.itemDescription || '',
+        quantityReturned: Number(ret.quantityReturned) || 0,
+        unit: ret.unit || '',
+        reason: ret.reason || 'DAMAGED',
+        creditNoteNumber: ret.creditNoteNumber || undefined,
+        creditAmount: Number(ret.creditAmount) || 0,
+        returnDate: ret.returnDate ? new Date(ret.returnDate).toISOString().slice(0, 10) : '',
+        status: ret.status || 'RAISED',
+      }));
+      setReturnsList(mapped);
+    } catch (err) {
+      console.error('Failed to fetch material returns:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchDbPOsAndGRNs();
+    fetchReturns();
   }, []);
 
   const saveReturnsToStorage = (updated: MaterialReturn[]) => {
     setReturnsList(updated);
   };
 
-  const handleCreateReturn = () => {
+  const handleCreateReturn = async () => {
+    const selectedOption = poGrnOptions.find(option => option.grnNumber === form.grnNumber && option.poNumber === form.poNumber);
     const newReturn: MaterialReturn = {
       id: String(Date.now()),
       returnNumber: `RET-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(returnsList.length + 1).padStart(3, '0')}`,
@@ -115,9 +150,31 @@ export default function ReturnsPage() {
     };
     saveReturnsToStorage([newReturn, ...returnsList]);
     setShowModal(false);
+
+    try {
+      await authFetch('/api/procurement/returns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          purchaseOrderId: selectedOption?.purchaseOrderId,
+          goodsReceiptId: selectedOption?.goodsReceiptId,
+          poNumber: form.poNumber,
+          grnNumber: form.grnNumber,
+          vendorName: form.vendorName,
+          itemDescription: form.itemDescription,
+          quantityReturned: Number(form.quantityReturned) || 1,
+          unit: form.unit,
+          reason: form.reason,
+          creditAmount: Number(form.creditAmount) || 0,
+        }),
+      });
+      fetchReturns();
+    } catch (err) {
+      console.error('Failed to save material return:', err);
+    }
   };
 
-  const updateStatus = (id: string, status: MaterialReturn['status'], creditNoteNumber?: string) => {
+  const updateStatus = async (id: string, status: MaterialReturn['status'], creditNoteNumber?: string) => {
     const updated = returnsList.map(r => r.id === id ? {
       ...r,
       status,
@@ -127,6 +184,17 @@ export default function ReturnsPage() {
     saveReturnsToStorage(updated);
     if (selectedReturn?.id === id) {
       setSelectedReturn(prev => prev ? { ...prev, status, creditNoteNumber: creditNoteNumber || prev.creditNoteNumber } : null);
+    }
+
+    try {
+      await authFetch(`/api/procurement/returns/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, creditNoteNumber }),
+      });
+      fetchReturns();
+    } catch (err) {
+      console.error('Failed to update material return:', err);
     }
   };
 

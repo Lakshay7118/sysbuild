@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { API_BASE_URL } from '@/config/api';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
-export const PROCUREMENT_BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+export const PROCUREMENT_BACKEND_URL = API_BASE_URL;
 
 export async function proxyBackend(request: NextRequest, path: string) {
   try {
     const query = request.nextUrl.searchParams.toString();
     const method = request.method;
     const hasBody = !['GET', 'HEAD'].includes(method);
+    const headers = await backendAuthHeaders(request, {
+      'Content-Type': request.headers.get('Content-Type') || 'application/json',
+    });
     const response = await fetch(`${PROCUREMENT_BACKEND_URL}/${path}${query ? `?${query}` : ''}`, {
       method,
-      headers: {
-        'Content-Type': request.headers.get('Content-Type') || 'application/json',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      headers,
       body: hasBody ? await request.text() : undefined,
       cache: 'no-store',
     });

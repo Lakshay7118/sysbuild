@@ -21,7 +21,7 @@ export const createItemSchema = z.object({
   unit: z.string().min(1, 'Unit is required'),
   minStock: z.number().min(0).optional().default(0),
   unitPrice: z.number().min(0).optional().default(0),
-  warehouseId: z.string().uuid('Invalid warehouse ID'),
+  warehouseId: z.string().min(1, 'Warehouse ID is required'),
 });
 
 export const updateItemSchema = z.object({
@@ -31,11 +31,11 @@ export const updateItemSchema = z.object({
   unit: z.string().min(1).optional(),
   minStock: z.number().min(0).optional(),
   unitPrice: z.number().min(0).optional(),
-  warehouseId: z.string().uuid().optional(),
+  warehouseId: z.string().min(1).optional(),
 });
 
 export const createStockMovementSchema = z.object({
-  itemId: z.string().uuid('Invalid item ID'),
+  itemId: z.string().min(1, 'Item ID is required'),
   type: z.enum(['IN', 'OUT', 'TRANSFER', 'ADJUSTMENT']),
   quantity: z.number().positive('Quantity must be positive'),
   reference: z.string().optional(),

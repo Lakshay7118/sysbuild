@@ -203,18 +203,18 @@ export default function IntroSlideshow({ onFinish }: IntroSlideshowProps) {
   const IconComponent = activeSlide.icon;
 
   return (
-    <div className="fixed inset-0 z-50 bg-white flex flex-col justify-between py-12 px-6 overflow-hidden transition-colors duration-300">
+    <div className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-white px-4 py-6 transition-colors duration-300 sm:px-6 sm:py-12">
       
       {/* Background glows */}
       <div className={`absolute top-1/4 left-1/4 w-[400px] h-[400px] ${activeSlide.bgGlow} rounded-full blur-[100px] pointer-events-none transition-all duration-1000`} />
 
       {/* Top Header */}
-      <div className="w-full max-w-6xl mx-auto flex items-center justify-between z-10">
+      <div className="z-10 mx-auto flex w-full min-w-0 max-w-6xl items-center justify-between gap-3">
         <div className="flex items-center space-x-2">
           <div className="h-8 w-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/10">
             <Building2 className="h-4.5 w-4.5 stroke-[2.5]" />
           </div>
-          <span className="text-lg font-black text-slate-900 tracking-tight">
+          <span className="truncate text-base font-black tracking-tight text-slate-900 sm:text-lg">
             Build<span className="text-blue-600">Flow</span>
             <span className="ml-1 text-[8px] bg-slate-100 border border-slate-200 text-slate-500 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">ERP</span>
           </span>
@@ -229,7 +229,7 @@ export default function IntroSlideshow({ onFinish }: IntroSlideshowProps) {
       </div>
 
       {/* Center Layout Slide */}
-      <div className="flex-1 w-full max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 items-center z-10 py-8">
+      <div className="z-10 mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 items-center gap-6 py-4 sm:gap-12 sm:py-8 md:grid-cols-2">
         
         {/* Texts Info */}
         <div className="text-left space-y-6">
@@ -248,7 +248,7 @@ export default function IntroSlideshow({ onFinish }: IntroSlideshowProps) {
                   {activeSlide.subtitle}
                 </span>
               </div>
-              <h2 className="text-3xl sm:text-5xl font-black text-slate-900 leading-tight tracking-tight">
+              <h2 className="text-3xl font-black leading-tight tracking-tight text-slate-900 sm:text-5xl">
                 {activeSlide.title}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed font-light">
@@ -274,7 +274,7 @@ export default function IntroSlideshow({ onFinish }: IntroSlideshowProps) {
         </div>
 
         {/* Visual Showcase */}
-        <div className="h-72 w-full max-w-md mx-auto md:max-w-none flex items-center justify-center">
+        <div className="mx-auto flex h-56 w-full max-w-md items-center justify-center sm:h-72 md:max-w-none">
           <AnimatePresence mode="wait">
             <motion.div
               key={currentSlide}

@@ -103,7 +103,7 @@ export default function AllocationsPage() {
       if (assetRes && assetRes.ok) {
         const json = await assetRes.json();
         const assetData = json.data || json;
-        if (Array.isArray(assetData) && assetData.length > 0) {
+        if (Array.isArray(assetData)) {
           const fetchedAssets: ResourceOption[] = assetData.map((item: any) => ({
             id: item.id,
             name: item.name,
@@ -119,7 +119,7 @@ export default function AllocationsPage() {
       if (projRes && projRes.ok) {
         const json = await projRes.json();
         const projectData = json.data || json;
-        if (Array.isArray(projectData) && projectData.length > 0) {
+        if (Array.isArray(projectData)) {
           const fetchedProjects: ProjectOption[] = projectData.map((p: any) => ({
             id: p.id,
             name: p.name || p.title || p.code,
@@ -133,7 +133,7 @@ export default function AllocationsPage() {
       if (allocRes && allocRes.ok) {
         const json = await allocRes.json();
         const allocData = json.data || json;
-        if (Array.isArray(allocData) && allocData.length > 0) {
+        if (Array.isArray(allocData)) {
           const mapped: Allocation[] = allocData.map((item: any) => ({
             id: item.id,
             assetId: item.assetId,
@@ -254,6 +254,13 @@ export default function AllocationsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
+            {allocations.length === 0 && (
+              <tr>
+                <td colSpan={7} className="p-8 text-center text-muted-foreground font-semibold">
+                  No resource allocations found. Allocate an available asset to a project.
+                </td>
+              </tr>
+            )}
             {allocations.map((a) => (
               <tr key={a.id} className="hover:bg-secondary/15 transition-all">
                 <td className="p-4 font-bold text-foreground flex items-center gap-2">

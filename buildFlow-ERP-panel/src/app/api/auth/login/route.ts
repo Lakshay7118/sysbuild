@@ -19,6 +19,14 @@ function setContextCookies(response: NextResponse, session: any) {
   }
 
   response.cookies.set('is_super_admin', String(Boolean(session.user?.isSuperAdmin)), options);
+
+  if (session.accessToken) {
+    response.cookies.set('access_token', session.accessToken, options);
+  }
+
+  if (session.refreshToken) {
+    response.cookies.set('refresh_token', session.refreshToken, options);
+  }
 }
 
 export async function POST(request: Request) {

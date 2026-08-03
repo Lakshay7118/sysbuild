@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
-
-const DEFAULT_TENANT_ID = 'cms069w7q000lm0xcl3io4cgg';
+import { resolveTenantContext, tenantContextError } from '@/lib/server-tenant';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export async function GET(request: Request) {
   try {
@@ -15,11 +15,14 @@ export async function GET(request: Request) {
       );
     }
 
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('estimation');
+
     const res = await fetch(`${BACKEND_URL}/projects/${projectId}/estimation`, {
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
-        'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
-      },
+        'x-tenant-id': tenantId,
+      }),
       cache: 'no-store',
     });
 
@@ -45,12 +48,15 @@ export async function PUT(request: Request) {
       );
     }
 
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('estimation');
+
     const res = await fetch(`${BACKEND_URL}/projects/${projectId}/estimation`, {
       method: 'PUT',
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
-        'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
-      },
+        'x-tenant-id': tenantId,
+      }),
       body: JSON.stringify(body),
     });
 

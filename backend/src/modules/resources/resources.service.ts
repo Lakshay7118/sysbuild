@@ -2,6 +2,19 @@ import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
 
 export class ResourcesService {
+  private static async ensureAsset(tenantId: string, assetId: string) {
+    const asset = await prisma.corporateAsset.findFirst({ where: { id: assetId, tenantId } });
+    if (!asset) throw new AppError('NOT_FOUND', 'Asset not found', 404);
+    return asset;
+  }
+
+  private static async ensureProject(tenantId: string, projectId?: string) {
+    if (!projectId) return null;
+    const project = await prisma.project.findFirst({ where: { id: projectId, tenantId, deletedAt: null } });
+    if (!project) throw new AppError('NOT_FOUND', 'Project not found', 404);
+    return project;
+  }
+
   // ─── CORPORATE ASSETS ────────────────────────────────────────────────────────
   static async listAssets(tenantId: string, options: { category?: string; status?: string; search?: string }) {
     const { category, status, search } = options;
@@ -72,6 +85,10 @@ export class ResourcesService {
 
   static async createFleet(tenantId: string, data: any) {
     let assetId = data.assetId;
+
+    if (assetId) {
+      await ResourcesService.ensureAsset(tenantId, assetId);
+    }
 
     if (!assetId) {
       const asset = await prisma.corporateAsset.create({
@@ -144,6 +161,10 @@ export class ResourcesService {
   static async createMachinery(tenantId: string, data: any) {
     let assetId = data.assetId;
 
+    if (assetId) {
+      await ResourcesService.ensureAsset(tenantId, assetId);
+    }
+
     if (!assetId) {
       const asset = await prisma.corporateAsset.create({
         data: {
@@ -212,9 +233,27 @@ export class ResourcesService {
   }
 
   static async createAllocation(tenantId: string, data: any) {
-    // Check asset exists
-    const asset = await prisma.corporateAsset.findFirst({ where: { id: data.assetId, tenantId } });
-    if (!asset) throw new AppError('NOT_FOUND', 'Asset not found', 404);
+    await ResourcesService.ensureAsset(tenantId, data.assetId);
+    await ResourcesService.ensureProject(tenantId, data.projectId);
+
+    const startDate = new Date(data.startDate);
+    const endDate = data.endDate ? new Date(data.endDate) : null;
+    const overlap = await prisma.resourceAllocation.findFirst({
+      where: {
+        tenantId,
+        assetId: data.assetId,
+        status: { in: ['SCHEDULED', 'ACTIVE'] },
+        startDate: { lte: endDate || new Date('9999-12-31') },
+        OR: [
+          { endDate: null },
+          { endDate: { gte: startDate } },
+        ],
+      },
+    });
+
+    if (overlap) {
+      throw new AppError('CONFLICT', 'Asset already has an active or scheduled allocation in this date range', 409);
+    }
 
     const allocation = await prisma.resourceAllocation.create({
       data: {
@@ -222,8 +261,8 @@ export class ResourcesService {
         assetId: data.assetId,
         projectId: data.projectId,
         allocatedBy: data.allocatedBy,
-        startDate: new Date(data.startDate),
-        endDate: data.endDate ? new Date(data.endDate) : undefined,
+        startDate,
+        endDate: endDate || undefined,
         notes: data.notes,
         status: 'ACTIVE',
       },
@@ -276,6 +315,9 @@ export class ResourcesService {
   }
 
   static async createFuelLog(tenantId: string, data: any) {
+    await ResourcesService.ensureAsset(tenantId, data.assetId);
+    await ResourcesService.ensureProject(tenantId, data.projectId);
+
     const totalCost = Number(data.fuelLiters) * Number(data.costPerLiter);
 
     return prisma.fuelLog.create({
@@ -307,6 +349,8 @@ export class ResourcesService {
   }
 
   static async createWorkOrder(tenantId: string, data: any) {
+    await ResourcesService.ensureAsset(tenantId, data.assetId);
+
     const workOrder = await prisma.workOrder.create({
       data: {
         tenantId,

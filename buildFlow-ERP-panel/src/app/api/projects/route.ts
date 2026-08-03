@@ -1,19 +1,19 @@
 import { NextResponse } from 'next/server';
+import { resolveTenantContext, tenantContextError } from '@/lib/server-tenant';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('projects');
     const queryString = searchParams.toString();
     const targetUrl = `${BACKEND_URL}/projects${queryString ? `?${queryString}` : ''}`;
 
     const res = await fetch(targetUrl, {
-      headers: {
-        'Content-Type': 'application/json',
-        'x-tenant-id': tenantId,
-      },
+      headers: await backendAuthHeaders(request, { 'Content-Type': 'application/json', 'x-tenant-id': tenantId }),
       cache: 'no-store',
     });
 
@@ -39,15 +39,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('projects');
     const targetUrl = `${BACKEND_URL}/projects`;
 
     const res = await fetch(targetUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-tenant-id': tenantId,
-      },
+      headers: await backendAuthHeaders(request, { 'Content-Type': 'application/json', 'x-tenant-id': tenantId }),
       body: JSON.stringify(body),
     });
 
@@ -70,15 +68,13 @@ export async function PATCH(request: Request) {
   try {
     const body = await request.json();
     const { id, ...updateData } = body;
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('projects');
     const targetUrl = `${BACKEND_URL}/projects/${id}`;
 
     const res = await fetch(targetUrl, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-tenant-id': tenantId,
-      },
+      headers: await backendAuthHeaders(request, { 'Content-Type': 'application/json', 'x-tenant-id': tenantId }),
       body: JSON.stringify(updateData),
     });
 
@@ -110,15 +106,13 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const tenantId = request.headers.get('x-tenant-id') || 'cms069w7q000lm0xcl3io4cgg';
+    const tenantId = await resolveTenantContext(request);
+    if (!tenantId) return tenantContextError('projects');
     const targetUrl = `${BACKEND_URL}/projects/${id}`;
 
     const res = await fetch(targetUrl, {
       method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-tenant-id': tenantId,
-      },
+      headers: await backendAuthHeaders(request, { 'Content-Type': 'application/json', 'x-tenant-id': tenantId }),
     });
 
     const contentType = res.headers.get('content-type');

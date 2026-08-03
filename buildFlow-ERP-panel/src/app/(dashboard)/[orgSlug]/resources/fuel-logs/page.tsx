@@ -3,11 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
-import { apiClient } from '@/lib/api-client';
 import { 
-  Fuel, Plus, Check, X, Calendar, User, DollarSign, Gauge
+  Fuel, Plus, X
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
 interface FuelEntry {
   id: string;
@@ -96,7 +94,7 @@ export default function FuelLogsPage() {
       if (assetRes && assetRes.ok) {
         const json = await assetRes.json();
         const assetData = json.data || json;
-        if (Array.isArray(assetData) && assetData.length > 0) {
+        if (Array.isArray(assetData)) {
           const fetched: ResourceOption[] = assetData.map((item: any) => ({
             id: item.id,
             name: item.name,
@@ -110,7 +108,7 @@ export default function FuelLogsPage() {
       if (projRes && projRes.ok) {
         const json = await projRes.json();
         const projectData = json.data || json;
-        if (Array.isArray(projectData) && projectData.length > 0) {
+        if (Array.isArray(projectData)) {
           const fetched: ProjectOption[] = projectData.map((p: any) => ({
             id: p.id,
             name: p.name || p.title || p.code,
@@ -123,7 +121,7 @@ export default function FuelLogsPage() {
       if (fuelRes && fuelRes.ok) {
         const json = await fuelRes.json();
         const data = json.data || json;
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           const mapped: FuelEntry[] = data.map((item: any) => ({
             id: item.id,
             assetId: item.assetId,
@@ -180,7 +178,10 @@ export default function FuelLogsPage() {
     };
 
     try {
-      await apiClient.post('/resources/fuel-logs', {
+      await fetch('/api/resources/fuel-logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
         assetId: selectedAsset?.id,
         projectId: selectedProject?.id,
         logDate: date,
@@ -189,6 +190,7 @@ export default function FuelLogsPage() {
         odometerOrHours,
         loggedBy,
         notes,
+        }),
       });
       fetchFuelLogsAndOptions();
     } catch (err) {
@@ -230,6 +232,13 @@ export default function FuelLogsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
+            {logs.length === 0 && (
+              <tr>
+                <td colSpan={9} className="p-8 text-center text-muted-foreground font-semibold">
+                  No fuel logs found. Log a fill-up against an asset.
+                </td>
+              </tr>
+            )}
             {logs.map((l) => (
               <tr key={l.id} className="hover:bg-secondary/15 transition-all">
                 <td className="p-4 font-bold text-foreground flex items-center gap-2">

@@ -8,7 +8,6 @@ import {
   Building, User, ChevronRight, ChevronLeft, ArrowRight, X, Briefcase
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useErpStore } from '@/store/useErpStore';
 
 interface Opportunity {
   id: string;
@@ -52,7 +51,6 @@ const toBackendStage = (frontendStage: string): string => {
 export default function OpportunitiesPage() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const { addProject } = useErpStore();
 
   const fetchOpportunities = async () => {
     try {
@@ -216,26 +214,6 @@ export default function OpportunitiesPage() {
       });
 
       if (res.ok) {
-        // Add to Zustand store so it shows up in dashboard and other tabs immediately!
-        addProject({
-          name: projName,
-          code: projCode,
-          client: projClient,
-          location: projLocation,
-          budget: Number(projBudget),
-          estimatedCost: Number(projEstCost),
-          actualCost: 0,
-          manager: projManager,
-          priority: projPriority as any,
-          risk: 'LOW',
-          status: 'PLANNING',
-          progress: 0,
-          startDate: projStartDate,
-          endDate: projEndDate,
-          members: [projManager],
-          milestones: []
-        });
-
         alert(`Project "${projName}" (${projCode}) successfully onboarded with all database fields synced!`);
         setProjectModalOpen(false);
       } else {

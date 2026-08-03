@@ -1,5 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import { AccessTokenPayload } from '../utils/jwt';
+import { AccessTokenPayload, verifyAccessToken } from '../utils/jwt';
+import { env } from '../config/env';
+import { AppError } from '../utils/errors';
 
 // Extend Express Request to include user context
 declare global {
@@ -13,7 +15,7 @@ declare global {
 }
 
 export function isAuthDisabled() {
-  return true;
+  return env.DISABLE_AUTH && env.NODE_ENV !== 'production';
 }
 
 function attachBypassUser(req: Request) {
@@ -27,18 +29,48 @@ function attachBypassUser(req: Request) {
   };
 }
 
-/**
- * Testing middleware - attaches an open demo user without verifying tokens.
- */
-export function authenticate(req: Request, _res: Response, next: NextFunction) {
-  attachBypassUser(req);
-  next();
+function readAccessToken(req: Request) {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    return authHeader.slice('Bearer '.length).trim();
+  }
+
+  return req.cookies?.access_token || req.cookies?.buildflow_access_token;
 }
 
-/**
- * Optional testing middleware - attaches the same open demo user.
- */
+export function authenticate(req: Request, _res: Response, next: NextFunction) {
+  try {
+    if (isAuthDisabled()) {
+      attachBypassUser(req);
+      return next();
+    }
+
+    const token = readAccessToken(req);
+    if (!token) {
+      return next(AppError.unauthorized('Missing access token'));
+    }
+
+    req.user = verifyAccessToken(token);
+    return next();
+  } catch {
+    return next(AppError.unauthorized('Invalid or expired access token'));
+  }
+}
+
 export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
-  attachBypassUser(req);
-  next();
+  try {
+    if (isAuthDisabled()) {
+      attachBypassUser(req);
+      return next();
+    }
+
+    const token = readAccessToken(req);
+    if (token) {
+      req.user = verifyAccessToken(token);
+    }
+
+    return next();
+  } catch {
+    return next();
+  }
 }

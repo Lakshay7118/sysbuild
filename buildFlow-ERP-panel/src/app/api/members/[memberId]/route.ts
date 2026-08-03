@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export async function PATCH(
   request: Request,
@@ -10,10 +11,10 @@ export async function PATCH(
     const body = await request.json();
     const res = await fetch(`${BACKEND_URL}/admin/users/${memberId}`, {
       method: 'PATCH',
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
       body: JSON.stringify(body),
     });
 
@@ -35,9 +36,9 @@ export async function DELETE(
     const { memberId } = await params;
     const res = await fetch(`${BACKEND_URL}/admin/users/${memberId}`, {
       method: 'DELETE',
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
     });
 
     const data = await res.json();

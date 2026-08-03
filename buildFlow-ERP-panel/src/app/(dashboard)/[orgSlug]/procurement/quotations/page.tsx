@@ -69,15 +69,42 @@ export default function SupplierQuotationsPage() {
     }
   };
 
+  const fetchRfqsFromDb = async () => {
+    try {
+      setIsLoading(true);
+      const res = await authFetch('/api/procurement/supplier-quotes');
+      if (!res.ok) return;
+
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : (json?.data || []);
+      const mapped: SupplierQuote[] = list.map((rfq: any) => ({
+        id: rfq.id,
+        rfqNumber: rfq.rfqNumber || '',
+        materialName: rfq.materialName || '',
+        quantity: Number(rfq.quantity) || 0,
+        unit: rfq.unit || '',
+        project: rfq.project || '',
+        quotes: Array.isArray(rfq.quotes) ? rfq.quotes : [],
+        status: rfq.status || 'OPEN',
+      }));
+      setRfqs(mapped);
+    } catch (err) {
+      console.error('Failed to fetch supplier quote comparisons:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchVendorsFromDb();
+    fetchRfqsFromDb();
   }, []);
 
   const saveRfqsToStorage = (updated: SupplierQuote[]) => {
     setRfqs(updated);
   };
 
-  const handleAwardQuote = (rfqId: string, vendorName: string) => {
+  const handleAwardQuote = async (rfqId: string, vendorName: string) => {
     const updated = rfqs.map(rfq => {
       if (rfq.id !== rfqId) return rfq;
       return {
@@ -90,9 +117,20 @@ export default function SupplierQuotationsPage() {
       };
     });
     saveRfqsToStorage(updated);
+
+    try {
+      await authFetch(`/api/procurement/supplier-quotes/${rfqId}/award`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ vendorName }),
+      });
+      fetchRfqsFromDb();
+    } catch (err) {
+      console.error('Failed to award supplier quote:', err);
+    }
   };
 
-  const handleCreateRfq = () => {
+  const handleCreateRfq = async () => {
     const qty = Number(form.quantity) || 1;
     const r1 = Number(form.rate1) || 0;
     const r2 = Number(form.rate2) || 0;
@@ -122,6 +160,23 @@ export default function SupplierQuotationsPage() {
     const updated = [newRfq, ...rfqs];
     saveRfqsToStorage(updated);
     setShowModal(false);
+
+    try {
+      await authFetch('/api/procurement/supplier-quotes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          materialName: form.materialName,
+          quantity: qty,
+          unit: form.unit,
+          project: form.project,
+          quotes: sortedQuotes,
+        }),
+      });
+      fetchRfqsFromDb();
+    } catch (err) {
+      console.error('Failed to save supplier quote comparison:', err);
+    }
   };
 
   return (

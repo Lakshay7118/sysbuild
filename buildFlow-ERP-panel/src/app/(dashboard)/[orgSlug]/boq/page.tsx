@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useErpStore } from '@/store/useErpStore';
 import { useParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
@@ -43,12 +42,8 @@ type BoqFormValues = z.infer<typeof boqSchema>;
 
 export default function BoqPage() {
   const params = useParams();
-  const {
-    projects,
-    boqItems,
-    activeProjectId,
-    simulatedRole,
-  } = useErpStore();
+  const [projects, setProjects] = useState<any[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -57,8 +52,7 @@ export default function BoqPage() {
   const [isSyncing, setIsSyncing] = useState(false);
 
   const currentProject = projects.find((p) => p.id === activeProjectId);
-  const storeProjectBoqs = boqItems.filter((b) => b.projectId === activeProjectId);
-  const projectBoqs = liveBoqs.length > 0 || dbProjectId ? liveBoqs : storeProjectBoqs;
+  const projectBoqs = liveBoqs;
 
   const {
     register,
@@ -88,6 +82,14 @@ export default function BoqPage() {
     );
     return matched?.id || '';
   };
+
+  useEffect(() => {
+    authFetch('/api/projects?limit=100').then((res) => res.json()).then((payload) => {
+      const rows = extractList(payload);
+      setProjects(rows);
+      if (!activeProjectId && rows[0]?.id) setActiveProjectId(rows[0].id);
+    }).catch(() => setProjects([]));
+  }, [activeProjectId]);
 
   const fetchBoqs = async () => {
     setIsSyncing(true);
@@ -202,7 +204,8 @@ export default function BoqPage() {
   const totalBoqValue = projectBoqs.reduce((s, b) => s + b.total, 0);
   const pendingCount = projectBoqs.filter((b) => b.status === 'PENDING').length;
 
-  const canApprove = simulatedRole === 'SUPER_ADMIN' || simulatedRole === 'OWNER';
+  // Backend RBAC remains the source of truth for approval permissions.
+  const canApprove = true;
 
   return (
     <div className="space-y-6 text-left">

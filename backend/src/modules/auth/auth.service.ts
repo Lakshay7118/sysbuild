@@ -2,9 +2,56 @@ import { prisma } from '../../shared/database/prisma';
 import {
   hashPassword,
   verifyPassword,
+  generateAccessToken,
+  generateRefreshToken,
+  generateTokenFamily,
+  hashToken,
+  parseDuration,
   generateRandomToken,
+  verifyRefreshToken,
   AppError,
 } from '../../shared/utils';
+
+function normalizePermissions(value: any): string[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+async function issueSession(user: any, activeMembership?: any) {
+  const role = activeMembership?.role?.slug || (user.isSuperAdmin ? 'super-admin' : undefined);
+  const permissions = normalizePermissions(activeMembership?.role?.permissions);
+  const accessToken = generateAccessToken({
+    userId: user.id,
+    email: user.email,
+    tenantId: activeMembership?.tenantId,
+    role,
+    permissions,
+    isSuperAdmin: Boolean(user.isSuperAdmin),
+  });
+
+  const family = generateTokenFamily();
+  const tokenId = generateRandomToken(12);
+  const refreshToken = generateRefreshToken({ userId: user.id, family, tokenId });
+
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashToken(refreshToken),
+      family,
+      expiresAt: new Date(Date.now() + parseDuration(process.env.JWT_REFRESH_EXPIRY || '7d')),
+    },
+  });
+
+  return { accessToken, refreshToken, role, permissions };
+}
 
 export class AuthService {
   static async signup(data: any) {
@@ -82,6 +129,8 @@ export class AuthService {
       return { user, tenant, role: ownerRole, membership };
     });
 
+    const session = await issueSession(result.user, result.membership);
+
     return {
       user: {
         id: result.user.id,
@@ -93,7 +142,10 @@ export class AuthService {
       tenant: result.tenant,
       activeTenantId: result.tenant.id,
       activeTenant: result.tenant,
-      role: result.role.slug,
+      role: session.role,
+      permissions: session.permissions,
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
     };
   }
 
@@ -139,6 +191,8 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
 
+    const session = await issueSession(user, activeMembership);
+
     return {
       user: {
         id: user.id,
@@ -162,12 +216,57 @@ export class AuthService {
             role: activeMembership.role.slug,
           }
         : null,
-      role: activeRole || (user.isSuperAdmin ? 'super-admin' : undefined),
+      role: session.role || activeRole || (user.isSuperAdmin ? 'super-admin' : undefined),
+      permissions: session.permissions,
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
     };
   }
 
   static async logout() {
     return { success: true };
+  }
+
+  static async refresh(refreshToken: string) {
+    let tokenPayload;
+    try {
+      tokenPayload = verifyRefreshToken(refreshToken);
+    } catch {
+      throw AppError.unauthorized('Invalid or expired refresh token');
+    }
+
+    const storedToken = await prisma.refreshToken.findFirst({
+      where: {
+        userId: tokenPayload.userId,
+        family: tokenPayload.family,
+        tokenHash: hashToken(refreshToken),
+        isRevoked: false,
+        expiresAt: { gt: new Date() },
+      },
+      include: { user: { include: { memberships: { include: { tenant: true, role: true } } } } },
+    });
+
+    if (!storedToken || storedToken.user.status !== 'active') {
+      throw AppError.unauthorized('Invalid or expired refresh token');
+    }
+
+    await prisma.refreshToken.update({ where: { id: storedToken.id }, data: { isRevoked: true } });
+    const activeMembership = storedToken.user.memberships.find((membership) => membership.status === 'active' && membership.tenant.isActive);
+    if (!storedToken.user.isSuperAdmin && !activeMembership) {
+      throw AppError.forbidden('Your account is not attached to an active organization');
+    }
+
+    const session = await issueSession(storedToken.user, activeMembership);
+    return {
+      user: { id: storedToken.user.id, email: storedToken.user.email, firstName: storedToken.user.firstName, lastName: storedToken.user.lastName, isSuperAdmin: storedToken.user.isSuperAdmin },
+      tenants: storedToken.user.memberships.map((membership) => ({ id: membership.tenant.id, name: membership.tenant.name, slug: membership.tenant.slug, role: membership.role.slug })),
+      activeTenantId: activeMembership?.tenantId,
+      activeTenant: activeMembership ? { id: activeMembership.tenant.id, name: activeMembership.tenant.name, slug: activeMembership.tenant.slug, role: activeMembership.role.slug } : null,
+      role: session.role,
+      permissions: session.permissions,
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+    };
   }
 
   static async getMe(userId: string) {
@@ -237,10 +336,15 @@ export class AuthService {
       throw AppError.forbidden('You are not an active member of this organization');
     }
 
+    const session = await issueSession(membership.user, membership);
+
     return {
       activeTenantId: membership.tenant.id,
       tenant: membership.tenant,
       role: membership.role,
+      permissions: session.permissions,
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
     };
   }
 

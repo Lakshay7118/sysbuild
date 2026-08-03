@@ -1,69 +1,40 @@
-import { NextResponse } from 'next/server';
-import { API_BASE_URL as BACKEND_URL } from '@/config/api';
+import { NextRequest, NextResponse } from 'next/server';
+import { proxyBackend } from './_proxy';
 
-function getForwardHeaders(request: Request) {
-  return {
-    'Content-Type': 'application/json',
-    'x-tenant-id': request.headers.get('x-tenant-id') || '',
-  };
+export async function GET(request: NextRequest) {
+  return proxyBackend(request, 'procurement/requests');
 }
 
-export async function GET(request: Request) {
-  try {
-    const res = await fetch(`${BACKEND_URL}/procurement/requests`, {
-      headers: getForwardHeaders(request),
-      cache: 'no-store',
-    });
-
-    const data = await res.json();
-    return NextResponse.json(data, { status: res.status });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to fetch procurement requests' } },
-      { status: 500 }
-    );
-  }
+export async function POST(request: NextRequest) {
+  return proxyBackend(request, 'procurement/requests');
 }
 
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-
-    const res = await fetch(`${BACKEND_URL}/procurement/requests`, {
-      method: 'POST',
-      headers: getForwardHeaders(request),
-      body: JSON.stringify(body),
-    });
-
-    const data = await res.json();
-    return NextResponse.json(data, { status: res.status });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to create procurement request' } },
-      { status: 500 }
-    );
-  }
-}
-
-export async function PATCH(request: Request) {
+export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     const { id, status } = body;
 
-    let endpoint = `${BACKEND_URL}/procurement/requests/${id}/status`;
-    if (status === 'APPROVED') {
-      endpoint = `${BACKEND_URL}/procurement/requests/${id}/approve`;
-    } else if (status === 'REJECTED') {
-      endpoint = `${BACKEND_URL}/procurement/requests/${id}/reject`;
+    if (!id) {
+      return NextResponse.json(
+        { success: false, error: { code: 'VALIDATION_ERROR', message: 'Purchase request id is required.' } },
+        { status: 400 }
+      );
     }
-    const res = await fetch(endpoint, {
+
+    let endpoint = `procurement/requests/${id}/status`;
+    if (status === 'APPROVED') {
+      endpoint = `procurement/requests/${id}/approve`;
+    } else if (status === 'REJECTED') {
+      endpoint = `procurement/requests/${id}/reject`;
+    }
+
+    const nextRequest = new NextRequest(request.url, {
       method: 'PATCH',
-      headers: getForwardHeaders(request),
+      headers: request.headers,
       body: JSON.stringify(body),
     });
 
-    const data = await res.json();
-    return NextResponse.json(data, { status: res.status });
+    return proxyBackend(nextRequest, endpoint);
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: { code: 'SERVER_ERROR', message: err.message || 'Failed to update procurement request' } },

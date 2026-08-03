@@ -63,7 +63,7 @@ export default function FleetPage() {
       .then(res => res.json())
       .then(json => {
         const data = json.data || json;
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           const mapped: FleetVehicle[] = data.map((item: any) => ({
             id: item.id,
             name: item.asset?.name || 'Vehicle',
@@ -157,6 +157,11 @@ export default function FleetPage() {
       <div className="grid gap-6 md:grid-cols-3">
         {/* Vehicles list */}
         <div className="md:col-span-2 space-y-4">
+          {vehicles.length === 0 && (
+            <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center text-xs font-semibold text-muted-foreground">
+              No fleet vehicles found. Onboard a vehicle to start fleet tracking.
+            </div>
+          )}
           {vehicles.map((v) => {
             const serviceDue = v.nextServiceKm - v.odometerKm;
             const needsService = serviceDue <= 3000;

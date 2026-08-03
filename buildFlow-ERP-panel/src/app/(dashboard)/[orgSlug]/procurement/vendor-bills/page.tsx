@@ -131,9 +131,9 @@ export default function VendorBillsPage() {
 
     try {
       if (status === 'APPROVED') {
-        await fetch(`/api/procurement/bills/${id}/approve`, { method: 'PATCH' });
+        await authFetch(`/api/procurement/bills/${id}/approve`, { method: 'PATCH' });
       } else if (status === 'PAID') {
-        await fetch(`/api/procurement/bills/${id}/pay`, { method: 'PATCH' });
+        await authFetch(`/api/procurement/bills/${id}/pay`, { method: 'PATCH' });
       }
       fetchBills();
     } catch (err) {
