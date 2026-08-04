@@ -178,9 +178,9 @@ export class AuthService {
     }
 
     // Determine default active tenant
-    const activeMembership = user.memberships.find((m) => m.status === 'active' && m.tenant.isActive);
+    const activeMembership = user.memberships.find((m) => m.status === 'active' && m.tenant.isActive && m.role);
     const activeTenantId = activeMembership?.tenantId;
-    const activeRole = activeMembership?.role.slug;
+    const activeRole = activeMembership?.role?.slug;
 
     if (!user.isSuperAdmin && !activeMembership) {
       throw AppError.forbidden('Your account is not attached to an active organization yet');
@@ -205,7 +205,7 @@ export class AuthService {
         id: m.tenant.id,
         name: m.tenant.name,
         slug: m.tenant.slug,
-        role: m.role.slug,
+        role: m.role?.slug || 'unassigned',
       })),
       activeTenantId,
       activeTenant: activeMembership
@@ -213,7 +213,7 @@ export class AuthService {
             id: activeMembership.tenant.id,
             name: activeMembership.tenant.name,
             slug: activeMembership.tenant.slug,
-            role: activeMembership.role.slug,
+            role: activeMembership.role?.slug,
           }
         : null,
       role: session.role || activeRole || (user.isSuperAdmin ? 'super-admin' : undefined),
@@ -251,7 +251,7 @@ export class AuthService {
     }
 
     await prisma.refreshToken.update({ where: { id: storedToken.id }, data: { isRevoked: true } });
-    const activeMembership = storedToken.user.memberships.find((membership) => membership.status === 'active' && membership.tenant.isActive);
+    const activeMembership = storedToken.user.memberships.find((membership) => membership.status === 'active' && membership.tenant.isActive && membership.role);
     if (!storedToken.user.isSuperAdmin && !activeMembership) {
       throw AppError.forbidden('Your account is not attached to an active organization');
     }
@@ -259,9 +259,9 @@ export class AuthService {
     const session = await issueSession(storedToken.user, activeMembership);
     return {
       user: { id: storedToken.user.id, email: storedToken.user.email, firstName: storedToken.user.firstName, lastName: storedToken.user.lastName, isSuperAdmin: storedToken.user.isSuperAdmin },
-      tenants: storedToken.user.memberships.map((membership) => ({ id: membership.tenant.id, name: membership.tenant.name, slug: membership.tenant.slug, role: membership.role.slug })),
+      tenants: storedToken.user.memberships.map((membership) => ({ id: membership.tenant.id, name: membership.tenant.name, slug: membership.tenant.slug, role: membership.role?.slug || 'unassigned' })),
       activeTenantId: activeMembership?.tenantId,
-      activeTenant: activeMembership ? { id: activeMembership.tenant.id, name: activeMembership.tenant.name, slug: activeMembership.tenant.slug, role: activeMembership.role.slug } : null,
+      activeTenant: activeMembership ? { id: activeMembership.tenant.id, name: activeMembership.tenant.name, slug: activeMembership.tenant.slug, role: activeMembership.role?.slug } : null,
       role: session.role,
       permissions: session.permissions,
       accessToken: session.accessToken,

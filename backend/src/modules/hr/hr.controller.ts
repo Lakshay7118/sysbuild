@@ -9,7 +9,9 @@ import {
   createEmployeeSchema,
   updateEmployeeSchema,
   createAttendanceSchema,
+  attendanceSettingsSchema,
   createRoleSchema,
+  updateRoleSchema,
   createBankSchema,
   depositBankSchema,
   employeePaymentSchema,
@@ -90,7 +92,7 @@ export class HrController {
   // Roles
   static async listRoles(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = await HrService.listRoles(req.tenantId!);
+      const data = await HrService.listRoles(req.tenantId!, { archived: req.query.archived === 'true' });
       return sendSuccess(res, data);
     } catch (error) {
       next(error);
@@ -102,6 +104,43 @@ export class HrController {
       const data = createRoleSchema.parse(req.body);
       const result = await HrService.createRole(req.tenantId!, data);
       return sendCreated(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateRole(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = updateRoleSchema.parse(req.body);
+      const result = await HrService.updateRole(req.tenantId!, req.params.id as string, data);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async archiveRole(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await HrService.archiveRole(req.tenantId!, req.params.id as string);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async restoreRole(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await HrService.restoreRole(req.tenantId!, req.params.id as string);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async permanentlyDeleteRole(req: Request, res: Response, next: NextFunction) {
+    try {
+      await HrService.permanentlyDeleteRole(req.tenantId!, req.params.id as string);
+      return sendSuccess(res, { message: 'Role permanently deleted' });
     } catch (error) {
       next(error);
     }
@@ -156,6 +195,25 @@ export class HrController {
   }
 
   // Attendance
+  static async getAttendanceSettings(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await HrService.getAttendanceSettings(req.tenantId!);
+      return sendSuccess(res, data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updateAttendanceSettings(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = attendanceSettingsSchema.parse(req.body);
+      const result = await HrService.updateAttendanceSettings(req.tenantId!, data);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async listAttendance(req: Request, res: Response, next: NextFunction) {
     try {
       const { employeeId, startDate, endDate } = req.query as any;

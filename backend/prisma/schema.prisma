@@ -137,7 +137,7 @@ model TenantUser {
   id           String      @id @default(cuid())
   tenantId     String      @map("tenant_id")
   userId       String      @map("user_id")
-  roleId       String      @map("role_id")
+  roleId       String?     @map("role_id")
   departmentId String?     @map("department_id")
   status       String      @default("active")
   invitedAt    DateTime?   @map("invited_at")
@@ -145,7 +145,7 @@ model TenantUser {
   createdAt    DateTime    @default(now()) @map("created_at")
   updatedAt    DateTime    @updatedAt @map("updated_at")
   department   Department? @relation(fields: [departmentId], references: [id])
-  role         Role        @relation(fields: [roleId], references: [id])
+  role         Role?       @relation(fields: [roleId], references: [id], onDelete: SetNull)
   tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -165,6 +165,7 @@ model Role {
   isSystem    Boolean      @default(false) @map("is_system")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
+  archivedAt  DateTime?    @map("archived_at")
   employees   Employee[]
   tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantUsers TenantUser[]
@@ -834,6 +835,7 @@ model PayrollSetting {
   defaultAbsentDeductionAmount      Decimal  @default(0) @map("default_absent_deduction_amount") @db.Decimal(15, 2)
   defaultHalfDayDeductionAmount     Decimal  @default(0) @map("default_half_day_deduction_amount") @db.Decimal(15, 2)
   defaultUnpaidLeaveDeductionAmount Decimal  @default(0) @map("default_unpaid_leave_deduction_amount") @db.Decimal(15, 2)
+  attendanceSettings                Json     @default("{}") @map("attendance_settings")
   createdAt                         DateTime @default(now()) @map("created_at")
   updatedAt                         DateTime @updatedAt @map("updated_at")
   tenant                            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)

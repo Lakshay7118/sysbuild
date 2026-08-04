@@ -217,8 +217,9 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       icon: Users2,
       submodules: [
         { name: 'Overview', slug: 'overview' },
+        { name: 'Attendance', slug: 'attendance' },
         { name: 'Users & Roles', slug: 'users-roles' },
-        { name: 'Staff & Payroll', slug: 'staff-payroll' },
+        { name: 'Payroll', slug: 'staff-payroll' },
         { name: 'Departments', slug: 'departments' },
         { name: 'Banks & Advances', slug: 'banks-advances' }
       ]

@@ -129,6 +129,10 @@ export async function verifyTenantMembership(req: Request, _res: Response, next:
       throw AppError.forbidden('Your membership in this organization is not active');
     }
 
+    if (!membership.role) {
+      throw AppError.forbidden('Your membership does not have an active role assigned');
+    }
+
     // Attach role info to request for RBAC.
     req.user.role = membership.role.slug;
     req.user.permissions = normalizePermissions(membership.role.permissions);

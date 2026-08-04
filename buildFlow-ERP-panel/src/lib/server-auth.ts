@@ -45,8 +45,8 @@ export async function backendAuthHeaders(request: Request, init?: HeadersInit) {
   }
 
   if (tenantId) {
-    if (!headers.has('x-tenant-id')) headers.set('x-tenant-id', tenantId);
-    if (!headers.has('x-org-id')) headers.set('x-org-id', tenantId);
+    if (!headers.get('x-tenant-id')) headers.set('x-tenant-id', tenantId);
+    if (!headers.get('x-org-id')) headers.set('x-org-id', tenantId);
   }
 
   return headers;

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { backendAuthHeaders } from '@/lib/server-auth';
+import { HR_BACKEND_URL } from '../_backend';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+const BACKEND_URL = HR_BACKEND_URL;
 
 type RouteParams = { params: Promise<{ path?: string[] }> };
 
@@ -13,10 +15,9 @@ async function proxyHr(request: NextRequest, pathSegments: string[] = []) {
 
   const response = await fetch(targetUrl, {
     method,
-    headers: {
+    headers: await backendAuthHeaders(request, {
       'Content-Type': request.headers.get('Content-Type') || 'application/json',
-      'x-tenant-id': request.headers.get('x-tenant-id') || '',
-    },
+    }),
     body: hasBody ? await request.text() : undefined,
     cache: 'no-store',
   });
