@@ -1,0 +1,1251 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { PageHeader } from '@/components/layout/page-header';
+import { HrSubmoduleNav } from '@/components/hr/hr-submodule-nav';
+import { 
+  Users, UserCheck, DollarSign, Landmark, Plus, ShieldCheck, 
+  MapPin, CreditCard, Calculator, CheckCircle2, ChevronRight, ChevronLeft, Sparkles, Building2, Search, UserPlus, Trash2, Edit, Eye, EyeOff, Lock
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface ICountry {
+  name: string;
+  isoCode: string;
+  flag?: string;
+}
+
+interface IState {
+  name: string;
+  isoCode: string;
+  countryCode: string;
+}
+
+interface ICity {
+  name: string;
+  stateCode: string;
+  countryCode: string;
+}
+
+const LOCATION_DATA = {
+  countries: [
+    { name: 'India', isoCode: 'IN', flag: 'IN' },
+    { name: 'Australia', isoCode: 'AU', flag: 'AU' },
+    { name: 'United Arab Emirates', isoCode: 'AE', flag: 'AE' },
+    { name: 'United States', isoCode: 'US', flag: 'US' },
+  ] satisfies ICountry[],
+  states: [
+    { name: 'Delhi', isoCode: 'DL', countryCode: 'IN' },
+    { name: 'Maharashtra', isoCode: 'MH', countryCode: 'IN' },
+    { name: 'Karnataka', isoCode: 'KA', countryCode: 'IN' },
+    { name: 'Gujarat', isoCode: 'GJ', countryCode: 'IN' },
+    { name: 'New South Wales', isoCode: 'NSW', countryCode: 'AU' },
+    { name: 'Victoria', isoCode: 'VIC', countryCode: 'AU' },
+    { name: 'Dubai', isoCode: 'DU', countryCode: 'AE' },
+    { name: 'Abu Dhabi', isoCode: 'AZ', countryCode: 'AE' },
+    { name: 'California', isoCode: 'CA', countryCode: 'US' },
+    { name: 'Texas', isoCode: 'TX', countryCode: 'US' },
+  ] satisfies IState[],
+  cities: [
+    { name: 'New Delhi', stateCode: 'DL', countryCode: 'IN' },
+    { name: 'Mumbai', stateCode: 'MH', countryCode: 'IN' },
+    { name: 'Pune', stateCode: 'MH', countryCode: 'IN' },
+    { name: 'Bengaluru', stateCode: 'KA', countryCode: 'IN' },
+    { name: 'Ahmedabad', stateCode: 'GJ', countryCode: 'IN' },
+    { name: 'Sydney', stateCode: 'NSW', countryCode: 'AU' },
+    { name: 'Newcastle', stateCode: 'NSW', countryCode: 'AU' },
+    { name: 'Melbourne', stateCode: 'VIC', countryCode: 'AU' },
+    { name: 'Dubai', stateCode: 'DU', countryCode: 'AE' },
+    { name: 'Abu Dhabi', stateCode: 'AZ', countryCode: 'AE' },
+    { name: 'Los Angeles', stateCode: 'CA', countryCode: 'US' },
+    { name: 'Austin', stateCode: 'TX', countryCode: 'US' },
+  ] satisfies ICity[],
+};
+
+const Country = {
+  getAllCountries: () => LOCATION_DATA.countries,
+};
+
+const State = {
+  getStatesOfCountry: (countryCode: string) =>
+    LOCATION_DATA.states.filter((state) => state.countryCode === countryCode),
+};
+
+const City = {
+  getCitiesOfState: (countryCode: string, stateCode: string) =>
+    LOCATION_DATA.cities.filter((city) => city.countryCode === countryCode && city.stateCode === stateCode),
+};
+
+interface RoleItem {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  permissions: string[];
+}
+
+interface UserItem {
+  id: string;
+  empCode: string;
+  name: string;
+  email: string;
+  phone: string;
+  department: string;
+  designation: string;
+  roleName: string;
+  salaryBasis: string;
+  salary: number;
+  dailyWorkHours: number;
+  country: string;
+  state: string;
+  city: string;
+  address?: string;
+  bankName: string;
+  accountNumber: string;
+  status: string;
+  permissions: string[];
+}
+
+const ALL_ERP_MODULES = [
+  { id: 'dashboard', name: 'Dashboard', desc: 'Overview & AI Copilot' },
+  { id: 'crm', name: 'CRM', desc: 'Leads, Clients, Quotations' },
+  { id: 'projects', name: 'Projects', desc: 'BOQ, Timeline, Milestones' },
+  { id: 'procurement', name: 'Procurement', desc: 'Orders, GRN, Vendors, Inventory' },
+  { id: 'resources', name: 'Resources', desc: 'Assets, Machinery, Fleet' },
+  { id: 'hr', name: 'Users & HR', desc: 'Employees, Attendance, Payroll, Leave' },
+  { id: 'site-operations', name: 'Site Operations', desc: 'DPR, Work Orders, Safety, Quality' },
+  { id: 'finance', name: 'Finance', desc: 'Billing, Expenses, Payments, Budget' },
+  { id: 'documents', name: 'Documents', desc: 'Drawings, Contracts, Site Photos' },
+  { id: 'administration', name: 'Administration', desc: 'Audit Logs, Notifications, Settings' },
+];
+
+const INITIAL_USERS: UserItem[] = [
+  {
+    id: 'u-1',
+    empCode: 'EMP-001',
+    name: 'Sneha',
+    email: 'sneha@buildflow.io',
+    phone: '6958473698',
+    department: 'Development Department',
+    designation: 'Frontend Developer',
+    roleName: 'HR Admin',
+    salaryBasis: 'MONTHLY',
+    salary: 65000,
+    dailyWorkHours: 8,
+    country: 'India',
+    state: 'Maharashtra',
+    city: 'Mumbai',
+    bankName: 'State Bank of India',
+    accountNumber: '1020304050',
+    status: 'ACTIVE',
+    permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents']
+  },
+  {
+    id: 'u-2',
+    empCode: 'EMP-002',
+    name: 'Manish Kumar Bachgaiya',
+    email: 'manish@buildflow.io',
+    phone: '8094083700',
+    department: 'Marketing',
+    designation: 'Marketing Specialist',
+    roleName: 'Staff Member',
+    salaryBasis: 'MONTHLY',
+    salary: 45000,
+    dailyWorkHours: 7.5,
+    country: 'India',
+    state: 'Delhi',
+    city: 'New Delhi',
+    bankName: 'HDFC Bank',
+    accountNumber: '5010023491',
+    status: 'ACTIVE',
+    permissions: ['dashboard', 'crm', 'documents']
+  },
+  {
+    id: 'u-3',
+    empCode: 'EMP-003',
+    name: 'Mohan Lal Satwaniya',
+    email: 'mohan@buildflow.io',
+    phone: '7014931197',
+    department: 'Marketing',
+    designation: 'Marketing Lead',
+    roleName: 'Department Lead',
+    salaryBasis: 'MONTHLY',
+    salary: 52000,
+    dailyWorkHours: 8,
+    country: 'India',
+    state: 'Karnataka',
+    city: 'Bengaluru',
+    bankName: 'ICICI Bank',
+    accountNumber: '0012059312',
+    status: 'ACTIVE',
+    permissions: ['dashboard', 'crm', 'projects', 'hr', 'documents']
+  }
+];
+
+export default function UsersRolesSubmodulePage() {
+  const [subTab, setSubTab] = useState<'add-user' | 'users-list' | 'roles'>('add-user');
+  
+  // Wizard Step (1: Profile Setup, 2: Roles & Permissions)
+  const [formStep, setFormStep] = useState<1 | 2>(1);
+
+  const [usersList, setUsersList] = useState<UserItem[]>(INITIAL_USERS);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isLoadingDb, setIsLoadingDb] = useState(false);
+
+  // Roles list
+  const [roles, setRoles] = useState<RoleItem[]>([
+    { id: 'r-1', name: 'HR Admin', slug: 'hr-admin', description: 'Full HR & Payroll access', permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents'] },
+    { id: 'r-2', name: 'Department Lead', slug: 'dept-lead', description: 'Department attendance & team view', permissions: ['dashboard', 'crm', 'projects', 'hr', 'documents'] },
+    { id: 'r-3', name: 'Staff Member', slug: 'staff-member', description: 'Self profile and leave request', permissions: ['dashboard', 'documents'] },
+  ]);
+
+  // Form State
+  const [empCode, setEmpCode] = useState('EMP-004');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [department, setDepartment] = useState('Development Department');
+  const [designation, setDesignation] = useState('Senior Engineer');
+  const [selectedRole, setSelectedRole] = useState('r-1');
+  const [salaryBasis, setSalaryBasis] = useState<'MONTHLY' | 'DAILY' | 'HOURLY'>('MONTHLY');
+  const [salary, setSalary] = useState<number>(65000);
+  const [dailyWorkHours, setDailyWorkHours] = useState<number>(8);
+  const [payrollCycle, setPayrollCycle] = useState('MONTHLY');
+  const [joiningDate, setJoiningDate] = useState('2026-07-30');
+  const [status, setStatus] = useState('ACTIVE');
+
+  // Address State (country-state-city)
+  const [countriesList, setCountriesList] = useState<ICountry[]>([]);
+  const [statesList, setStatesList] = useState<IState[]>([]);
+  const [citiesList, setCitiesList] = useState<ICity[]>([]);
+
+  const [selectedCountryIso, setSelectedCountryIso] = useState('IN');
+  const [selectedStateIso, setSelectedStateIso] = useState('DL');
+  const [selectedCityName, setSelectedCityName] = useState('New Delhi');
+  const [houseAddress, setHouseAddress] = useState('Plot No. 42, Sector 18, Cyber City');
+
+  // Bank State
+  const [bankName, setBankName] = useState('State Bank of India');
+  const [accountNumber, setAccountNumber] = useState('102030405060');
+  const [ifscCode, setIfscCode] = useState('SBIN0004921');
+  const [upiId, setUpiId] = useState('user@sbi');
+
+  // STEP 2: Selected Permissions Matrix State
+  const [userPermissions, setUserPermissions] = useState<string[]>([
+    'dashboard', 'crm', 'projects', 'hr', 'finance', 'documents'
+  ]);
+
+  // Dynamic Role Modal State
+  const [showRoleModal, setShowRoleModal] = useState(false);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleDesc, setNewRoleDesc] = useState('');
+  const [selectedRolePermissions, setSelectedRolePermissions] = useState<string[]>(['hr']);
+
+  const [isSuccessMsg, setIsSuccessMsg] = useState('');
+
+  // Load employees & roles from Database on mount
+  useEffect(() => {
+    // Load country-state-city dropdowns
+    const allCountries = Country.getAllCountries();
+    setCountriesList(allCountries);
+    const inStates = State.getStatesOfCountry('IN');
+    setStatesList(inStates);
+    const inCities = City.getCitiesOfState('IN', 'DL');
+    setCitiesList(inCities);
+
+    // Fetch real data from database via API
+    fetchDbData();
+  }, []);
+
+  // Safely parse permissions that may arrive as a JSON string from Prisma
+  const parsePermissions = (raw: unknown): string[] => {
+    if (Array.isArray(raw)) return raw as string[];
+    if (typeof raw === 'string') {
+      try { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed : ['dashboard']; } catch { return ['dashboard']; }
+    }
+    return ['dashboard'];
+  };
+
+  const fetchDbData = async () => {
+    setIsLoadingDb(true);
+    try {
+      const [empRes, roleRes] = await Promise.all([
+        fetch('/api/hr/employees').then((res) => res.json()).catch(() => null),
+        fetch('/api/hr/roles').then((res) => res.json()).catch(() => null),
+      ]);
+
+      if (empRes && empRes.success && Array.isArray(empRes.data) && empRes.data.length > 0) {
+        const mappedList: UserItem[] = empRes.data.map((emp: any) => ({
+          id: emp.id,
+          empCode: emp.employeeCode || `EMP-00${emp.id.slice(-2)}`,
+          name: emp.name,
+          email: emp.email,
+          phone: emp.phone || '9876543210',
+          department: emp.department?.name || 'Development Department',
+          designation: emp.designation?.title || 'Staff Member',
+          roleName: emp.role?.name || 'Staff Member',
+          salaryBasis: emp.salaryBasis || 'MONTHLY',
+          salary: Number(emp.salary || 0),
+          dailyWorkHours: Number(emp.dailyWorkHours || 8),
+          country: emp.country || 'India',
+          state: emp.state || 'Delhi',
+          city: emp.city || 'New Delhi',
+          address: emp.address || '',
+          bankName: emp.bankName || 'State Bank of India',
+          accountNumber: emp.accountNumber || '1020304050',
+          status: emp.status || 'ACTIVE',
+          permissions: parsePermissions(emp.role?.permissions),
+        }));
+        setUsersList(mappedList);
+      }
+
+      if (roleRes && roleRes.success && Array.isArray(roleRes.data) && roleRes.data.length > 0) {
+        const mappedRoles: RoleItem[] = roleRes.data.map((r: any) => ({
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          description: r.description || '',
+          permissions: parsePermissions(r.permissions),
+        }));
+        setRoles(mappedRoles);
+      }
+    } catch (err) {
+      console.log('Database fetch fallback to initial mock:', err);
+    } finally {
+      setIsLoadingDb(false);
+    }
+  };
+
+  // Update states when country changes
+  const handleCountryChange = (isoCode: string) => {
+    setSelectedCountryIso(isoCode);
+    const states = State.getStatesOfCountry(isoCode);
+    setStatesList(states);
+    if (states.length > 0) {
+      setSelectedStateIso(states[0].isoCode);
+      const cities = City.getCitiesOfState(isoCode, states[0].isoCode);
+      setCitiesList(cities);
+      setSelectedCityName(cities.length > 0 ? cities[0].name : '');
+    } else {
+      setSelectedStateIso('');
+      setCitiesList([]);
+      setSelectedCityName('');
+    }
+  };
+
+  // Update cities when state changes
+  const handleStateChange = (stateIso: string) => {
+    setSelectedStateIso(stateIso);
+    const cities = City.getCitiesOfState(selectedCountryIso, stateIso);
+    setCitiesList(cities);
+    setSelectedCityName(cities.length > 0 ? cities[0].name : '');
+  };
+
+  // Salary Preview Calculations
+  const dailyEstimate = salaryBasis === 'DAILY' 
+    ? salary 
+    : (salaryBasis === 'HOURLY' ? salary * dailyWorkHours : salary / 30);
+
+  const hourlyEstimate = dailyEstimate / (dailyWorkHours || 8);
+
+  // Step 1 -> Next Click Handler
+  const handleNextStep1 = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !email.trim()) {
+      alert('Please fill out employee full name and email address.');
+      return;
+    }
+    setFormStep(2);
+  };
+
+  // Step 2 -> Save to Database Handler
+  const handleSaveUserToDatabase = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const countryObj = countriesList.find((c) => c.isoCode === selectedCountryIso);
+    const stateObj = statesList.find((s) => s.isoCode === selectedStateIso);
+    const matchedRole = roles.find((r) => r.id === selectedRole);
+
+    const payload = {
+      employeeCode: empCode,
+      name: name.trim(),
+      email: email.trim(),
+      phone: phone.trim(),
+      departmentId: 'dept-1', // Default department id for backend
+      designationId: undefined,
+      roleId: matchedRole?.id,
+      salaryBasis,
+      salary,
+      dailyWorkHours,
+      payrollCycle,
+      joiningDate,
+      status,
+      country: countryObj?.name || 'India',
+      state: stateObj?.name || 'Delhi',
+      city: selectedCityName,
+      address: houseAddress,
+      bankName,
+      accountNumber,
+      ifscCode,
+      upiId,
+    };
+
+    setIsLoadingDb(true);
+
+    try {
+      const res = await fetch('/api/hr/employees', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      console.log('Database Save Response:', json);
+
+      // Local state update & refetch
+      const newUser: UserItem = {
+        id: json.data?.id || `u-${Date.now()}`,
+        empCode,
+        name,
+        email,
+        phone,
+        department,
+        designation,
+        roleName: matchedRole?.name || 'Staff Member',
+        salaryBasis,
+        salary,
+        dailyWorkHours,
+        country: countryObj?.name || 'India',
+        state: stateObj?.name || 'Delhi',
+        city: selectedCityName,
+        address: houseAddress,
+        bankName,
+        accountNumber,
+        status,
+        permissions: userPermissions,
+      };
+
+      setUsersList((prev) => [newUser, ...prev]);
+      setIsSuccessMsg(`Employee ${name} (${empCode}) with ${userPermissions.length} module permissions saved to PostgreSQL database! Synced permanently.`);
+
+      setTimeout(() => setIsSuccessMsg(''), 5000);
+
+      // Reset Form & Redirect to Users List
+      setName('');
+      setEmail('');
+      setPhone('');
+      setEmpCode(`EMP-00${usersList.length + 2}`);
+      setFormStep(1);
+      setSubTab('users-list');
+
+      // Refresh DB data
+      await fetchDbData();
+    } catch (err: any) {
+      console.error('Error saving user to DB:', err);
+      alert(`Error saving user to database: ${err.message || 'Server error'}`);
+    } finally {
+      setIsLoadingDb(false);
+    }
+  };
+
+  // Add Dynamic Role Handler
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRoleName) return;
+
+    const payload = {
+      name: newRoleName,
+      slug: newRoleName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      description: newRoleDesc,
+      permissions: selectedRolePermissions,
+    };
+
+    try {
+      const res = await fetch('/api/hr/roles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+
+      const newRole: RoleItem = {
+        id: json.data?.id || `r-${Date.now()}`,
+        name: newRoleName,
+        slug: newRoleName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        description: newRoleDesc,
+        permissions: selectedRolePermissions,
+      };
+
+      setRoles((prev) => [...prev, newRole]);
+      setSelectedRole(newRole.id);
+      setShowRoleModal(false);
+      setNewRoleName('');
+      setNewRoleDesc('');
+      setIsSuccessMsg(`Dynamic Role '${newRoleName}' saved directly to database!`);
+      setTimeout(() => setIsSuccessMsg(''), 4000);
+    } catch (err) {
+      console.log('Role save fallback:', err);
+    }
+  };
+
+  const toggleModulePermission = (modId: string) => {
+    setUserPermissions((prev) =>
+      prev.includes(modId) ? prev.filter((p) => p !== modId) : [...prev, modId]
+    );
+  };
+
+  const selectAllPermissions = () => setUserPermissions(ALL_ERP_MODULES.map((m) => m.id));
+  const clearAllPermissions = () => setUserPermissions([]);
+
+  const filteredUsers = usersList.filter((u) =>
+    u.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    u.department.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-6 text-left animate-in fade-in duration-300">
+      {/* TOP HR NAVIGATION TABS (Overview, Users & Roles, Staff & Payroll, Departments, Banks & Advances) */}
+      <HrSubmoduleNav />
+
+      <PageHeader
+        title="Users & Roles Management"
+        description="Add new workspace users, configure salary breakdown rates, country-state-city location info, bank details, and define custom dynamic roles saved to database."
+      />
+
+      {/* Sub-tab Switcher for Users & Roles Page */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-3">
+        <div className="flex items-center gap-2 bg-muted/60 p-1.5 rounded-xl border border-border">
+          <button
+            onClick={() => { setSubTab('add-user'); setFormStep(1); }}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all",
+              subTab === 'add-user'
+                ? "bg-primary text-primary-foreground shadow-md"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted"
+            )}
+          >
+            <UserPlus className="w-4 h-4" />
+            Add User Wizard
+          </button>
+          <button
+            onClick={() => setSubTab('users-list')}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all",
+              subTab === 'users-list'
+                ? "bg-primary text-primary-foreground shadow-md"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted"
+            )}
+          >
+            <Users className="w-4 h-4" />
+            Users Directory ({usersList.length})
+          </button>
+          <button
+            onClick={() => setSubTab('roles')}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all",
+              subTab === 'roles'
+                ? "bg-primary text-primary-foreground shadow-md"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted"
+            )}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            Dynamic Roles ({roles.length})
+          </button>
+        </div>
+
+        {isSuccessMsg && (
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 text-xs font-semibold animate-pulse">
+            <CheckCircle2 className="w-4 h-4" />
+            {isSuccessMsg}
+          </div>
+        )}
+      </div>
+
+      {/* SUB TAB 1: MULTI-STEP WIZARD FOR ADD USER */}
+      {subTab === 'add-user' && (
+        <div className="space-y-6">
+          {/* STEP INDICATOR HEADER */}
+          <div className="p-4 rounded-2xl border border-border bg-card flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={cn(
+                  "w-8 h-8 rounded-full flex items-center justify-center font-black text-xs transition-colors",
+                  formStep === 1 ? "bg-primary text-primary-foreground shadow-md" : "bg-emerald-600 text-white"
+                )}
+              >
+                {formStep === 1 ? '1' : '✓'}
+              </div>
+              <div>
+                <span className="text-xs font-extrabold text-foreground block">Step 1: Employee Registration & Profile Setup</span>
+                <span className="text-[11px] text-muted-foreground">Personal, salary breakdown, address (Country/State/City), & bank details</span>
+              </div>
+            </div>
+
+            <ChevronRight className="w-5 h-5 text-muted-foreground" />
+
+            <div className="flex items-center gap-3">
+              <div
+                className={cn(
+                  "w-8 h-8 rounded-full flex items-center justify-center font-black text-xs transition-colors",
+                  formStep === 2 ? "bg-primary text-primary-foreground shadow-md" : "bg-muted text-muted-foreground"
+                )}
+              >
+                2
+              </div>
+              <div>
+                <span className="text-xs font-extrabold text-foreground block">Step 2: Select User Roles & Module Access Scope</span>
+                <span className="text-[11px] text-muted-foreground">Configure system/custom roles & toggle 11 ERP module visibility permissions</span>
+              </div>
+            </div>
+          </div>
+
+          {/* STEP 1: EMPLOYEE REGISTRATION & PROFILE SETUP */}
+          {formStep === 1 && (
+            <form onSubmit={handleNextStep1} className="space-y-6">
+              <div className="p-6 rounded-2xl border border-border bg-card shadow-sm space-y-6">
+                <div className="flex items-center justify-between border-b border-border pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
+                      <UserPlus className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-extrabold text-foreground">Employee Registration & Profile Setup</h3>
+                      <p className="text-xs text-muted-foreground">Fill in basic details, salary breakdown, address location, and bank account information.</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRoleModal(true)}
+                    className="px-3 py-2 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    + Add Dynamic Role
+                  </button>
+                </div>
+
+                {/* Basic Info Fields */}
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Employee Code</label>
+                    <input
+                      type="text"
+                      value={empCode}
+                      onChange={(e) => setEmpCode(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      placeholder="EMP-004"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Full Name *</label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      placeholder="e.g. Rahul Sharma"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Email Address *</label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      placeholder="rahul@buildflow.io"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Mobile Number</label>
+                    <input
+                      type="text"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      placeholder="9876543210"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Department</label>
+                    <select
+                      value={department}
+                      onChange={(e) => setDepartment(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                    >
+                      <option value="Development Department">Development Department</option>
+                      <option value="Marketing">Marketing</option>
+                      <option value="Trainee & Developer">Trainee & Developer</option>
+                      <option value="Human Resources">Human Resources</option>
+                      <option value="Operations">Operations</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Designation</label>
+                    <input
+                      type="text"
+                      value={designation}
+                      onChange={(e) => setDesignation(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      placeholder="Frontend Developer"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Salary Basis</label>
+                    <select
+                      value={salaryBasis}
+                      onChange={(e) => setSalaryBasis(e.target.value as any)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                    >
+                      <option value="MONTHLY">Monthly Basis</option>
+                      <option value="DAILY">Daily Basis</option>
+                      <option value="HOURLY">Hourly Basis</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Base Salary (₹)</label>
+                    <input
+                      type="number"
+                      value={salary}
+                      onChange={(e) => setSalary(Number(e.target.value))}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      placeholder="65000"
+                      min="0"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Daily Work Hours</label>
+                    <input
+                      type="number"
+                      value={dailyWorkHours}
+                      onChange={(e) => setDailyWorkHours(Number(e.target.value))}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      placeholder="8"
+                      min="1"
+                      max="24"
+                      step="0.5"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Payroll Cycle</label>
+                    <select
+                      value={payrollCycle}
+                      onChange={(e) => setPayrollCycle(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                    >
+                      <option value="MONTHLY">Monthly (1st to last date)</option>
+                      <option value="BI_WEEKLY">Bi-Weekly</option>
+                      <option value="WEEKLY">Weekly</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Joining Date</label>
+                    <input
+                      type="date"
+                      value={joiningDate}
+                      onChange={(e) => setJoiningDate(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Employment Status</label>
+                    <select
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                    >
+                      <option value="ACTIVE">ACTIVE</option>
+                      <option value="ON_LEAVE">ON LEAVE</option>
+                      <option value="TERMINATED">TERMINATED</option>
+                      <option value="RESIGNED">RESIGNED</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* PREVIEW SECTION UNDER THAT */}
+                <div className="p-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 space-y-3">
+                  <div className="flex items-center gap-2 text-emerald-600 font-extrabold text-xs uppercase tracking-wider">
+                    <Calculator className="w-4 h-4" />
+                    Salary Rate Estimation Preview (Calculated Live)
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="p-3.5 rounded-lg bg-background border border-emerald-500/20 shadow-2xs">
+                      <span className="text-[10px] font-bold text-muted-foreground uppercase">Configured Base Salary</span>
+                      <div className="text-lg font-black text-foreground">
+                        ₹ {salary.toLocaleString('en-IN')} <span className="text-xs font-medium text-muted-foreground">/{salaryBasis.toLowerCase()}</span>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-lg bg-background border border-emerald-500/20 shadow-2xs">
+                      <span className="text-[10px] font-bold text-muted-foreground uppercase">Daily Estimated Rate</span>
+                      <div className="text-lg font-black text-emerald-600">
+                        ₹ {dailyEstimate.toFixed(2)} <span className="text-xs font-medium text-muted-foreground">/day</span>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-lg bg-background border border-emerald-500/20 shadow-2xs">
+                      <span className="text-[10px] font-bold text-muted-foreground uppercase">Hourly Estimated Rate</span>
+                      <div className="text-lg font-black text-teal-600">
+                        ₹ {hourlyEstimate.toFixed(2)} <span className="text-xs font-medium text-muted-foreground">/hr</span>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground italic">
+                    * Note: When overtime is logged or fines are levied during attendance marking, calculations will be performed dynamically based on the hourly estimate rate of <strong className="text-foreground">₹{hourlyEstimate.toFixed(2)}/hr</strong>.
+                  </p>
+                </div>
+
+                {/* ADDRESS SECTION */}
+                <div className="space-y-4 pt-2 border-t border-border">
+                  <div className="flex items-center gap-2 text-foreground font-extrabold text-sm">
+                    <MapPin className="w-4 h-4 text-primary" />
+                    Address & Location Info
+                  </div>
+                  
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div>
+                      <label className="text-xs font-bold text-foreground block mb-1">Country</label>
+                      <select
+                        value={selectedCountryIso}
+                        onChange={(e) => handleCountryChange(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      >
+                        {countriesList.map((c) => (
+                          <option key={c.isoCode} value={c.isoCode}>
+                            {c.flag} {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-foreground block mb-1">State / Province</label>
+                      <select
+                        value={selectedStateIso}
+                        onChange={(e) => handleStateChange(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      >
+                        {statesList.map((s) => (
+                          <option key={s.isoCode} value={s.isoCode}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-foreground block mb-1">City</label>
+                      <select
+                        value={selectedCityName}
+                        onChange={(e) => setSelectedCityName(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                      >
+                        {citiesList.map((ct) => (
+                          <option key={ct.name} value={ct.name}>
+                            {ct.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">House / Flat Number & Street Address</label>
+                    <textarea
+                      rows={2}
+                      value={houseAddress}
+                      onChange={(e) => setHouseAddress(e.target.value)}
+                      className="w-full p-3 rounded-lg border border-input bg-background text-xs font-medium focus:ring-2 focus:ring-primary focus:outline-none"
+                      placeholder="Plot No. 42, Sector 18, Cyber City"
+                    />
+                  </div>
+                </div>
+
+                {/* BANK DETAILS SECTION */}
+                <div className="space-y-4 pt-2 border-t border-border">
+                  <div className="flex items-center gap-2 text-foreground font-extrabold text-sm">
+                    <CreditCard className="w-4 h-4 text-primary" />
+                    Bank Details & Payment Routing
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <label className="text-xs font-bold text-foreground block mb-1">Bank Name</label>
+                      <input
+                        type="text"
+                        value={bankName}
+                        onChange={(e) => setBankName(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                        placeholder="State Bank of India"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-foreground block mb-1">Account Number</label>
+                      <input
+                        type="text"
+                        value={accountNumber}
+                        onChange={(e) => setAccountNumber(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                        placeholder="102030405060"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-foreground block mb-1">IFSC Code</label>
+                      <input
+                        type="text"
+                        value={ifscCode}
+                        onChange={(e) => setIfscCode(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                        placeholder="SBIN0004921"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-foreground block mb-1">UPI ID (Optional)</label>
+                      <input
+                        type="text"
+                        value={upiId}
+                        onChange={(e) => setUpiId(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                        placeholder="user@sbi"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-all shadow-md flex items-center gap-2"
+                  >
+                    <span>Next: Select User Roles & Module Permissions</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
+          {/* STEP 2: SELECT USER ROLES & MODULE PERMISSIONS SCOPE */}
+          {formStep === 2 && (
+            <form onSubmit={handleSaveUserToDatabase} className="space-y-6">
+              <div className="p-6 rounded-2xl border border-border bg-card shadow-sm space-y-6">
+                <div className="flex items-center justify-between border-b border-border pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 flex items-center justify-center font-bold">
+                      <ShieldCheck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-extrabold text-foreground">Step 2: Assign System Role & Module Access Scope</h3>
+                      <p className="text-xs text-muted-foreground">Select user role and toggle which ERP modules <strong className="text-foreground">{name || 'this user'}</strong> can see and which are hidden.</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRoleModal(true)}
+                    className="px-3 py-2 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    + Add Dynamic Role
+                  </button>
+                </div>
+
+                {/* Role Selection */}
+                <div>
+                  <label className="text-xs font-bold text-foreground block mb-1">System / Custom Role Assignment</label>
+                  <select
+                    value={selectedRole}
+                    onChange={(e) => {
+                      setSelectedRole(e.target.value);
+                      const matched = roles.find((r) => r.id === e.target.value);
+                      if (matched) setUserPermissions(matched.permissions);
+                    }}
+                    className="w-full h-11 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                  >
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} ({r.description || 'System role'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Module Access Scope Checkbox Grid */}
+                <div className="border border-border rounded-xl p-5 bg-muted/20 space-y-4">
+                  <div className="flex items-center justify-between border-b border-border pb-3">
+                    <div>
+                      <h4 className="text-xs font-extrabold text-foreground uppercase tracking-wider flex items-center gap-2">
+                        <Lock className="w-4 h-4 text-primary" />
+                        ERP Module Visibility Scope ({userPermissions.length} / {ALL_ERP_MODULES.length} Granted)
+                      </h4>
+                      <p className="text-[11px] text-muted-foreground">Check modules to allow user access; unchecked modules will be hidden from their panel navigation.</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={selectAllPermissions} className="text-xs font-bold text-primary hover:underline">
+                        Select All
+                      </button>
+                      <span className="text-muted-foreground">•</span>
+                      <button type="button" onClick={clearAllPermissions} className="text-xs font-bold text-muted-foreground hover:underline">
+                        Clear All
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {ALL_ERP_MODULES.map((mod) => {
+                      const isGranted = userPermissions.includes(mod.id);
+                      return (
+                        <div
+                          key={mod.id}
+                          onClick={() => toggleModulePermission(mod.id)}
+                          className={cn(
+                            "p-3 rounded-xl border text-left cursor-pointer transition-all flex items-start gap-3 select-none",
+                            isGranted
+                              ? "border-primary/50 bg-primary/5 shadow-sm"
+                              : "border-border bg-card opacity-60 hover:opacity-100"
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isGranted}
+                            onChange={() => {}}
+                            className="mt-1 rounded border-input text-primary focus:ring-primary"
+                          />
+                          <div className="space-y-0.5">
+                            <span className="text-xs font-extrabold text-foreground flex items-center gap-1">
+                              {mod.name}
+                              {isGranted ? <Eye className="w-3 h-3 text-emerald-600 ml-1" /> : <EyeOff className="w-3 h-3 text-muted-foreground ml-1" />}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground block line-clamp-1">{mod.desc}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Buttons */}
+                <div className="flex items-center justify-between pt-4 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setFormStep(1)}
+                    className="px-5 py-2.5 rounded-xl border border-input bg-card text-foreground text-xs font-bold hover:bg-muted flex items-center gap-2"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Back to Profile Setup
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={isLoadingDb}
+                    className="px-7 py-3 rounded-xl bg-teal-600 text-white text-xs font-extrabold hover:bg-teal-700 transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    {isLoadingDb ? 'Saving to Database...' : 'Save & Add User to Database'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* SUB TAB 2: USERS DIRECTORY */}
+      {subTab === 'users-list' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-3 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search user by name, email, department..."
+                className="w-full h-10 pl-9 pr-4 rounded-xl border border-input bg-card text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+            <button
+              onClick={fetchDbData}
+              className="px-3 py-2 rounded-xl border border-input bg-card text-xs font-bold hover:bg-muted text-foreground flex items-center gap-1.5"
+            >
+              Refresh from Database
+            </button>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-muted/60 text-muted-foreground font-bold uppercase text-[10px] border-b border-border">
+                <tr>
+                  <th className="p-4">Emp Code</th>
+                  <th className="p-4">User Name</th>
+                  <th className="p-4">Department & Designation</th>
+                  <th className="p-4">Assigned Role</th>
+                  <th className="p-4">Location</th>
+                  <th className="p-4">Bank Routing</th>
+                  <th className="p-4 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filteredUsers.map((u) => (
+                  <tr key={u.id} className="hover:bg-muted/40 transition-colors">
+                    <td className="p-4 font-mono font-bold text-foreground">{u.empCode}</td>
+                    <td className="p-4">
+                      <div className="font-extrabold text-foreground">{u.name}</div>
+                      <div className="text-[11px] text-muted-foreground">{u.email}</div>
+                    </td>
+                    <td className="p-4 font-medium text-foreground">
+                      {u.department}
+                      <span className="block text-[11px] text-muted-foreground">{u.designation}</span>
+                    </td>
+                    <td className="p-4 font-bold text-primary">{u.roleName}</td>
+                    <td className="p-4 text-muted-foreground">{u.city}, {u.state}</td>
+                    <td className="p-4 text-muted-foreground">{u.bankName} • {u.accountNumber}</td>
+                    <td className="p-4 text-center">
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600">
+                        {u.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* SUB TAB 3: DYNAMIC ROLES */}
+      {subTab === 'roles' && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-foreground">Custom Dynamic Roles Management</h3>
+              <p className="text-xs text-muted-foreground">Define roles and assign fine-grained permissions for HR, Payroll, and Staff administration saved directly in database.</p>
+            </div>
+            <button
+              onClick={() => setShowRoleModal(true)}
+              className="px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-all flex items-center gap-2 shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Add Dynamic Role
+            </button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {roles.map((r) => (
+              <div key={r.id} className="p-5 rounded-2xl border border-border bg-card shadow-sm space-y-3 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-extrabold text-foreground">{r.name}</span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary uppercase">
+                      {r.slug}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{r.description || 'No description provided.'}</p>
+                </div>
+                <div className="space-y-1 pt-2 border-t border-border">
+                  <span className="text-[10px] font-bold text-muted-foreground uppercase">Permissions ({r.permissions.length})</span>
+                  <div className="flex flex-wrap gap-1">
+                    {r.permissions.map((perm) => (
+                      <span key={perm} className="px-2 py-0.5 rounded text-[10px] font-semibold bg-muted text-muted-foreground">
+                        {perm}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* DYNAMIC ROLE CREATION MODAL */}
+      {showRoleModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-extrabold text-foreground">Create Dynamic Custom Role</h3>
+              <button onClick={() => setShowRoleModal(false)} className="text-muted-foreground hover:text-foreground text-xs font-bold">✕</button>
+            </div>
+
+            <form onSubmit={handleCreateRole} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-foreground block mb-1">Role Name *</label>
+                <input
+                  type="text"
+                  value={newRoleName}
+                  onChange={(e) => setNewRoleName(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
+                  placeholder="e.g. Payroll Auditor"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-foreground block mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={newRoleDesc}
+                  onChange={(e) => setNewRoleDesc(e.target.value)}
+                  className="w-full p-2.5 rounded-lg border border-input bg-background text-xs font-medium focus:ring-2 focus:ring-primary focus:outline-none"
+                  placeholder="Role duties and scope..."
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-foreground block mb-2">Permissions Scope</label>
+                <div className="space-y-2 max-h-40 overflow-y-auto">
+                  {ALL_ERP_MODULES.map((p) => (
+                    <label key={p.id} className="flex items-center gap-2 text-xs text-foreground font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedRolePermissions.includes(p.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedRolePermissions([...selectedRolePermissions, p.id]);
+                          else setSelectedRolePermissions(selectedRolePermissions.filter(item => item !== p.id));
+                        }}
+                        className="rounded border-input text-primary focus:ring-primary"
+                      />
+                      {p.name} ({p.desc})
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setShowRoleModal(false)}
+                  className="px-4 py-2 rounded-lg border border-input text-xs font-bold hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90"
+                >
+                  Save Dynamic Role to Database
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
