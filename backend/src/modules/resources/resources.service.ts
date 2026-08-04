@@ -110,12 +110,12 @@ export class ResourcesService {
         tenantId,
         assetId,
         licensePlate: data.licensePlate,
-        gpsCoordinates: data.gpsCoordinates || '-33.8688° S, 151.2093° E',
-        driverName: data.driverName || 'Unassigned',
+        gpsCoordinates: data.gpsCoordinates || undefined,
+        driverName: data.driverName || undefined,
         insurancePolicy: data.insurancePolicy,
         insuranceExpiry: data.insuranceExpiry ? new Date(data.insuranceExpiry) : undefined,
         odometerKm: data.odometerKm ?? 0,
-        nextServiceKm: data.nextServiceKm ?? 10000,
+        nextServiceKm: data.nextServiceKm,
       },
       include: { asset: true },
     });
@@ -184,7 +184,7 @@ export class ResourcesService {
       data: {
         tenantId,
         assetId,
-        operatorName: data.operatorName || 'Unassigned',
+        operatorName: data.operatorName || undefined,
         runningHours: data.runningHours ?? 0,
         fuelLevelPercent: data.fuelLevelPercent ?? 100,
         lastServiceDate: data.lastServiceDate ? new Date(data.lastServiceDate) : undefined,
@@ -255,6 +255,7 @@ export class ResourcesService {
       throw new AppError('CONFLICT', 'Asset already has an active or scheduled allocation in this date range', 409);
     }
 
+    const status = startDate.getTime() > Date.now() ? 'SCHEDULED' : 'ACTIVE';
     const allocation = await prisma.resourceAllocation.create({
       data: {
         tenantId,
@@ -264,15 +265,15 @@ export class ResourcesService {
         startDate,
         endDate: endDate || undefined,
         notes: data.notes,
-        status: 'ACTIVE',
+        status,
       },
       include: { asset: true, project: true },
     });
 
-    // Update asset status to IN_USE
+    // Only active allocations consume an asset immediately.
     await prisma.corporateAsset.update({
       where: { id: data.assetId },
-      data: { status: 'IN_USE' },
+      data: { status: status === 'ACTIVE' ? 'IN_USE' : 'AVAILABLE' },
     });
 
     return allocation;
@@ -292,10 +293,15 @@ export class ResourcesService {
       include: { asset: true, project: true },
     });
 
-    if (data.status === 'COMPLETED' || data.status === 'CANCELLED') {
+    if (data.status === 'COMPLETED' || data.status === 'CANCELLED' || data.status === 'SCHEDULED') {
       await prisma.corporateAsset.update({
         where: { id: alloc.assetId },
         data: { status: 'AVAILABLE' },
+      });
+    } else if (data.status === 'ACTIVE') {
+      await prisma.corporateAsset.update({
+        where: { id: alloc.assetId },
+        data: { status: 'IN_USE' },
       });
     }
 
@@ -337,6 +343,12 @@ export class ResourcesService {
     });
   }
 
+  static async deleteFuelLog(tenantId: string, id: string) {
+    const log = await prisma.fuelLog.findFirst({ where: { id, tenantId } });
+    if (!log) throw new AppError('NOT_FOUND', 'Fuel log not found', 404);
+    return prisma.fuelLog.delete({ where: { id } });
+  }
+
   // ─── WORK ORDERS (MAINTENANCE) ───────────────────────────────────────────────
   static async listWorkOrders(tenantId: string) {
     return prisma.workOrder.findMany({
@@ -355,7 +367,7 @@ export class ResourcesService {
       data: {
         tenantId,
         assetId: data.assetId,
-        workOrderNumber: data.workOrderNumber,
+        workOrderNumber: data.workOrderNumber || `WO-${new Date().getUTCFullYear()}-${Date.now()}`,
         title: data.title,
         description: data.description,
         serviceType: data.serviceType || 'PREVENTIVE',

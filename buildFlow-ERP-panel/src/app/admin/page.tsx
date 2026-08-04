@@ -61,12 +61,8 @@ export default function AdminDashboard() {
   // Calculations
   const activeCompanies = companies.filter((c) => c.status === 'ACTIVE');
   
-  // Calculate MRR based on active tenant tiers
-  const mrr = activeCompanies.reduce((sum, c) => {
-    if (c.plan === 'ENTERPRISE') return sum + 2999;
-    if (c.plan === 'PRO') return sum + 1499;
-    return sum + 499; // Basic
-  }, 0);
+  // Use billing values returned by the backend when available. Do not infer prices from plan labels.
+  const mrr = activeCompanies.reduce((sum, c) => sum + Number(c.mrr || c.monthlyRevenue || c.subscription?.amount || 0), 0);
 
   const pendingEnquiriesCount = enquiries.filter((e) => e.status === 'PENDING' || e.status === 'PAID').length;
   const approvedConversions = enquiries.filter((e) => e.status === 'APPROVED').length;
@@ -79,14 +75,7 @@ export default function AdminDashboard() {
     { name: 'Basic', value: companies.filter(c => c.plan === 'BASIC' && c.status === 'ACTIVE').length, color: '#E5A93E' },
   ];
 
-  const mrrTrends = [
-    { month: 'Jan', MRR: 1500 },
-    { month: 'Feb', MRR: 2000 },
-    { month: 'Mar', MRR: 3500 },
-    { month: 'Apr', MRR: 3900 },
-    { month: 'May', MRR: 4400 },
-    { month: 'Jun', MRR: mrr || 4498 },
-  ];
+  const mrrTrends = [{ month: 'Current', MRR: mrr }];
 
   return (
     <div className="space-y-8 text-left">

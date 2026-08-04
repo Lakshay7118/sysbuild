@@ -15,10 +15,7 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
   }
 
   if (typeof window !== 'undefined' && !headers.has('x-tenant-id')) {
-    const tenantId =
-      getCurrentPathTenant() ||
-      localStorage.getItem('active_tenant_slug') ||
-      localStorage.getItem('active_tenant_id');
+    const tenantId = getCurrentPathTenant();
 
     if (tenantId) {
       headers.set('x-tenant-id', tenantId);

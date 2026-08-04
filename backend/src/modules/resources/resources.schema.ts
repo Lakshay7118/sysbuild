@@ -24,8 +24,8 @@ export const createFleetSchema = z.object({
   insurancePolicy: z.string().optional(),
   insuranceExpiry: z.string().or(z.date()).optional(),
   odometerKm: z.number().int().min(0).default(0),
-  nextServiceKm: z.number().int().min(0).default(10000),
-  acquisitionCost: z.number().positive().default(20000),
+  nextServiceKm: z.number().int().positive('Next service target must be greater than zero'),
+  acquisitionCost: z.number().positive('Acquisition cost must be greater than zero'),
 });
 
 export const updateFleetSchema = z.object({
@@ -48,7 +48,7 @@ export const createMachinerySchema = z.object({
   fuelLevelPercent: z.number().min(0).max(100).default(100),
   lastServiceDate: z.string().or(z.date()).optional(),
   nextServiceDate: z.string().or(z.date()).optional(),
-  acquisitionCost: z.number().positive().default(50000),
+  acquisitionCost: z.number().positive('Acquisition cost must be greater than zero'),
   status: z.enum(['AVAILABLE', 'IN_USE', 'MAINTENANCE', 'DISPOSED']).default('AVAILABLE'),
 });
 
@@ -68,7 +68,10 @@ export const createAllocationSchema = z.object({
   startDate: z.string().or(z.date()),
   endDate: z.string().or(z.date()).optional(),
   notes: z.string().optional(),
-});
+}).refine((data) => {
+  if (!data.endDate) return true;
+  return new Date(data.endDate).getTime() >= new Date(data.startDate).getTime();
+}, { message: 'End date must be on or after the start date', path: ['endDate'] });
 
 export const updateAllocationSchema = z.object({
   status: z.enum(['SCHEDULED', 'ACTIVE', 'COMPLETED', 'CANCELLED']).optional(),
@@ -88,7 +91,7 @@ export const createFuelLogSchema = z.object({
 
 export const createWorkOrderSchema = z.object({
   assetId: z.string().min(1, 'Asset is required'),
-  workOrderNumber: z.string().min(1, 'Work Order Number is required'),
+  workOrderNumber: z.string().min(1).optional(),
   title: z.string().min(2, 'Title is required'),
   description: z.string().optional(),
   serviceType: z.string().default('PREVENTIVE'),

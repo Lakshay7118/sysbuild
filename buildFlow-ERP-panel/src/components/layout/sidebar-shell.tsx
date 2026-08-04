@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useParams, useRouter } from 'next/navigation';
 import { useLayoutStore } from '@/store/layout.store';
-import { useErpStore } from '@/store/useErpStore';
 import { Topbar } from './topbar';
 import {
   TrendingUp,
@@ -58,9 +57,8 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const params = useParams();
-  const slug = params.orgSlug as string || 'buildco';
+  const slug = params.orgSlug as string;
   const { sidebarCollapsed, toggleSidebar } = useLayoutStore();
-  const { simulatedRole } = useErpStore();
 
   const [darkMode, setDarkMode] = useState(false);
 
@@ -203,6 +201,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       slug: 'resources',
       icon: Wrench,
       submodules: [
+        { name: 'Overview', slug: 'overview' },
         { name: 'Assets', slug: 'assets' },
         { name: 'Machinery', slug: 'machinery' },
         { name: 'Fleet', slug: 'fleet' },

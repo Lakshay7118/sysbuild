@@ -1,253 +1,85 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { Calendar, Clock, Edit2, Fuel, Plus, User, Wrench, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
-import { formatCurrency } from '@/lib/utils';
-import { 
-  Building, User, Calendar, Wrench, ShieldCheck, Clock, Gauge, Fuel, Plus, X
-} from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+type ResourceStatus = 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'DISPOSED';
 
 interface HeavyMachinery {
   id: string;
+  assetId: string;
   name: string;
+  serialNumber: string;
   runningHours: number;
-  fuelLevel: number; // %
+  fuelLevel: number;
   maintenanceDate: string;
   driver: string;
-  status: 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE';
+  status: ResourceStatus;
 }
 
+const emptyForm = { name: '', serialNumber: '', operatorName: '', runningHours: 0, fuelLevelPercent: 100, nextServiceDate: '', acquisitionCost: 0, status: 'AVAILABLE' as ResourceStatus };
+
 export default function MachineryPage() {
-  const [machineries, setMachineries] = useState<HeavyMachinery[]>([
-    { id: '1', name: 'Caterpillar 320 Excavator', runningHours: 1240, fuelLevel: 68, maintenanceDate: '2026-07-25', driver: 'James Carter', status: 'IN_USE' },
-    { id: '2', name: 'Liebherr Tower Crane L3', runningHours: 850, fuelLevel: 92, maintenanceDate: '2026-08-01', driver: 'Sarah Connor', status: 'AVAILABLE' },
-    { id: '3', name: 'Bobcat Skid Steer S450', runningHours: 420, fuelLevel: 15, maintenanceDate: '2026-07-16', driver: 'Dave Miller', status: 'MAINTENANCE' }
-  ]);
-
+  const params = useParams();
+  const router = useRouter();
+  const slug = params.orgSlug as string;
+  const [machineries, setMachineries] = useState<HeavyMachinery[]>([]);
+  const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [serialNumber, setSerialNumber] = useState('');
-  const [operatorName, setOperatorName] = useState('');
-  const [runningHours, setRunningHours] = useState(0);
-  const [fuelLevelPercent, setFuelLevelPercent] = useState(100);
-  const [nextServiceDate, setNextServiceDate] = useState('2026-08-30');
-  const [acquisitionCost, setAcquisitionCost] = useState(50000);
-  const [status, setStatus] = useState<HeavyMachinery['status']>('AVAILABLE');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState(emptyForm);
+  const [error, setError] = useState('');
 
-  const fetchMachinery = () => {
-    fetch('/api/resources/machinery')
-      .then(res => res.json())
-      .then(json => {
-        const data = json.data || json;
-        if (Array.isArray(data)) {
-          const mapped: HeavyMachinery[] = data.map((item: any) => ({
-            id: item.id,
-            name: item.asset?.name || 'Machinery',
-            runningHours: item.runningHours || 0,
-            fuelLevel: item.fuelLevelPercent || 100,
-            maintenanceDate: item.nextServiceDate ? new Date(item.nextServiceDate).toISOString().split('T')[0] : '2026-08-15',
-            driver: item.operatorName || 'Unassigned',
-            status: item.asset?.status || 'AVAILABLE',
-          }));
-          setMachineries(mapped);
-        }
-      })
-      .catch(() => {});
+  const fetchMachinery = async () => {
+    const response = await fetch('/api/resources/machinery');
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.error?.message || 'Failed to load machinery');
+    const data = Array.isArray(payload) ? payload : payload?.data || [];
+    setMachineries(data.map((item: any) => ({
+      id: item.id, assetId: item.assetId, name: item.asset?.name || 'Machinery', serialNumber: item.asset?.serialNumber || '',
+      runningHours: Number(item.runningHours || 0), fuelLevel: Number(item.fuelLevelPercent ?? 100),
+      maintenanceDate: item.nextServiceDate ? new Date(item.nextServiceDate).toISOString().split('T')[0] : '',
+      driver: item.operatorName || '', status: item.asset?.status || 'AVAILABLE',
+    })));
   };
 
   useEffect(() => {
-    fetchMachinery();
+    fetchMachinery().catch((err) => { setMachineries([]); setError(err.message || 'Failed to load machinery'); });
+    fetch('/api/members').then(res => res.json()).then(payload => {
+      const data = Array.isArray(payload) ? payload : payload?.data || [];
+      setMembers(data.map((item: any) => ({ id: item.user?.id || item.id, name: `${item.user?.firstName || item.firstName || ''} ${item.user?.lastName || item.lastName || ''}`.trim() || item.user?.email || item.email })).filter((item: { id: string; name: string }) => item.id && item.name));
+    }).catch(() => setMembers([]));
   }, []);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const newMachine: HeavyMachinery = {
-      id: `mch_${Date.now()}`,
-      name,
-      runningHours,
-      fuelLevel: fuelLevelPercent,
-      maintenanceDate: nextServiceDate,
-      driver: operatorName || 'Unassigned',
-      status,
-    };
+  const openCreate = () => { setEditingId(null); setForm(emptyForm); setError(''); setModalOpen(true); };
+  const openEdit = (machinery: HeavyMachinery) => {
+    setEditingId(machinery.id); setForm({ name: machinery.name, serialNumber: machinery.serialNumber, operatorName: machinery.driver, runningHours: machinery.runningHours, fuelLevelPercent: machinery.fuelLevel, nextServiceDate: machinery.maintenanceDate, acquisitionCost: 0, status: machinery.status }); setError(''); setModalOpen(true);
+  };
+  const updateForm = (key: keyof typeof emptyForm, value: string | number) => setForm(current => ({ ...current, [key]: value }));
 
-    try {
-      const res = await fetch('/api/resources/machinery', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          serialNumber: serialNumber || `MCH-${Date.now().toString().slice(-5)}`,
-          operatorName,
-          runningHours,
-          fuelLevelPercent,
-          nextServiceDate,
-          acquisitionCost,
-          status,
-        }),
-      });
-
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        if (res.status === 409 || json?.error?.code === 'P2002') {
-          alert(`Serial Code "${serialNumber}" already exists in the database. Please enter a unique serial code.`);
-          return;
-        }
-      }
-
-      fetchMachinery();
-    } catch (err) {
-      setMachineries([newMachine, ...machineries]);
-    }
-
-    setModalOpen(false);
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault(); setError('');
+    const body = editingId ? { operatorName: form.operatorName || undefined, runningHours: form.runningHours, fuelLevelPercent: form.fuelLevelPercent, nextServiceDate: form.nextServiceDate || undefined, status: form.status } : { ...form, acquisitionCost: form.acquisitionCost };
+    const response = await fetch(editingId ? `/api/resources/machinery/${editingId}` : '/api/resources/machinery', { method: editingId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) { setError(payload?.error?.message || 'Failed to save machinery'); return; }
+    setModalOpen(false); await fetchMachinery();
   };
 
-  const toggleStatus = async (id: string, stat: HeavyMachinery['status']) => {
-    setMachineries(prev => prev.map(m => m.id === id ? { ...m, status: stat } : m));
-    try {
-      await fetch(`/api/resources/machinery/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: stat }),
-      });
-    } catch (err) {}
+  const toggleStatus = async (id: string, status: ResourceStatus) => {
+    const response = await fetch(`/api/resources/machinery/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) { setError(payload?.error?.message || 'Failed to update machinery status'); return; }
+    await fetchMachinery();
   };
 
-  const handleMaintenanceSchedule = (id: string) => {
-    alert('Machinery maintenance schedule request dispatched successfully to site manager logs!');
-  };
-
-  return (
-    <div className="space-y-6 text-left animate-in fade-in duration-300">
-      <PageHeader
-        title="Heavy Machinery Roster"
-        description="Verify heavy machinery availability toggles, track engine running hours, fuel levels, and operators."
-        actions={
-          <button 
-            onClick={() => { setName(''); setSerialNumber(''); setOperatorName(''); setModalOpen(true); }}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Onboard Machinery</span>
-          </button>
-        }
-      />
-
-      <div className="grid gap-6 md:grid-cols-3">
-        {machineries.length === 0 && (
-          <div className="md:col-span-3 rounded-xl border border-dashed border-border bg-card p-10 text-center text-xs font-semibold text-muted-foreground">
-            No machinery found. Onboard machinery to begin availability tracking.
-          </div>
-        )}
-        {machineries.map((m) => (
-          <div key={m.id} className="p-5 rounded-xl border border-border bg-card shadow-sm flex flex-col space-y-4 hover:border-primary/20 transition-all text-left">
-            <div className="flex items-start justify-between border-b border-border pb-3">
-              <div className="space-y-1">
-                <h4 className="font-extrabold text-xs text-foreground uppercase tracking-wide">{m.name}</h4>
-                <span className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1"><User className="h-3 w-3" /> Driver: {m.driver}</span>
-              </div>
-              <span className={cn(
-                "text-[8px] font-black px-1.5 py-0.5 rounded border uppercase",
-                m.status === 'AVAILABLE' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
-                m.status === 'IN_USE' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' :
-                'bg-red-500/10 text-red-600 border-red-500/20'
-              )}>{m.status.replace('_', ' ')}</span>
-            </div>
-
-            <div className="text-xs space-y-2.5 text-muted-foreground flex-1">
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" /> Running Hours:</span>
-                <span className="font-black text-foreground">{m.runningHours.toLocaleString()} Hrs</span>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex justify-between items-center text-[10px] font-bold">
-                  <span className="flex items-center gap-1"><Fuel className="h-3.5 w-3.5" /> Fuel Level</span>
-                  <span className="text-foreground">{m.fuelLevel}%</span>
-                </div>
-                <div className="w-full bg-secondary h-1.5 rounded-full overflow-hidden">
-                  <div className={cn("h-full", m.fuelLevel < 20 ? 'bg-red-500':'bg-primary')} style={{ width: `${m.fuelLevel}%` }} />
-                </div>
-              </div>
-              <div className="flex justify-between items-center pt-2 border-t border-border/80">
-                <span>Next Service Date:</span>
-                <span className="font-semibold text-foreground flex items-center gap-1"><Calendar className="h-3.5 w-3.5" /> {m.maintenanceDate}</span>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-border/80 flex items-center justify-between gap-2 text-[10px] font-bold">
-              <select 
-                value={m.status} 
-                onChange={e => toggleStatus(m.id, e.target.value as any)}
-                className="bg-background border border-border rounded px-2.5 py-1 focus:outline-none"
-              >
-                <option value="AVAILABLE">Available</option>
-                <option value="IN_USE">In Use</option>
-                <option value="MAINTENANCE">Maintenance</option>
-              </select>
-
-              <button 
-                onClick={() => handleMaintenanceSchedule(m.id)}
-                className="px-3.5 py-1.5 rounded-lg border border-border bg-background hover:bg-secondary text-primary transition-all shadow-sm"
-              >
-                Schedule Service
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200 text-left">
-            <div className="flex items-center justify-between p-5 border-b border-border">
-              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider">Onboard Heavy Machinery</h3>
-              <button onClick={() => setModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button>
-            </div>
-            <form onSubmit={handleCreate} className="p-5 space-y-4">
-              <div>
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">Machinery Name</label>
-                <input type="text" value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Caterpillar 330 Excavator" className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Serial Code</label>
-                  <input type="text" value={serialNumber} onChange={e => setSerialNumber(e.target.value)} required placeholder="MCH-90112" className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Operator Name</label>
-                  <input type="text" value={operatorName} onChange={e => setOperatorName(e.target.value)} placeholder="Assigned driver" className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Initial Engine Hrs</label>
-                  <input type="number" value={runningHours} onChange={e => setRunningHours(Number(e.target.value))} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Fuel Level (%)</label>
-                  <input type="number" min="0" max="100" value={fuelLevelPercent} onChange={e => setFuelLevelPercent(Number(e.target.value))} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Acquisition Cost ($)</label>
-                  <input type="number" value={acquisitionCost} onChange={e => setAcquisitionCost(Number(e.target.value))} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase">Next Service Date</label>
-                  <input type="date" value={nextServiceDate} onChange={e => setNextServiceDate(e.target.value)} required className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-border">
-                <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-xs font-bold rounded-lg border border-border bg-background hover:bg-secondary">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65]">Save Machinery</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  return <div className="space-y-6 text-left">
+    <PageHeader title="Heavy Machinery Roster" description="Track machinery availability, engine hours, fuel levels, operators, and maintenance schedules." actions={<button onClick={openCreate} className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white"><Plus className="h-4 w-4" /> Onboard Machinery</button>} />
+    {error && <div className="border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600">{error}</div>}
+    <div className="grid gap-6 md:grid-cols-3">{machineries.length === 0 ? <div className="md:col-span-3 rounded-xl border border-dashed border-border bg-card p-10 text-center text-xs font-semibold text-muted-foreground">No machinery found. Onboard machinery to begin tracking.</div> : machineries.map((machine) => <div key={machine.id} className="p-5 rounded-xl border border-border bg-card shadow-sm flex flex-col space-y-4"><div className="flex items-start justify-between border-b border-border pb-3"><div><h4 className="font-extrabold text-xs uppercase">{machine.name}</h4><span className="text-[10px] text-muted-foreground">Serial: {machine.serialNumber || 'Not recorded'}</span><span className="text-[10px] text-muted-foreground flex items-center gap-1"><User className="h-3 w-3" /> {machine.driver || 'Unassigned'}</span></div><span className="text-[8px] font-black px-1.5 py-0.5 rounded border uppercase">{machine.status.replace('_', ' ')}</span></div><div className="text-xs space-y-3 text-muted-foreground"><div className="flex justify-between"><span className="flex items-center gap-1.5"><Clock className="h-4 w-4" /> Engine hours</span><strong className="text-foreground">{machine.runningHours.toLocaleString()} hrs</strong></div><div><div className="flex justify-between text-[10px] font-bold"><span className="flex items-center gap-1"><Fuel className="h-3.5 w-3.5" /> Fuel level</span><span className="text-foreground">{machine.fuelLevel}%</span></div><div className="w-full bg-secondary h-1.5 rounded-full overflow-hidden mt-1"><div className={cn('h-full', machine.fuelLevel < 20 ? 'bg-red-500' : 'bg-primary')} style={{ width: `${machine.fuelLevel}%` }} /></div></div><div className="flex justify-between items-center pt-2 border-t border-border"><span>Next service</span><strong className="text-foreground flex items-center gap-1"><Calendar className="h-3.5 w-3.5" /> {machine.maintenanceDate || 'Not scheduled'}</strong></div></div><div className="pt-3 border-t border-border flex items-center justify-between gap-2"><select value={machine.status} onChange={e => toggleStatus(machine.id, e.target.value as ResourceStatus)} className="bg-background border border-border rounded px-2 py-1 text-[10px] font-bold"><option value="AVAILABLE">Available</option><option value="IN_USE">In use</option><option value="MAINTENANCE">Maintenance</option><option value="DISPOSED">Disposed</option></select><div className="flex gap-1"><button onClick={() => router.push(`/${slug}/resources/work-orders?assetId=${machine.assetId}`)} className="px-2.5 py-1.5 rounded border border-border text-[10px] font-bold hover:bg-secondary">Schedule service</button><button onClick={() => openEdit(machine)} title="Edit machinery" className="p-1.5 rounded border border-border hover:bg-secondary"><Edit2 className="h-3 w-3" /></button></div></div></div>)}</div>
+    {modalOpen && <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"><div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-card border border-border rounded-xl shadow-2xl"><div className="flex items-center justify-between p-5 border-b border-border"><h3 className="text-sm font-extrabold uppercase">{editingId ? 'Edit Heavy Machinery' : 'Onboard Heavy Machinery'}</h3><button onClick={() => setModalOpen(false)}><X className="h-4 w-4" /></button></div><form onSubmit={handleSave} className="p-5 space-y-4"><label className="text-[10px] font-bold text-muted-foreground uppercase block">Machinery name<input required disabled={Boolean(editingId)} value={form.name} onChange={e => updateForm('name', e.target.value)} placeholder="e.g. Excavator" className="w-full px-3 py-2 mt-1 text-xs rounded border border-border bg-background disabled:opacity-60" /></label><div className="grid grid-cols-2 gap-4"><label className="text-[10px] font-bold text-muted-foreground uppercase">Serial number<input required disabled={Boolean(editingId)} value={form.serialNumber} onChange={e => updateForm('serialNumber', e.target.value)} placeholder="Serial number" className="w-full px-3 py-2 mt-1 text-xs rounded border border-border bg-background disabled:opacity-60" /></label><label className="text-[10px] font-bold text-muted-foreground uppercase">Operator<select value={form.operatorName} onChange={e => updateForm('operatorName', e.target.value)} className="w-full px-3 py-2 mt-1 text-xs rounded border border-border bg-background"><option value="">Unassigned</option>{members.map(member => <option key={member.id} value={member.name}>{member.name}</option>)}</select></label></div><div className="grid grid-cols-2 gap-4"><label className="text-[10px] font-bold text-muted-foreground uppercase">Engine hours<input type="number" min="0" required value={form.runningHours} onChange={e => updateForm('runningHours', Number(e.target.value))} className="w-full px-3 py-2 mt-1 text-xs rounded border border-border bg-background" /></label><label className="text-[10px] font-bold text-muted-foreground uppercase">Fuel level (%)<input type="number" min="0" max="100" required value={form.fuelLevelPercent} onChange={e => updateForm('fuelLevelPercent', Number(e.target.value))} className="w-full px-3 py-2 mt-1 text-xs rounded border border-border bg-background" /></label></div><div className="grid grid-cols-2 gap-4"><label className="text-[10px] font-bold text-muted-foreground uppercase">Acquisition cost<input type="number" min="0.01" step="0.01" required disabled={Boolean(editingId)} value={form.acquisitionCost} onChange={e => updateForm('acquisitionCost', Number(e.target.value))} className="w-full px-3 py-2 mt-1 text-xs rounded border border-border bg-background disabled:opacity-60" /></label><label className="text-[10px] font-bold text-muted-foreground uppercase">Next service date<input type="date" required value={form.nextServiceDate} onChange={e => updateForm('nextServiceDate', e.target.value)} className="w-full px-3 py-2 mt-1 text-xs rounded border border-border bg-background" /></label></div>{editingId && <label className="text-[10px] font-bold text-muted-foreground uppercase block">Status<select value={form.status} onChange={e => updateForm('status', e.target.value)} className="w-full px-3 py-2 mt-1 text-xs rounded border border-border bg-background"><option value="AVAILABLE">Available</option><option value="IN_USE">In use</option><option value="MAINTENANCE">Maintenance</option><option value="DISPOSED">Disposed</option></select></label>}<div className="flex justify-end gap-2 pt-2 border-t border-border"><button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-xs font-bold rounded border border-border">Cancel</button><button type="submit" className="px-4 py-2 text-xs font-bold rounded bg-primary text-primary-foreground">{editingId ? 'Save Changes' : 'Save Machinery'}</button></div></form></div></div>}
+  </div>;
 }

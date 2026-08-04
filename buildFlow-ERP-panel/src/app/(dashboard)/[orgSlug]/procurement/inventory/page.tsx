@@ -20,17 +20,19 @@ interface InventoryItem {
 }
 
 interface StockMovement {
+  id?: string;
   time: string;
   item: string;
   quantity: number;
   type: 'INBOUND' | 'OUTBOUND';
   operator: string;
+  source?: 'db' | 'receipt' | 'local';
 }
 
 export default function InventoryPage() {
   const router = useRouter();
   const params = useParams();
-  const slug = (params?.orgSlug as string) || 'buildco';
+  const slug = params?.orgSlug as string;
 
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
@@ -57,6 +59,42 @@ export default function InventoryPage() {
     warehouse: '',
     safetyLimit: ''
   });
+
+  const mergeMovementLogs = (incoming: StockMovement[]) => {
+    setMovements(prev => {
+      const withoutReplacedLocal = prev.filter(existing => {
+        if (existing.source !== 'local') return true;
+        return !incoming.some(next =>
+          next.item === existing.item &&
+          next.quantity === existing.quantity &&
+          next.type === existing.type &&
+          next.operator === existing.operator
+        );
+      });
+
+      const existingKeys = new Set(withoutReplacedLocal.map(m =>
+        m.id || `${m.source || 'local'}_${m.time}_${m.item}_${m.quantity}_${m.type}_${m.operator}`
+      ));
+
+      return [
+        ...incoming.filter(m => !existingKeys.has(m.id || `${m.source || 'local'}_${m.time}_${m.item}_${m.quantity}_${m.type}_${m.operator}`)),
+        ...withoutReplacedLocal,
+      ];
+    });
+  };
+
+  const formatMovementTime = (value?: string) => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleString();
+  };
+
+  const parseMovementOperator = (movement: any) => {
+    const notes = String(movement.notes || '');
+    if (notes.startsWith('Operator: ')) return notes.replace('Operator: ', '');
+    return notes || movement.reference || 'System';
+  };
 
   const fetchWarehousesFromDb = async () => {
     try {
@@ -105,6 +143,29 @@ export default function InventoryPage() {
     }
   };
 
+  const fetchStockMovementsFromDb = async () => {
+    try {
+      const res = await authFetch('/api/procurement/movements?limit=100');
+      if (!res.ok) return;
+
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : (json?.data || []);
+      const mapped: StockMovement[] = list.map((movement: any) => ({
+        id: movement.id,
+        time: formatMovementTime(movement.createdAt || movement.date),
+        item: movement.item?.itemName || movement.itemName || 'Material',
+        quantity: Number(movement.quantity) || 0,
+        type: movement.type === 'OUT' ? 'OUTBOUND' : 'INBOUND',
+        operator: parseMovementOperator(movement),
+        source: 'db',
+      })).filter((movement: StockMovement) => movement.id && movement.item && movement.quantity > 0);
+
+      mergeMovementLogs(mapped);
+    } catch (err) {
+      console.error('Failed to fetch stock movements:', err);
+    }
+  };
+
   const fetchDbReceipts = async () => {
     try {
       setIsLoading(true);
@@ -146,6 +207,7 @@ export default function InventoryPage() {
                 quantity,
                 type: 'INBOUND',
                 operator: receipt.notes ? receipt.notes.replace('Received by ', '') : '',
+                source: 'receipt',
               });
             });
           });
@@ -156,10 +218,7 @@ export default function InventoryPage() {
             setForm(f => ({ ...f, itemId: f.itemId || nextItems[0]?.id || '' }));
             return nextItems;
           });
-          setMovements(prev => {
-            const existing = new Set(prev.map(m => `${m.time}_${m.item}_${m.quantity}_${m.type}`));
-            return [...receiptLogs.filter(m => !existing.has(`${m.time}_${m.item}_${m.quantity}_${m.type}`)), ...prev];
-          });
+          mergeMovementLogs(receiptLogs);
         }
       }
     } catch (err) {
@@ -173,7 +232,15 @@ export default function InventoryPage() {
     fetchDbReceipts();
     fetchWarehousesFromDb();
     fetchInventoryItemsFromDb();
+    fetchStockMovementsFromDb();
   }, []);
+
+  const syncInventoryData = () => {
+    fetchDbReceipts();
+    fetchWarehousesFromDb();
+    fetchInventoryItemsFromDb();
+    fetchStockMovementsFromDb();
+  };
 
   const handleAddAdjustment = async () => {
     const qty = Number(form.quantity) || 0;
@@ -188,12 +255,13 @@ export default function InventoryPage() {
 
     setItems(updatedItems);
 
-    const newMove = {
+    const newMove: StockMovement = {
       time: 'Just now',
       item: targetItem.name,
       quantity: qty,
       type: form.type,
-      operator: form.operator
+      operator: form.operator,
+      source: 'local'
     };
     setMovements([newMove, ...movements]);
     setShowModal(false);
@@ -211,6 +279,7 @@ export default function InventoryPage() {
           }),
         });
         fetchInventoryItemsFromDb();
+        fetchStockMovementsFromDb();
       } catch (err) {
         console.error('Failed to save stock adjustment:', err);
       }
@@ -237,7 +306,7 @@ export default function InventoryPage() {
     setItems(updatedItems);
 
     setMovements([
-      { time: 'Just now', item: created.name, quantity: created.currentStock, type: 'INBOUND', operator: 'Manual Entry' },
+      { time: 'Just now', item: created.name, quantity: created.currentStock, type: 'INBOUND', operator: 'Manual Entry', source: 'local' },
       ...movements
     ]);
 
@@ -261,6 +330,7 @@ export default function InventoryPage() {
           }),
         });
         fetchInventoryItemsFromDb();
+        fetchStockMovementsFromDb();
       } catch (err) {
         console.error('Failed to save material item:', err);
       }
@@ -275,7 +345,7 @@ export default function InventoryPage() {
         actions={
           <div className="flex items-center gap-2">
             <button
-              onClick={fetchDbReceipts}
+              onClick={syncInventoryData}
               className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-all shadow-xs cursor-pointer"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />

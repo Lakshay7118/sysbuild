@@ -78,7 +78,7 @@ const calculateProgressFromMilestones = (milestones: { actual: number }[]) => {
 export default function AllProjectsPage() {
   const router = useRouter();
   const params = useParams();
-  const slug = (params.orgSlug as string) || 'buildco';
+  const slug = params.orgSlug as string;
 
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
@@ -138,7 +138,6 @@ export default function AllProjectsPage() {
 
         setProjects(mapped);
         setSelectedProject((current) => current ? mapped.find((project) => project.id === current.id) || null : null);
-        localStorage.removeItem('buildflow_all_projects');
       } else {
         setProjects([]);
         setSelectedProject(null);
@@ -147,11 +146,6 @@ export default function AllProjectsPage() {
       setProjects([]);
       setSelectedProject(null);
     }
-  };
-
-  const saveProjectsState = (updatedList: ProjectItem[]) => {
-    setProjects(updatedList);
-    localStorage.setItem('buildflow_all_projects', JSON.stringify(updatedList));
   };
 
   // Filter projects based on dropdown
@@ -209,8 +203,9 @@ export default function AllProjectsPage() {
     const updatedProj = { ...selectedProject, status: newStat };
     setSelectedProject(updatedProj);
 
-    const updatedList = projects.map((p) => (p.id === selectedProject.id ? updatedProj : p));
-    saveProjectsState(updatedList);
+    setProjects((current) => current.map((project) => (
+      project.id === selectedProject.id ? updatedProj : project
+    )));
 
     try {
       const res = await fetch('/api/projects', {

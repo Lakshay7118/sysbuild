@@ -104,6 +104,20 @@ export class InventoryController {
   }
 
   // Movements
+  static async listMovements(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { page, limit } = req.query as any;
+      const result = await InventoryService.listMovements(
+        req.tenantId!,
+        page ? parseInt(page, 10) : 1,
+        limit ? parseInt(limit, 10) : 50
+      );
+      return sendPaginated(res, result.movements, result.meta.total, result.meta.page, result.meta.limit);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async createStockMovement(req: Request, res: Response, next: NextFunction) {
     try {
       const data = createStockMovementSchema.parse(req.body);

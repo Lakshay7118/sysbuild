@@ -83,7 +83,10 @@ export class ResourcesController {
 
   static async createAllocation(req: Request, res: Response) {
     const tenantId = (req as any).tenantId;
-    const allocation = await ResourcesService.createAllocation(tenantId, req.body);
+    const allocation = await ResourcesService.createAllocation(tenantId, {
+      ...req.body,
+      allocatedBy: req.body.allocatedBy || (req as any).user?.id,
+    });
     res.status(201).json({ success: true, data: allocation });
   }
 
@@ -105,6 +108,12 @@ export class ResourcesController {
     const tenantId = (req as any).tenantId;
     const log = await ResourcesService.createFuelLog(tenantId, req.body);
     res.status(201).json({ success: true, data: log });
+  }
+
+  static async deleteFuelLog(req: Request, res: Response) {
+    const tenantId = (req as any).tenantId;
+    await ResourcesService.deleteFuelLog(tenantId, req.params.id as string);
+    res.json({ success: true, message: 'Fuel log deleted successfully' });
   }
 
   // Work Order Endpoints

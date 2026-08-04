@@ -36,7 +36,7 @@ export interface Quotation {
 export default function QuotationsPage() {
   const params = useParams();
   const router = useRouter();
-  const orgSlug = (params.orgSlug as string) || 'buildco';
+  const orgSlug = params.orgSlug as string;
 
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [loading, setLoading] = useState(true);

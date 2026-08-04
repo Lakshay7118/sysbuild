@@ -6,7 +6,7 @@ import { useRouter, useParams } from 'next/navigation';
 export default function RootDashboardPage() {
   const router = useRouter();
   const params = useParams();
-  const slug = params.orgSlug as string || 'buildco';
+  const slug = params.orgSlug as string;
 
   useEffect(() => {
     router.replace(`/${slug}/dashboard/overview`);

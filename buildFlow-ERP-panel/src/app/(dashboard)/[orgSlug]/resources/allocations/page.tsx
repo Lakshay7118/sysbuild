@@ -33,70 +33,23 @@ interface ProjectOption {
 }
 
 export default function AllocationsPage() {
-  const [allocations, setAllocations] = useState<Allocation[]>([
-    {
-      id: 'alloc_1',
-      assetName: 'Caterpillar 320 Excavator',
-      projectName: 'Sydney Harbor Tower',
-      startDate: '2026-07-20',
-      endDate: '2026-08-30',
-      allocatedBy: 'Mark Davis (Project Manager)',
-      status: 'ACTIVE',
-      notes: 'Foundation digging phase 2',
-    },
-    {
-      id: 'alloc_2',
-      assetName: 'Isuzu NPR Material Tipper',
-      projectName: 'Paramatta Highway Expansion',
-      startDate: '2026-08-01',
-      endDate: '2026-08-15',
-      allocatedBy: 'Sarah Connor',
-      status: 'SCHEDULED',
-      notes: 'Asphalt transport dispatch',
-    },
-  ]);
-
-  const [availableAssets, setAvailableAssets] = useState<ResourceOption[]>([
-    { id: 'ast_1', name: 'Scaffolding Pack V3', category: 'ASSET', status: 'AVAILABLE' },
-    { id: 'ast_2', name: 'Commercial Concrete Mixer 300L', category: 'ASSET', status: 'AVAILABLE' },
-    { id: 'ast_3', name: 'Digital Total Station Surveyor', category: 'ASSET', status: 'AVAILABLE' },
-    { id: 'mch_1', name: 'Caterpillar 320 Excavator', category: 'MACHINERY', status: 'IN_USE' },
-    { id: 'mch_2', name: 'Liebherr Tower Crane L3', category: 'MACHINERY', status: 'AVAILABLE' },
-    { id: 'mch_3', name: 'Bobcat Skid Steer S450', category: 'MACHINERY', status: 'MAINTENANCE' },
-    { id: 'flt_1', name: 'Toyota Hilux 4x4 Crew', category: 'FLEET', status: 'AVAILABLE' },
-    { id: 'flt_2', name: 'Isuzu NPR Material Tipper', category: 'FLEET', status: 'IN_USE' },
-  ]);
-
-  const [availableProjects, setAvailableProjects] = useState<ProjectOption[]>([
-    { id: 'p1', name: 'Sydney Harbor Tower' },
-    { id: 'p2', name: 'Paramatta Highway Expansion' },
-    { id: 'p3', name: 'Melbourne Central Commercial Complex' },
-    { id: 'p4', name: 'Brisbane Logistics Hub' },
-  ]);
+  const [allocations, setAllocations] = useState<Allocation[]>([]);
+  const [availableAssets, setAvailableAssets] = useState<ResourceOption[]>([]);
+  const [availableProjects, setAvailableProjects] = useState<ProjectOption[]>([]);
 
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [filterAvailableOnly, setFilterAvailableOnly] = useState(true);
   const [selectedAssetId, setSelectedAssetId] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [startDate, setStartDate] = useState('2026-08-05');
-  const [endDate, setEndDate] = useState('2026-09-01');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
 
   const fetchAllocationsAndResources = async () => {
     try {
       setLoading(true);
-
-      const defaultSampleAssets: ResourceOption[] = [
-        { id: 'ast_1', name: 'Scaffolding Pack V3', category: 'ASSET', status: 'AVAILABLE' },
-        { id: 'ast_2', name: 'Commercial Concrete Mixer 300L', category: 'ASSET', status: 'AVAILABLE' },
-        { id: 'ast_3', name: 'Digital Total Station Surveyor', category: 'ASSET', status: 'AVAILABLE' },
-        { id: 'mch_1', name: 'Caterpillar 320 Excavator', category: 'MACHINERY', status: 'IN_USE' },
-        { id: 'mch_2', name: 'Liebherr Tower Crane L3', category: 'MACHINERY', status: 'AVAILABLE' },
-        { id: 'mch_3', name: 'Bobcat Skid Steer S450', category: 'MACHINERY', status: 'MAINTENANCE' },
-        { id: 'flt_1', name: 'Toyota Hilux 4x4 Crew', category: 'FLEET', status: 'AVAILABLE' },
-        { id: 'flt_2', name: 'Isuzu NPR Material Tipper', category: 'FLEET', status: 'IN_USE' },
-      ];
 
       // Fetch Assets from Next.js API proxy
       const assetRes = await fetch('/api/resources/assets').catch(() => null);
@@ -150,7 +103,7 @@ export default function AllocationsPage() {
         }
       }
     } catch (err) {
-      console.warn('API Offline or loading default options:', err);
+      console.error('Failed to load allocations and resource options:', err);
     } finally {
       setLoading(false);
     }
@@ -161,21 +114,11 @@ export default function AllocationsPage() {
   }, []);
 
   const openModal = async () => {
-    await fetchAllocationsAndResources();
-    const validAssets = filterAvailableOnly 
-      ? availableAssets.filter(a => a.status === 'AVAILABLE')
-      : availableAssets;
-
-    if (validAssets.length > 0) {
-      setSelectedAssetId(validAssets[0].id);
-    } else if (availableAssets.length > 0) {
-      setSelectedAssetId(availableAssets[0].id);
-    }
-
-    if (availableProjects.length > 0 && !selectedProjectId) {
-      setSelectedProjectId(availableProjects[0].id);
-    }
+    setError('');
+    setSelectedAssetId('');
+    setSelectedProjectId('');
     setModalOpen(true);
+    await fetchAllocationsAndResources();
   };
 
   const displayedAssets = filterAvailableOnly 
@@ -186,42 +129,36 @@ export default function AllocationsPage() {
     e.preventDefault();
 
     const selectedAsset = availableAssets.find(a => a.id === selectedAssetId) || availableAssets[0];
-    const selectedProject = availableProjects.find(p => p.id === selectedProjectId) || availableProjects[0];
-
-    const assetName = selectedAsset?.name || 'Selected Asset';
-    const projectName = selectedProject?.name || 'Selected Project';
-
-    const newAlloc: Allocation = {
-      id: `alloc_${Date.now()}`,
-      assetId: selectedAsset?.id,
-      assetName,
-      projectId: selectedProject?.id,
-      projectName,
-      startDate,
-      endDate,
-      allocatedBy: 'Current User',
-      status: 'ACTIVE',
-      notes,
-    };
-
     try {
-      await fetch('/api/resources/allocations', {
+      const response = await fetch('/api/resources/allocations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           assetId: selectedAsset?.id,
-          projectId: selectedProject?.id,
+          projectId: selectedProjectId || undefined,
           startDate,
           endDate,
           notes,
         }),
       });
-      fetchAllocationsAndResources();
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error?.message || 'Failed to save resource allocation');
+      await fetchAllocationsAndResources();
     } catch (err) {
-      setAllocations([newAlloc, ...allocations]);
+      setError(err instanceof Error ? err.message : 'Failed to save resource allocation');
+      return;
     }
 
     setModalOpen(false);
+  };
+
+  const updateAllocationStatus = async (id: string, status: Allocation['status']) => {
+    const response = await fetch(`/api/resources/allocations/${id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) { setError(payload?.error?.message || 'Failed to update allocation'); return; }
+    await fetchAllocationsAndResources();
   };
 
   return (
@@ -239,6 +176,7 @@ export default function AllocationsPage() {
           </button>
         }
       />
+      {error && <div className="border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600">{error}</div>}
 
       <div className="overflow-hidden border border-border rounded-xl bg-card shadow-md">
         <table className="w-full border-collapse text-left text-xs text-foreground">
@@ -272,12 +210,7 @@ export default function AllocationsPage() {
                 <td className="p-4">{a.endDate}</td>
                 <td className="p-4 text-muted-foreground">{a.allocatedBy}</td>
                 <td className="p-4">
-                  <span className={cn(
-                    "text-[9px] font-black px-2 py-0.5 rounded border uppercase",
-                    a.status === 'ACTIVE' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
-                    a.status === 'SCHEDULED' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' :
-                    'bg-slate-500/10 text-slate-600 border-slate-500/20'
-                  )}>{a.status}</span>
+                  <select value={a.status} onChange={(e) => updateAllocationStatus(a.id, e.target.value as Allocation['status'])} className={cn("text-[9px] font-black px-2 py-1 rounded border uppercase bg-background", a.status === 'ACTIVE' ? 'text-emerald-600' : a.status === 'SCHEDULED' ? 'text-blue-600' : 'text-slate-600')}><option value="SCHEDULED">Scheduled</option><option value="ACTIVE">Active</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select>
                 </td>
                 <td className="p-4 text-muted-foreground italic">{a.notes || 'N/A'}</td>
               </tr>
@@ -339,10 +272,9 @@ export default function AllocationsPage() {
                 <select 
                   value={selectedProjectId} 
                   onChange={e => setSelectedProjectId(e.target.value)} 
-                  required 
                   className="w-full px-3 py-2 text-xs rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
                 >
-                  <option value="" disabled>-- Select a Project Site --</option>
+                  <option value="">General / Unassigned Project</option>
                   {availableProjects.map((proj) => (
                     <option key={proj.id} value={proj.id}>
                       {proj.name}

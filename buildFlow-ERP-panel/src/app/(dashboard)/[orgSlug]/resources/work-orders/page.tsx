@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
@@ -28,53 +29,26 @@ interface ResourceOption {
   category?: string;
 }
 
-export default function WorkOrdersPage() {
-  const [workOrders, setWorkOrders] = useState<WorkOrder[]>([
-    {
-      id: 'wo_1',
-      workOrderNumber: 'WO-2026-001',
-      assetName: 'Bobcat Skid Steer S450',
-      title: 'Hydraulic Hose Replacement & Oil Filter Service',
-      serviceType: 'CORRECTIVE',
-      priority: 'HIGH',
-      status: 'IN_PROGRESS',
-      cost: 1450,
-      scheduledDate: '2026-07-28',
-      assignedTo: 'Heavy Mechanics Tech Team',
-    },
-    {
-      id: 'wo_2',
-      workOrderNumber: 'WO-2026-002',
-      assetName: 'Liebherr Tower Crane L3',
-      title: 'Monthly Safety Rope Inspection & Greasing',
-      serviceType: 'PREVENTIVE',
-      priority: 'MEDIUM',
-      status: 'PENDING',
-      cost: 650,
-      scheduledDate: '2026-08-02',
-      assignedTo: 'Crane Safety Specialists',
-    },
-  ]);
+interface OrganizationMember {
+  id: string;
+  name: string;
+}
 
-  const [availableAssets, setAvailableAssets] = useState<ResourceOption[]>([
-    { id: 'ast_1', name: 'Scaffolding Pack V3', category: 'ASSET' },
-    { id: 'ast_2', name: 'Commercial Concrete Mixer 300L', category: 'ASSET' },
-    { id: 'ast_3', name: 'Digital Total Station Surveyor', category: 'ASSET' },
-    { id: 'mch_1', name: 'Caterpillar 320 Excavator', category: 'MACHINERY' },
-    { id: 'mch_2', name: 'Liebherr Tower Crane L3', category: 'MACHINERY' },
-    { id: 'mch_3', name: 'Bobcat Skid Steer S450', category: 'MACHINERY' },
-    { id: 'flt_1', name: 'Toyota Hilux 4x4 Crew', category: 'FLEET' },
-    { id: 'flt_2', name: 'Isuzu NPR Material Tipper', category: 'FLEET' },
-  ]);
+export default function WorkOrdersPage() {
+  const searchParams = useSearchParams();
+  const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [availableAssets, setAvailableAssets] = useState<ResourceOption[]>([]);
+  const [members, setMembers] = useState<OrganizationMember[]>([]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState('');
-  const [title, setTitle] = useState('Standard 150k Km Service');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [serviceType, setServiceType] = useState('PREVENTIVE');
   const [priority, setPriority] = useState<WorkOrder['priority']>('MEDIUM');
-  const [cost, setCost] = useState(850);
-  const [scheduledDate, setScheduledDate] = useState('2026-08-05');
-  const [assignedTo, setAssignedTo] = useState('Fleet Workshop Team');
+  const [cost, setCost] = useState(0);
+  const [scheduledDate, setScheduledDate] = useState('');
+  const [assignedTo, setAssignedTo] = useState('');
 
   const fetchWorkOrdersAndAssets = async () => {
     try {
@@ -114,47 +88,36 @@ export default function WorkOrdersPage() {
         }
       }
     } catch (err) {
-      console.warn('API Offline or using mock defaults:', err);
+      console.error('Failed to load work orders and assets:', err);
     }
   };
 
   useEffect(() => {
     fetchWorkOrdersAndAssets();
+    fetch('/api/members').then(res => res.json()).then(payload => {
+      const data = Array.isArray(payload) ? payload : payload?.data || [];
+      setMembers(data.map((item: any) => ({ id: item.user?.id || item.id, name: `${item.user?.firstName || item.firstName || ''} ${item.user?.lastName || item.lastName || ''}`.trim() || item.user?.email || item.email })).filter((item: OrganizationMember) => item.id && item.name));
+    }).catch(() => setMembers([]));
   }, []);
 
   const openModal = () => {
-    if (availableAssets.length > 0 && !selectedAssetId) setSelectedAssetId(availableAssets[0].id);
+    const requestedAssetId = searchParams.get('assetId');
+    if (requestedAssetId && availableAssets.some(asset => asset.id === requestedAssetId)) setSelectedAssetId(requestedAssetId);
+    else if (availableAssets.length > 0 && !selectedAssetId) setSelectedAssetId(availableAssets[0].id);
     setModalOpen(true);
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const selectedAsset = availableAssets.find(a => a.id === selectedAssetId) || availableAssets[0];
-    const assetName = selectedAsset?.name || 'Selected Asset';
-    const woCode = `WO-2026-00${workOrders.length + 1}`;
-
-    const newWo: WorkOrder = {
-      id: `wo_${Date.now()}`,
-      workOrderNumber: woCode,
-      assetId: selectedAsset?.id,
-      assetName,
-      title,
-      serviceType,
-      priority,
-      status: 'PENDING',
-      cost,
-      scheduledDate,
-      assignedTo,
-    };
-
     try {
-      await fetch('/api/resources/work-orders', {
+      const response = await fetch('/api/resources/work-orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
         assetId: selectedAsset?.id,
-        workOrderNumber: woCode,
         title,
+        description,
         serviceType,
         priority,
         cost,
@@ -162,24 +125,27 @@ export default function WorkOrdersPage() {
         assignedTo,
         }),
       });
-      fetchWorkOrdersAndAssets();
+      if (!response.ok) throw new Error('Failed to save work order');
+      await fetchWorkOrdersAndAssets();
     } catch (err) {
-      setWorkOrders([newWo, ...workOrders]);
+      console.error('Failed to save work order:', err);
+      return;
     }
 
     setModalOpen(false);
   };
 
   const toggleStatus = async (id: string, newStatus: WorkOrder['status']) => {
-    setWorkOrders(prev => prev.map(w => w.id === id ? { ...w, status: newStatus } : w));
     try {
-      await fetch(`/api/resources/work-orders/${id}`, {
+      const response = await fetch(`/api/resources/work-orders/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: newStatus, ...(newStatus === 'COMPLETED' ? { completedDate: new Date().toISOString() } : {}) }),
       });
+      if (!response.ok) throw new Error('Failed to update work order');
+      await fetchWorkOrdersAndAssets();
     } catch (err) {
-      console.warn('Failed to sync status to backend API:', err);
+      console.error('Failed to sync status to backend API:', err);
     }
   };
 
@@ -285,6 +251,11 @@ export default function WorkOrdersPage() {
                 <input type="text" value={title} onChange={e => setTitle(e.target.value)} required className="w-full px-3 py-2 text-xs rounded-md border border-border bg-background focus:outline-none" />
               </div>
 
+              <div>
+                <label className="text-[10px] font-bold text-muted-foreground uppercase block mb-1">Description / Service Scope</label>
+                <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder="Describe the maintenance or repair work" className="w-full px-3 py-2 text-xs rounded-md border border-border bg-background focus:outline-none" />
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-[10px] font-bold text-muted-foreground uppercase block mb-1">Service Type</label>
@@ -318,7 +289,10 @@ export default function WorkOrdersPage() {
 
               <div>
                 <label className="text-[10px] font-bold text-muted-foreground uppercase block mb-1">Assigned Crew / Mechanics</label>
-                <input type="text" value={assignedTo} onChange={e => setAssignedTo(e.target.value)} required className="w-full px-3 py-2 text-xs rounded-md border border-border bg-background focus:outline-none" />
+                <select value={assignedTo} onChange={e => setAssignedTo(e.target.value)} className="w-full px-3 py-2 text-xs rounded-md border border-border bg-background focus:outline-none">
+                  <option value="">Unassigned</option>
+                  {members.map(member => <option key={member.id} value={member.name}>{member.name}</option>)}
+                </select>
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-border">
