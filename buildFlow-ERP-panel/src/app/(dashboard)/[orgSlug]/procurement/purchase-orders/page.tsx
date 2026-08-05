@@ -220,7 +220,7 @@ export default function PurchaseOrdersPage() {
           body: JSON.stringify({
             vendorId: targetVendor.id,
             totalAmount: Number(cost),
-            items: [{ material, cost: Number(cost) }],
+            items: [{ material, description: material, quantity: 1, orderedQty: 1, unit: 'Units', cost: Number(cost) }],
             notes: material
           })
         });

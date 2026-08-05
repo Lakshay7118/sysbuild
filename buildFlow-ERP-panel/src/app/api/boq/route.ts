@@ -1,11 +1,17 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
+import { resolveTenantContext, tenantContextError } from '@/lib/server-tenant';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
-function getForwardHeaders(request: Request) {
-  return {
+async function getForwardHeaders(request: Request) {
+  const tenantId = await resolveTenantContext(request);
+  if (!tenantId) return null;
+
+  return backendAuthHeaders(request, {
     'Content-Type': 'application/json',
-    'x-tenant-id': request.headers.get('x-tenant-id') || '',
-  };
+    'x-tenant-id': tenantId,
+    'x-org-id': tenantId,
+  });
 }
 
 function extractList(payload: any) {
@@ -17,11 +23,14 @@ function extractList(payload: any) {
 
 export async function GET(request: Request) {
   try {
+    const headers = await getForwardHeaders(request);
+    if (!headers) return tenantContextError('BOQ items');
+
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get('projectId') || searchParams.get('companyId');
     if (!projectId) {
       const projectsRes = await fetch(`${BACKEND_URL}/projects?limit=100`, {
-        headers: getForwardHeaders(request),
+        headers,
         cache: 'no-store',
       });
 
@@ -34,7 +43,7 @@ export async function GET(request: Request) {
       const boqResults = await Promise.all(
         projects.map(async (project: any) => {
           const res = await fetch(`${BACKEND_URL}/projects/${project.id}/boq`, {
-            headers: getForwardHeaders(request),
+            headers,
             cache: 'no-store',
           });
           const payload = await res.json().catch(() => ({ success: false, data: [] }));
@@ -50,7 +59,7 @@ export async function GET(request: Request) {
     }
 
     const res = await fetch(`${BACKEND_URL}/projects/${projectId}/boq`, {
-      headers: getForwardHeaders(request),
+      headers,
       cache: 'no-store',
     });
 
@@ -75,6 +84,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const headers = await getForwardHeaders(request);
+    if (!headers) return tenantContextError('BOQ items');
+
     const body = await request.json();
     const projectId = body.projectId || body.companyId;
     if (!projectId) {
@@ -86,7 +98,7 @@ export async function POST(request: Request) {
 
     const res = await fetch(`${BACKEND_URL}/projects/${projectId}/boq`, {
       method: 'POST',
-      headers: getForwardHeaders(request),
+      headers,
       body: JSON.stringify(body),
     });
 
@@ -107,13 +119,16 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const headers = await getForwardHeaders(request);
+    if (!headers) return tenantContextError('BOQ items');
+
     const body = await request.json();
     const { id, status } = body;
     
     const endpoint = status === 'APPROVED' ? `${BACKEND_URL}/projects/boq/${id}/approve` : `${BACKEND_URL}/projects/boq/${id}/reject`;
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: getForwardHeaders(request),
+      headers,
       body: JSON.stringify(body),
     });
 
@@ -134,6 +149,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const headers = await getForwardHeaders(request);
+    if (!headers) return tenantContextError('BOQ items');
+
     const { searchParams } = new URL(request.url);
     const body = await request.json().catch(() => ({}));
     const id = body.id || searchParams.get('id');
@@ -147,7 +165,7 @@ export async function DELETE(request: Request) {
 
     const res = await fetch(`${BACKEND_URL}/projects/boq/${id}`, {
       method: 'DELETE',
-      headers: getForwardHeaders(request),
+      headers,
       cache: 'no-store',
     });
 

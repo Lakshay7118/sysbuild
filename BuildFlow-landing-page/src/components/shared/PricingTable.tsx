@@ -172,10 +172,10 @@ export default function PricingTable() {
 
 
   return (
-    <section id="pricing" className="bg-slate-50/50 py-24 border-b border-slate-200 relative overflow-hidden bg-dot-pattern">
+    <section id="pricing" className="relative overflow-hidden border-b border-slate-200 bg-slate-50/50 py-16 bg-dot-pattern sm:py-24">
       <div className="absolute inset-0 bg-gradient-to-b from-white/80 via-transparent to-slate-50/80 pointer-events-none" />
       
-      <div className="relative z-10 mx-auto max-w-7xl px-6 md:px-12 space-y-24">
+      <div className="relative z-10 mx-auto max-w-7xl space-y-16 px-4 sm:px-6 sm:space-y-24 md:px-12">
         
         {/* Header Section */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
@@ -520,7 +520,7 @@ export default function PricingTable() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">Work Email</label>
                         <input

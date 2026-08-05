@@ -38,7 +38,7 @@ export default function InventoryPage() {
   const [showModal, setShowModal] = useState(false);
   const [showAddItemModal, setShowAddItemModal] = useState(false);
 
-  const [depotOptions, setDepotOptions] = useState<string[]>([]);
+  const [depotOptions, setDepotOptions] = useState<Array<{ id: string; name: string }>>([]);
 
   // Adjustment Form
   const [form, setForm] = useState({
@@ -65,13 +65,43 @@ export default function InventoryPage() {
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.data || []);
         if (list.length > 0) {
-          const dbNames: string[] = list.map((w: any) => w.name).filter(Boolean);
-          setDepotOptions(dbNames);
-          setNewItemForm(f => ({ ...f, warehouse: dbNames[0] || f.warehouse }));
+          const dbDepots = list
+            .map((w: any) => ({ id: w.id, name: w.name }))
+            .filter((w: any) => w.id && w.name);
+          setDepotOptions(dbDepots);
+          setNewItemForm(f => ({ ...f, warehouse: dbDepots[0]?.id || f.warehouse }));
         }
       }
     } catch (err) {
       console.error('Failed to fetch DB warehouses for inventory:', err);
+    }
+  };
+
+  const fetchInventoryItemsFromDb = async () => {
+    try {
+      const res = await authFetch('/api/procurement/items?limit=100');
+      if (!res.ok) return;
+
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : (json?.data || []);
+      const mapped: InventoryItem[] = list.map((item: any) => ({
+        id: item.id,
+        name: item.itemName || item.name || '',
+        currentStock: Number(item.stockLevel) || 0,
+        reservedStock: 0,
+        unit: item.unit || 'Units',
+        warehouse: item.warehouse?.name || '',
+        safetyLimit: Number(item.minStock) || 0,
+      })).filter((item: InventoryItem) => item.id && item.name);
+
+      setItems(prev => {
+        const receiptItems = prev.filter(item => item.id.startsWith('receipt_'));
+        const nextItems = [...receiptItems, ...mapped];
+        setForm(f => ({ ...f, itemId: f.itemId || nextItems[0]?.id || '' }));
+        return nextItems;
+      });
+    } catch (err) {
+      console.error('Failed to fetch DB inventory items:', err);
     }
   };
 
@@ -142,9 +172,10 @@ export default function InventoryPage() {
   useEffect(() => {
     fetchDbReceipts();
     fetchWarehousesFromDb();
+    fetchInventoryItemsFromDb();
   }, []);
 
-  const handleAddAdjustment = () => {
+  const handleAddAdjustment = async () => {
     const qty = Number(form.quantity) || 0;
     const targetItem = items.find(i => i.id === form.itemId);
     if (!targetItem) return;
@@ -166,11 +197,31 @@ export default function InventoryPage() {
     };
     setMovements([newMove, ...movements]);
     setShowModal(false);
+
+    if (!targetItem.id.startsWith('receipt_')) {
+      try {
+        await authFetch('/api/procurement/movements', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            itemId: targetItem.id,
+            type: form.type === 'INBOUND' ? 'IN' : 'OUT',
+            quantity: qty,
+            notes: form.operator ? `Operator: ${form.operator}` : undefined,
+          }),
+        });
+        fetchInventoryItemsFromDb();
+      } catch (err) {
+        console.error('Failed to save stock adjustment:', err);
+      }
+    }
   };
 
-  const handleCreateNewItem = (e: React.FormEvent) => {
+  const handleCreateNewItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItemForm.name.trim()) return;
+
+    const selectedDepot = depotOptions.find(depot => depot.id === newItemForm.warehouse);
 
     const created: InventoryItem = {
       id: String(Date.now()),
@@ -178,7 +229,7 @@ export default function InventoryPage() {
       currentStock: Number(newItemForm.currentStock) || 0,
       reservedStock: Number(newItemForm.reservedStock) || 0,
       unit: newItemForm.unit.trim() || 'Units',
-      warehouse: newItemForm.warehouse,
+      warehouse: selectedDepot?.name || '',
       safetyLimit: Number(newItemForm.safetyLimit) || 100
     };
 
@@ -192,7 +243,28 @@ export default function InventoryPage() {
 
     setShowAddItemModal(false);
     setForm(f => ({ ...f, itemId: created.id }));
-    setNewItemForm({ name: '', currentStock: '', reservedStock: '', unit: '', warehouse: depotOptions[0] || '', safetyLimit: '' });
+    setNewItemForm({ name: '', currentStock: '', reservedStock: '', unit: '', warehouse: depotOptions[0]?.id || '', safetyLimit: '' });
+
+    if (selectedDepot?.id) {
+      try {
+        await authFetch('/api/procurement/items', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            itemName: created.name,
+            category: 'Construction Material',
+            stockLevel: created.currentStock,
+            unit: created.unit,
+            minStock: created.safetyLimit,
+            unitPrice: 0,
+            warehouseId: selectedDepot.id,
+          }),
+        });
+        fetchInventoryItemsFromDb();
+      } catch (err) {
+        console.error('Failed to save material item:', err);
+      }
+    }
   };
 
   return (
@@ -345,7 +417,7 @@ export default function InventoryPage() {
                   <select value={newItemForm.warehouse} onChange={e => setNewItemForm(f => ({ ...f, warehouse: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-[#0F4C81]">
                     <option value="">No warehouse selected</option>
                     {depotOptions.map(depot => (
-                      <option key={`depot_${depot}`} value={depot}>{depot}</option>
+                      <option key={`depot_${depot.id}`} value={depot.id}>{depot.name}</option>
                     ))}
                   </select>
                 </div>

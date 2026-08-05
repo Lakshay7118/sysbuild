@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { API_BASE_URL } from '@/config/api';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -7,9 +8,9 @@ export async function GET(req: NextRequest) {
     
     const backendRes = await fetch(`${API_BASE_URL}/super-admin/demos?${searchParams.toString()}`, {
       method: 'GET',
-      headers: {
+      headers: await backendAuthHeaders(req, {
         'Content-Type': 'application/json',
-      },
+      }),
       cache: 'no-store',
     });
 

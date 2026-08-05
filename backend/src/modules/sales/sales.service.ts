@@ -101,19 +101,44 @@ export class SalesService {
     const quotation = await SalesService.getQuotationById(tenantId, id);
 
     let totalAmount = Number(quotation.totalAmount);
-    if (data.amount !== undefined || data.tax !== undefined || data.discount !== undefined) {
+    if (data.amount !== undefined || data.tax !== undefined || data.discount !== undefined || data.totalAmount !== undefined) {
       const amount = data.amount !== undefined ? Number(data.amount) : Number(quotation.amount);
       const tax = data.tax !== undefined ? Number(data.tax) : Number(quotation.tax || 0);
       const discount = data.discount !== undefined ? Number(data.discount) : Number(quotation.discount || 0);
-      totalAmount = amount + tax - discount;
+      totalAmount = data.totalAmount !== undefined ? Number(data.totalAmount) : amount + tax - discount;
     }
+
+    const {
+      clientName,
+      version,
+      totalAmount: _totalAmount,
+      validUntil,
+      customerId,
+      leadId,
+      opportunityId,
+      ...rest
+    } = data;
+
+    const updateData: any = {
+      ...rest,
+      totalAmount,
+    };
+
+    if (clientName !== undefined && updateData.title === undefined) {
+      updateData.title = clientName;
+    }
+
+    if (validUntil !== undefined) {
+      updateData.validUntil = validUntil ? new Date(validUntil) : null;
+    }
+
+    if (customerId !== undefined) updateData.customerId = customerId || null;
+    if (leadId !== undefined) updateData.leadId = leadId || null;
+    if (opportunityId !== undefined) updateData.opportunityId = opportunityId || null;
 
     return prisma.quotation.update({
       where: { id },
-      data: {
-        ...data,
-        totalAmount,
-      },
+      data: updateData,
     });
   }
 

@@ -3,9 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
-import { apiClient } from '@/lib/api-client';
 import { 
-  Wrench, Plus, Check, X, Calendar, AlertTriangle, UserCheck, ShieldAlert
+  Plus, X
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -83,7 +82,7 @@ export default function WorkOrdersPage() {
       if (assetRes && assetRes.ok) {
         const json = await assetRes.json();
         const assetData = json.data || json;
-        if (Array.isArray(assetData) && assetData.length > 0) {
+        if (Array.isArray(assetData)) {
           const fetched: ResourceOption[] = assetData.map((item: any) => ({
             id: item.id,
             name: item.name,
@@ -97,7 +96,7 @@ export default function WorkOrdersPage() {
       if (woRes && woRes.ok) {
         const json = await woRes.json();
         const data = json.data || json;
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           const mapped: WorkOrder[] = data.map((item: any) => ({
             id: item.id,
             workOrderNumber: item.workOrderNumber,
@@ -149,7 +148,10 @@ export default function WorkOrdersPage() {
     };
 
     try {
-      await apiClient.post('/resources/work-orders', {
+      await fetch('/api/resources/work-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
         assetId: selectedAsset?.id,
         workOrderNumber: woCode,
         title,
@@ -158,6 +160,7 @@ export default function WorkOrdersPage() {
         cost,
         scheduledDate,
         assignedTo,
+        }),
       });
       fetchWorkOrdersAndAssets();
     } catch (err) {
@@ -170,7 +173,11 @@ export default function WorkOrdersPage() {
   const toggleStatus = async (id: string, newStatus: WorkOrder['status']) => {
     setWorkOrders(prev => prev.map(w => w.id === id ? { ...w, status: newStatus } : w));
     try {
-      await apiClient.patch(`/resources/work-orders/${id}`, { status: newStatus });
+      await fetch(`/api/resources/work-orders/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      });
     } catch (err) {
       console.warn('Failed to sync status to backend API:', err);
     }
@@ -208,6 +215,13 @@ export default function WorkOrdersPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
+            {workOrders.length === 0 && (
+              <tr>
+                <td colSpan={9} className="p-8 text-center text-muted-foreground font-semibold">
+                  No work orders found. Raise a maintenance work order for an asset.
+                </td>
+              </tr>
+            )}
             {workOrders.map((wo) => (
               <tr key={wo.id} className="hover:bg-secondary/15 transition-all">
                 <td className="p-4 font-mono font-bold text-primary">{wo.workOrderNumber}</td>

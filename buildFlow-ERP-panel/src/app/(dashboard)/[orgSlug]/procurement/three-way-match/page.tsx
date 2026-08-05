@@ -12,6 +12,9 @@ import { authFetch } from '@/lib/auth-fetch';
 
 interface ThreeWayMatchItem {
   id: string;
+  purchaseOrderId?: string;
+  vendorId?: string;
+  vendorBillId?: string;
   poNumber: string;
   vendorName: string;
   itemDescription: string;
@@ -77,6 +80,8 @@ export default function ThreeWayMatchPage() {
             }
           }
 
+          const billWorkflowStatus = String(matchedBill?.status || '').toUpperCase();
+
           return {
             id: grn.id || `live_${idx}`,
             poNumber: matchedPo?.poNumber || grn.purchaseOrder?.poNumber || '',
@@ -89,10 +94,13 @@ export default function ThreeWayMatchPage() {
             grnQty: grnQty,
             grnStatus: grnStatus === 'ACCEPTED' ? 'RECEIVED' : (grnStatus === 'REJECTED' ? 'PARTIAL' : 'PENDING'),
             billNumber: matchedBill?.billNumber || '',
+            purchaseOrderId: matchedPo?.id,
+            vendorId: matchedPo?.vendorId || matchedPo?.vendor?.id || grn.purchaseOrder?.vendorId || grn.purchaseOrder?.vendor?.id,
+            vendorBillId: matchedBill?.id,
             billAmount: Number(matchedBill?.totalAmount || matchedBill?.amount) || 0,
             billStatus: matchedBill ? 'RECEIVED' : 'PENDING',
             matchStatus: matchStatus,
-            approved: grnStatus === 'ACCEPTED',
+            approved: billWorkflowStatus === 'APPROVED' || billWorkflowStatus === 'PAID',
           };
         });
 
@@ -111,10 +119,55 @@ export default function ThreeWayMatchPage() {
     fetchLiveMatches();
   }, []);
 
-  const handleApproveMatch = (id: string) => {
+  const handleApproveMatch = async (id: string) => {
+    const item = items.find(i => i.id === id);
+    if (!item) return;
+
     setItems(prev => prev.map(i => i.id === id ? { ...i, approved: true, matchStatus: 'MATCHED' } : i));
     if (selectedItem?.id === id) {
       setSelectedItem(prev => prev ? { ...prev, approved: true, matchStatus: 'MATCHED' } : null);
+    }
+
+    try {
+      let billId = item.vendorBillId;
+
+      if (!billId) {
+        if (!item.vendorId || !item.purchaseOrderId) {
+          throw new Error('Purchase order vendor details are missing for this match.');
+        }
+
+        const amount = item.billAmount || item.poTotal || item.poQty * item.poUnitPrice;
+        const billRes = await authFetch('/api/procurement/bills', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vendorId: item.vendorId,
+            purchaseOrderId: item.purchaseOrderId,
+            amount,
+            tax: 0,
+            dueDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+          }),
+        });
+        const billJson = await billRes.json().catch(() => null);
+        if (!billRes.ok) {
+          throw new Error(billJson?.error?.message || 'Failed to create vendor bill.');
+        }
+        billId = billJson?.data?.id || billJson?.id;
+      }
+
+      if (billId) {
+        const approveRes = await authFetch(`/api/procurement/bills/${billId}/approve`, { method: 'PATCH' });
+        if (!approveRes.ok) {
+          const approveJson = await approveRes.json().catch(() => null);
+          throw new Error(approveJson?.error?.message || 'Failed to approve vendor bill.');
+        }
+      }
+
+      await fetchLiveMatches();
+    } catch (err) {
+      console.error('Failed to approve match and vendor bill:', err);
+      alert(err instanceof Error ? err.message : 'Failed to approve vendor bill.');
+      await fetchLiveMatches();
     }
   };
 

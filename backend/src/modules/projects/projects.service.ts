@@ -103,10 +103,10 @@ export class ProjectsService {
 
   static async list(
     tenantId: string,
-    params: { page?: number; limit?: number; status?: string; priority?: string; managerId?: string; search?: string }
+    params: { page?: number | string; limit?: number | string; status?: string; priority?: string; managerId?: string; search?: string }
   ) {
-    const page = params.page || 1;
-    const limit = params.limit || 10;
+    const page = Math.max(1, Number(params.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(params.limit) || 10));
     const skip = (page - 1) * limit;
 
     const where: Prisma.ProjectWhereInput = {

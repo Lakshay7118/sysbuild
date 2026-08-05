@@ -226,23 +226,71 @@ export default function AllProjectsPage() {
     }
   };
 
+  const openEditProject = () => {
+    if (!selectedProject) return;
+
+    setNewName(selectedProject.name);
+    setNewClient(selectedProject.clientName);
+    setNewLocation(selectedProject.location);
+    setNewManager(selectedProject.managerName);
+    setNewBudget(selectedProject.budget);
+    setNewStatus(selectedProject.status);
+    setIsEditModalOpen(true);
+  };
+
+  const handleEditProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProject || !newName.trim()) return;
+
+    const payload = {
+      name: newName.trim(),
+      clientName: newClient.trim(),
+      location: newLocation.trim(),
+      budget: Number(newBudget) || 0,
+      status: newStatus,
+    };
+
+    try {
+      const res = await fetch('/api/projects', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: selectedProject.id, ...payload }),
+      });
+
+      const result = await res.json().catch(() => null);
+      if (!res.ok || result?.success === false) {
+        throw new Error(result?.error?.message || 'Failed to update project');
+      }
+
+      setIsEditModalOpen(false);
+      await fetchProjects();
+    } catch (err: any) {
+      console.error('Failed to update project in DB API:', err);
+      window.alert(err.message || 'Failed to update project');
+    }
+  };
+
   // Delete Project handler
   const handleDeleteProject = async () => {
     if (!selectedProject) return;
     if (confirm(`Are you sure you want to delete project: ${selectedProject.name}?`)) {
       const updated = projects.filter((p) => p.id !== selectedProject.id);
-      setProjects(updated);
       try {
         const res = await fetch(`/api/projects?id=${encodeURIComponent(selectedProject.id)}`, {
           method: 'DELETE',
         });
-        if (res.ok) {
-          await fetchProjects();
+        const result = await res.json().catch(() => null);
+        if (!res.ok || result?.success === false) {
+          throw new Error(result?.error?.message || 'Failed to delete project');
         }
+
+        setProjects(updated);
+        setSelectedProject(null);
+        await fetchProjects();
       } catch (err) {
         console.error('Failed to delete project in DB API:', err);
+        window.alert(err instanceof Error ? err.message : 'Failed to delete project');
       }
-      setSelectedProject(null);
     }
   };
 
@@ -643,7 +691,7 @@ export default function AllProjectsPage() {
           {/* Footer Action Buttons */}
           <div className="flex items-center gap-3 pt-2">
             <button
-              onClick={() => setIsEditModalOpen(true)}
+              onClick={openEditProject}
               className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 transition-all shadow-xs"
             >
               Edit Project
@@ -755,6 +803,94 @@ export default function AllProjectsPage() {
                   className="px-5 py-2 bg-[#0F4C81] hover:bg-[#0C3B65] dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white text-white font-bold rounded-lg shadow-sm transition-all"
                 >
                   Create Project
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 2: EDIT PROJECT MODAL */}
+      {/* ========================================================================= */}
+      {isEditModalOpen && selectedProject && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="w-full max-w-lg space-y-4 overflow-hidden rounded-xl border border-slate-200 bg-white p-6 text-left shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
+              <h3 className="flex items-center gap-2 text-base font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                <Briefcase className="h-5 w-5 text-[#EA580C]" /> Edit Project
+              </h3>
+              <button type="button" onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditProject} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Project Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 font-semibold text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Client Company</label>
+                  <input
+                    type="text"
+                    value={newClient}
+                    onChange={(e) => setNewClient(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Location</label>
+                  <input
+                    type="text"
+                    value={newLocation}
+                    onChange={(e) => setNewLocation(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Status</label>
+                  <select
+                    value={newStatus}
+                    onChange={(e) => setNewStatus(e.target.value as typeof newStatus)}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 font-bold text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="PLANNING">PLANNING</option>
+                    <option value="ON_HOLD">ON HOLD</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="HANDED_OVER">HANDED OVER</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-slate-600 dark:text-slate-400">Total Budget</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newBudget}
+                    onChange={(e) => setNewBudget(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 p-2 font-bold text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="rounded-lg bg-slate-200 px-4 py-2 font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="rounded-lg bg-[#0F4C81] px-5 py-2 font-bold text-white shadow-sm transition-all hover:bg-[#0C3B65]">
+                  Save Changes
                 </button>
               </div>
             </form>

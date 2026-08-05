@@ -69,18 +69,30 @@ export default function WarehousePage() {
   const fetchDbWarehouses = async () => {
     try {
       setIsLoading(true);
-      const [wRes, rRes] = await Promise.all([
+      const [wRes, rRes, binRes, transferRes] = await Promise.all([
         authFetch('/api/procurement/warehouses'),
-        authFetch('/api/procurement/receipts')
+        authFetch('/api/procurement/receipts'),
+        authFetch('/api/procurement/warehouse-bins'),
+        authFetch('/api/procurement/warehouse-transfers')
       ]);
 
       const wJson = wRes.ok ? await wRes.json() : [];
       const rJson = rRes.ok ? await rRes.json() : [];
+      const binJson = binRes.ok ? await binRes.json() : [];
+      const transferJson = transferRes.ok ? await transferRes.json() : [];
 
       const dbWarehouses = Array.isArray(wJson) ? wJson : (wJson?.data || []);
       const dbReceipts = Array.isArray(rJson) ? rJson : (rJson?.data || []);
+      const dbBins = Array.isArray(binJson) ? binJson : (binJson?.data || []);
+      const dbTransfers = Array.isArray(transferJson) ? transferJson : (transferJson?.data || []);
 
       if (dbWarehouses.length > 0) {
+        const binsByWarehouse = new Map<string, string[]>();
+        dbBins.forEach((bin: any) => {
+          if (!bin.warehouseId || !bin.code) return;
+          binsByWarehouse.set(bin.warehouseId, [...(binsByWarehouse.get(bin.warehouseId) || []), bin.code]);
+        });
+
         const stockFromReceipts = dbReceipts
           .filter((r: any) => r.status === 'ACCEPTED')
           .flatMap((receipt: any) => {
@@ -97,7 +109,7 @@ export default function WarehousePage() {
           name: w.name,
           site: w.location || '',
           manager: w.manager || '',
-          bins: Array.isArray(w.bins) ? w.bins : [],
+          bins: binsByWarehouse.get(w.id) || [],
           stock: [
             ...(Array.isArray(w.stock) ? w.stock : []),
             ...(w.id === dbWarehouses[0]?.id ? stockFromReceipts : []),
@@ -109,9 +121,20 @@ export default function WarehousePage() {
         setFromWarehouse(current => current || mapped[0]?.id || '');
         setToWarehouse(current => current || mapped[1]?.id || mapped[0]?.id || '');
         setSelectedItem(current => current || mapped[0]?.stock[0]?.item || '');
+        setTransfers(dbTransfers.map((transfer: any) => ({
+          id: transfer.id,
+          transferNo: transfer.transferNo || '',
+          fromDepot: transfer.fromDepot || '',
+          toDepot: transfer.toDepot || '',
+          item: transfer.itemName || transfer.item || '',
+          qty: Number(transfer.quantity) || 0,
+          date: transfer.date ? new Date(transfer.date).toISOString().slice(0, 10) : '',
+          status: transfer.status || 'DISPATCHED',
+        })));
       } else {
         setWarehouses([]);
         setSelectedWarehouse(null);
+        setTransfers([]);
       }
     } catch (err) {
       console.error('Failed to fetch DB warehouses:', err);
@@ -131,7 +154,7 @@ export default function WarehousePage() {
     if (updatedT) setTransfers(updatedT);
   };
 
-  const handleTransfer = (e: React.FormEvent) => {
+  const handleTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (fromWarehouse === toWarehouse) {
       alert('Source and destination warehouses must be different!');
@@ -181,18 +204,52 @@ export default function WarehousePage() {
     saveWarehousesToStorage(updatedWarehouses, updatedTransfers);
 
     setTransferModalOpen(false);
+
+    try {
+      await authFetch('/api/procurement/warehouse-transfers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fromWarehouseId: fromWarehouse,
+          toWarehouseId: toWarehouse,
+          itemName: selectedItem,
+          quantity: Number(transferQty),
+          status: 'RECEIVED',
+        }),
+      });
+      fetchDbWarehouses();
+    } catch (err) {
+      console.error('Failed to save warehouse transfer:', err);
+    }
   };
 
-  const handleAddBin = () => {
+  const handleAddBin = async () => {
     if (!newBinCode.trim()) return;
+    const code = newBinCode.trim().toUpperCase();
     const updatedW = warehouses.map(w => {
       if (w.id !== selectedWarehouse?.id) return w;
-      if (w.bins.includes(newBinCode.trim().toUpperCase())) return w;
-      return { ...w, bins: [...w.bins, newBinCode.trim().toUpperCase()] };
+      if (w.bins.includes(code)) return w;
+      return { ...w, bins: [...w.bins, code] };
     });
     saveWarehousesToStorage(updatedW);
     setNewBinCode('');
     setBinModalOpen(false);
+
+    if (selectedWarehouse?.id) {
+      try {
+        await authFetch('/api/procurement/warehouse-bins', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            warehouseId: selectedWarehouse.id,
+            code,
+          }),
+        });
+        fetchDbWarehouses();
+      } catch (err) {
+        console.error('Failed to save warehouse bin:', err);
+      }
+    }
   };
 
   const handleAddDepot = async (e: React.FormEvent) => {

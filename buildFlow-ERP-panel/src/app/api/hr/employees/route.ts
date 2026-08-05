@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
+import { backendAuthHeaders } from '@/lib/server-auth';
+import { HR_BACKEND_URL } from '../_backend';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+const BACKEND_URL = HR_BACKEND_URL;
 
 export async function GET(request: Request) {
   try {
@@ -9,10 +11,9 @@ export async function GET(request: Request) {
     const targetUrl = `${BACKEND_URL}/hr/employees${queryString ? `?${queryString}` : ''}`;
 
     const res = await fetch(targetUrl, {
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
       cache: 'no-store',
     });
 
@@ -33,10 +34,9 @@ export async function POST(request: Request) {
 
     const res = await fetch(targetUrl, {
       method: 'POST',
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
       body: JSON.stringify(body),
     });
 

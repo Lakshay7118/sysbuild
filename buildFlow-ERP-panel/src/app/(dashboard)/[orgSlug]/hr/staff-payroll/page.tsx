@@ -1,1033 +1,641 @@
 'use client';
 
-import React, { useState } from 'react';
-import { PageHeader } from '@/components/layout/page-header';
+import React, { useEffect, useMemo, useState } from 'react';
 import { HrSubmoduleNav } from '@/components/hr/hr-submodule-nav';
-import { 
-  Users, ChevronLeft, ChevronRight, Settings, Download, ChevronDown, MoreVertical, X, Plus, Search,
-  CheckCircle2, AlertCircle, Clock, Calendar, Landmark, CreditCard, FileText, ArrowUpRight, ShieldCheck, DollarSign
+import {
+  BadgeIndianRupee,
+  Banknote,
+  CheckCircle2,
+  ClipboardList,
+  CreditCard,
+  Download,
+  FileText,
+  Loader2,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-interface StaffMember {
+type Employee = {
   id: string;
-  empCode: string;
+  employeeCode: string;
   name: string;
-  designation: string;
-  department: string;
-  phone: string;
   email: string;
-  salaryBasis: 'MONTHLY' | 'DAILY' | 'HOURLY';
-  monthlySalary: number;
-  dailyWorkHours: number;
-  lastMonthDue: number;
-  balance: number; // Balance payable
-  advanceBalance: number; // Active advance outstanding
-  statusToday: 'P' | 'A' | 'HD' | 'PL' | 'SL' | 'WO';
-  attendanceHistory: Record<string, { status: 'P' | 'A' | 'HD' | 'PL' | 'SL' | 'WO'; overtimeHours?: number; fineAmount?: number }>;
-  joiningDate: string;
-  country: string;
-  state: string;
-  city: string;
-  address: string;
-  bankName: string;
-  accountNumber: string;
-  ifscCode: string;
-  upiId: string;
-}
+  phone?: string | null;
+  salary?: string | number;
+  salaryBasis?: string;
+  joiningDate?: string;
+  status?: string;
+  advanceBalance?: string | number;
+  department?: { name: string } | null;
+  designation?: { title: string } | null;
+  role?: { name: string } | null;
+};
 
-const INITIAL_STAFF: StaffMember[] = [
-  {
-    id: 'st-1',
-    empCode: 'EMP-001',
-    name: 'Sneha',
-    designation: 'Frontend developer',
-    department: 'Development Department',
-    phone: '6958473698',
-    email: 'sneha@buildflow.io',
-    salaryBasis: 'MONTHLY',
-    monthlySalary: 65000,
-    dailyWorkHours: 8,
-    lastMonthDue: 0,
-    balance: 19032.22,
-    advanceBalance: 0,
-    statusToday: 'P',
-    attendanceHistory: {
-      '2026-07-31': { status: 'A' },
-      '2026-07-30': { status: 'P', overtimeHours: 2 },
-      '2026-07-29': { status: 'P' },
-      '2026-07-28': { status: 'HD' },
-      '2026-07-27': { status: 'PL' },
-      '2026-07-26': { status: 'WO' },
-      '2026-07-25': { status: 'P' },
-      '2026-07-24': { status: 'P' },
-    },
-    joiningDate: '2024-02-15',
-    country: 'India',
-    state: 'Maharashtra',
-    city: 'Mumbai',
-    address: 'B-402 Silicon Heights, Andheri West',
-    bankName: 'State Bank of India',
-    accountNumber: '1020304050',
-    ifscCode: 'SBIN0004921',
-    upiId: 'sneha@sbi'
-  },
-  {
-    id: 'st-2',
-    empCode: 'EMP-002',
-    name: 'Manish Kumar Bachgaiya',
-    designation: 'Marketing Specialist',
-    department: 'Marketing',
-    phone: '8094083700',
-    email: 'manish@buildflow.io',
-    salaryBasis: 'MONTHLY',
-    monthlySalary: 45000,
-    dailyWorkHours: 7.5,
-    lastMonthDue: 0,
-    balance: 859.50,
-    advanceBalance: 5000,
-    statusToday: 'P',
-    attendanceHistory: {
-      '2026-07-31': { status: 'P' },
-      '2026-07-30': { status: 'P' },
-      '2026-07-29': { status: 'P' },
-      '2026-07-28': { status: 'P' },
-    },
-    joiningDate: '2024-05-10',
-    country: 'India',
-    state: 'Delhi',
-    city: 'New Delhi',
-    address: '12 Commercial Street, Connaught Place',
-    bankName: 'HDFC Bank',
-    accountNumber: '5010023491',
-    ifscCode: 'HDFC0000124',
-    upiId: 'manish@hdfc'
-  },
-  {
-    id: 'st-3',
-    empCode: 'EMP-003',
-    name: 'Mohan Lal Satwaniya',
-    designation: 'Marketing Lead',
-    department: 'Marketing',
-    phone: '7014931197',
-    email: 'mohan@buildflow.io',
-    salaryBasis: 'MONTHLY',
-    monthlySalary: 52000,
-    dailyWorkHours: 8,
-    lastMonthDue: 0,
-    balance: 818.85,
-    advanceBalance: 0,
-    statusToday: 'P',
-    attendanceHistory: {
-      '2026-07-31': { status: 'P' },
-      '2026-07-30': { status: 'P' },
-      '2026-07-29': { status: 'P' },
-    },
-    joiningDate: '2023-11-01',
-    country: 'India',
-    state: 'Karnataka',
-    city: 'Bengaluru',
-    address: '88 Harbour View Rd, Indiranagar',
-    bankName: 'ICICI Bank',
-    accountNumber: '0012059312',
-    ifscCode: 'ICIC0000912',
-    upiId: 'mohan@icici'
-  },
-  {
-    id: 'st-4',
-    empCode: 'EMP-004',
-    name: 'Mukesh Kumar',
-    designation: 'Site Operations Lead',
-    department: 'Operations',
-    phone: '7665657313',
-    email: 'mukesh@buildflow.io',
-    salaryBasis: 'MONTHLY',
-    monthlySalary: 58000,
-    dailyWorkHours: 8,
-    lastMonthDue: 0,
-    balance: 6415.67,
-    advanceBalance: 10000,
-    statusToday: 'A',
-    attendanceHistory: {
-      '2026-07-31': { status: 'P' },
-      '2026-07-30': { status: 'A' },
-      '2026-07-29': { status: 'A' },
-    },
-    joiningDate: '2024-01-20',
-    country: 'India',
-    state: 'Telangana',
-    city: 'Hyderabad',
-    address: '55 Station Rd, HITECH City',
-    bankName: 'Axis Bank',
-    accountNumber: '91201004921',
-    ifscCode: 'UTIB0000310',
-    upiId: 'mukesh@axis'
-  },
-  {
-    id: 'st-5',
-    empCode: 'EMP-005',
-    name: 'Tanisha Joram',
-    designation: 'HR Coordinator',
-    department: 'Human Resources',
-    phone: '9024990979',
-    email: 'tanisha@buildflow.io',
-    salaryBasis: 'MONTHLY',
-    monthlySalary: 48000,
-    dailyWorkHours: 8,
-    lastMonthDue: 0,
-    balance: 250.83,
-    advanceBalance: 0,
-    statusToday: 'P',
-    attendanceHistory: {
-      '2026-07-31': { status: 'P' },
-      '2026-07-30': { status: 'P' },
-      '2026-07-29': { status: 'P' },
-    },
-    joiningDate: '2024-04-01',
-    country: 'India',
-    state: 'Delhi',
-    city: 'New Delhi',
-    address: '109 Park Avenue, Vasant Vihar',
-    bankName: 'Kotak Mahindra Bank',
-    accountNumber: '8812003912',
-    ifscCode: 'KKBK0000812',
-    upiId: 'tanisha@kotak'
-  },
+type Payroll = {
+  id: string;
+  employeeId: string;
+  month: number;
+  year: number;
+  basicSalary: string | number;
+  allowances: string | number;
+  deductions: string | number;
+  overtimeAmount: string | number;
+  advanceDeducted: string | number;
+  netSalary: string | number;
+  status: string;
+  paidAt?: string | null;
+  employee?: Employee;
+  presentDays?: number;
+  absentDays?: number;
+  halfDays?: number;
+  paidLeaves?: number;
+  weeklyOffs?: number;
+  fineDeductions?: string | number;
+  absentDeductionTotal?: string | number;
+  halfDayDeductionTotal?: string | number;
+  paidLeaveDeductions?: string | number;
+  otherDeductions?: string | number;
+};
+
+type Loan = {
+  id: string;
+  employeeId: string;
+  totalAmount: string | number;
+  outstandingBalance: string | number;
+  monthlyEmi: string | number;
+  status: string;
+  employee?: Employee;
+};
+
+type BankAccount = {
+  id: string;
+  accountName: string;
+  bankName: string;
+  balance: string | number;
+};
+
+type BankTransaction = {
+  id: string;
+  partyName: string;
+  details: string;
+  type: string;
+  category?: string | null;
+  amount: string | number;
+  transactionDate: string;
+  employee?: Employee | null;
+  payroll?: Payroll | null;
+};
+
+type AttendanceSettings = {
+  general?: { companyTimezone?: string };
+  payroll?: Record<string, any>;
+};
+
+const tabs = [
+  'Overview',
+  'Employees',
+  'Payroll Runs',
+  'Salary Components',
+  'Loans',
+  'Salary Advances',
+  'Bonuses',
+  'Deductions',
+  'Payslips',
+  'Payment History',
+  'Reports',
+  'Payroll Settings',
 ];
 
+const monthName = new Intl.DateTimeFormat('en-US', { month: 'long' });
+
+function money(value: string | number | null | undefined) {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(Number(value || 0));
+}
+
+function getCompanyDate(timeZone = 'Asia/Kolkata') {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return {
+    year: Number(values.year),
+    month: Number(values.month),
+    date: `${values.year}-${values.month}-${values.day}`,
+  };
+}
+
+function statusClass(status?: string) {
+  switch (status) {
+    case 'PAID': return 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20';
+    case 'APPROVED': return 'bg-blue-500/10 text-blue-600 border-blue-500/20';
+    case 'GENERATED': return 'bg-amber-500/10 text-amber-600 border-amber-500/20';
+    case 'DRAFT': return 'bg-slate-500/10 text-slate-600 border-slate-500/20';
+    default: return 'bg-muted text-muted-foreground border-border';
+  }
+}
+
+async function readJson(response: Response) {
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.success === false) {
+    throw new Error(payload?.error?.message || payload?.message || 'Request failed');
+  }
+  return payload?.data ?? payload;
+}
+
 export default function StaffPayrollSubmodulePage() {
-  const [staffList, setStaffList] = useState<StaffMember[]>(INITIAL_STAFF);
-  const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null);
-  const [staffSubTab, setStaffSubTab] = useState<'attendance' | 'payroll' | 'transactions' | 'details'>('attendance');
-  const [selectedDateStr, setSelectedDateStr] = useState('2026-07-29');
-
-  // Search & Filter
+  const [activeTab, setActiveTab] = useState('Overview');
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [payrolls, setPayrolls] = useState<Payroll[]>([]);
+  const [loans, setLoans] = useState<Loan[]>([]);
+  const [banks, setBanks] = useState<BankAccount[]>([]);
+  const [transactions, setTransactions] = useState<BankTransaction[]>([]);
+  const [settings, setSettings] = useState<AttendanceSettings>({});
+  const [selectedBankId, setSelectedBankId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
-  // Payment Modal State
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [paymentType, setPaymentType] = useState<'SALARY' | 'ADVANCE'>('SALARY');
-  const [selectedBankAcc, setSelectedBankAcc] = useState('sbi');
-  const [paymentAmount, setPaymentAmount] = useState<number>(0);
-  const [paymentDetails, setPaymentDetails] = useState('');
-  const [paymentSuccessMsg, setPaymentSuccessMsg] = useState('');
+  const companyDate = getCompanyDate(settings.general?.companyTimezone || 'Asia/Kolkata');
+  const payrollByEmployee = useMemo(() => new Map(payrolls.map((payroll) => [payroll.employeeId, payroll])), [payrolls]);
+  const filteredEmployees = employees.filter((employee) => {
+    const term = searchQuery.trim().toLowerCase();
+    if (!term) return true;
+    return [
+      employee.employeeCode,
+      employee.name,
+      employee.email,
+      employee.phone || '',
+      employee.department?.name || '',
+      employee.designation?.title || '',
+      employee.role?.name || '',
+    ].some((value) => value.toLowerCase().includes(term));
+  });
 
-  // Overtime / Fine Modal State
-  const [showOtModal, setShowOtModal] = useState(false);
-  const [otTargetStaff, setOtTargetStaff] = useState<StaffMember | null>(null);
-  const [overtimeHours, setOvertimeHours] = useState<number>(0);
-  const [fineAmount, setFineAmount] = useState<number>(0);
+  const summary = useMemo(() => {
+    const grossSalary = payrolls.reduce((sum, payroll) => sum + Number(payroll.basicSalary || 0) + Number(payroll.allowances || 0), 0);
+    const netSalary = payrolls.reduce((sum, payroll) => sum + Number(payroll.netSalary || 0), 0);
+    const deductions = payrolls.reduce((sum, payroll) => sum + Number(payroll.deductions || 0), 0);
+    const overtime = payrolls.reduce((sum, payroll) => sum + Number(payroll.overtimeAmount || 0), 0);
+    const advances = payrolls.reduce((sum, payroll) => sum + Number(payroll.advanceDeducted || 0), 0);
+    const loanOutstanding = loans.reduce((sum, loan) => sum + Number(loan.outstandingBalance || 0), 0);
 
-  // Month selector for single staff detail
-  const [selectedMonthYear, setSelectedMonthYear] = useState('July 2026');
+    return {
+      totalEmployees: employees.length,
+      pendingPayroll: employees.filter((employee) => !payrollByEmployee.has(employee.id)).length,
+      generatedPayroll: payrolls.filter((payroll) => payroll.status === 'GENERATED').length,
+      approvedPayroll: payrolls.filter((payroll) => payroll.status === 'APPROVED').length,
+      paidPayroll: payrolls.filter((payroll) => payroll.status === 'PAID').length,
+      grossSalary,
+      netSalary,
+      deductions,
+      overtime,
+      advances,
+      loanOutstanding,
+      upcomingPayrollDate: settings.payroll?.monthlyPayrollDate || 1,
+    };
+  }, [employees, payrollByEmployee, payrolls, loans, settings.payroll]);
 
-  // Attendance summary counts for selected date
-  const countsToday = staffList.reduce(
-    (acc, st) => {
-      const status = st.attendanceHistory[selectedDateStr]?.status || st.statusToday;
-      if (status === 'P') acc.present++;
-      else if (status === 'A') acc.absent++;
-      else if (status === 'HD') acc.halfDay++;
-      else if (status === 'PL') acc.paidLeave++;
-      else if (status === 'WO') acc.weeklyOff++;
-      return acc;
-    },
-    { present: 0, absent: 0, halfDay: 0, paidLeave: 0, weeklyOff: 0 }
-  );
+  const loadPayrollData = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const settingsData = await fetch('/api/hr/attendance/settings', { cache: 'no-store' }).then(readJson);
+      const loadedCompanyDate = getCompanyDate(settingsData?.general?.companyTimezone || 'Asia/Kolkata');
+      const [employeeData, payrollData, loanData, bankData, transactionData] = await Promise.all([
+        fetch('/api/hr/employees', { cache: 'no-store' }).then(readJson),
+        fetch(`/api/hr/payroll?month=${loadedCompanyDate.month}&year=${loadedCompanyDate.year}`, { cache: 'no-store' }).then(readJson),
+        fetch('/api/hr/loans', { cache: 'no-store' }).then(readJson),
+        fetch('/api/hr/banks', { cache: 'no-store' }).then(readJson),
+        fetch('/api/hr/transactions', { cache: 'no-store' }).then(readJson),
+      ]);
 
-  // Mark Daily Attendance
-  const markAttendance = (staffId: string, status: 'P' | 'A' | 'HD' | 'PL' | 'SL' | 'WO') => {
-    setStaffList((prev) =>
-      prev.map((s) => {
-        if (s.id === staffId) {
-          const currentEntry = s.attendanceHistory[selectedDateStr] || {};
-          return {
-            ...s,
-            statusToday: status,
-            attendanceHistory: {
-              ...s.attendanceHistory,
-              [selectedDateStr]: { ...currentEntry, status },
-            },
-          };
-        }
-        return s;
-      })
-    );
-  };
-
-  // Handle Overtime/Fine Submit
-  const handleOtFineSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!otTargetStaff) return;
-
-    setStaffList((prev) =>
-      prev.map((s) => {
-        if (s.id === otTargetStaff.id) {
-          const currentEntry = s.attendanceHistory[selectedDateStr] || { status: 'P' };
-          return {
-            ...s,
-            attendanceHistory: {
-              ...s.attendanceHistory,
-              [selectedDateStr]: {
-                ...currentEntry,
-                overtimeHours,
-                fineAmount,
-              },
-            },
-          };
-        }
-        return s;
-      })
-    );
-
-    setShowOtModal(false);
-    setOtTargetStaff(null);
-    setOvertimeHours(0);
-    setFineAmount(0);
-  };
-
-  // Open Payment Modal for selected user
-  const handleOpenPayment = (staff: StaffMember) => {
-    setSelectedStaff(staff);
-    setPaymentAmount(staff.balance > 0 ? staff.balance : staff.monthlySalary);
-    setPaymentDetails(`Salary payment July 2026 for ${staff.name}`);
-    setShowPaymentModal(true);
-  };
-
-  // Submit Payment
-  const handlePaymentSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedStaff) return;
-
-    if (paymentType === 'ADVANCE') {
-      // Increase advance balance
-      setStaffList((prev) =>
-        prev.map((s) => {
-          if (s.id === selectedStaff.id) {
-            return {
-              ...s,
-              advanceBalance: s.advanceBalance + paymentAmount,
-            };
-          }
-          return s;
-        })
-      );
-      setPaymentSuccessMsg(`₹${paymentAmount.toLocaleString()} Advance issued to ${selectedStaff.name}! Updated Advance Outstanding: ₹${(selectedStaff.advanceBalance + paymentAmount).toLocaleString()}`);
-    } else {
-      // Salary payment -> clear balance or deduct advance
-      setStaffList((prev) =>
-        prev.map((s) => {
-          if (s.id === selectedStaff.id) {
-            const advDeducted = Math.min(s.advanceBalance, paymentAmount);
-            return {
-              ...s,
-              balance: 0,
-              advanceBalance: Math.max(0, s.advanceBalance - advDeducted),
-            };
-          }
-          return s;
-        })
-      );
-      setPaymentSuccessMsg(`₹${paymentAmount.toLocaleString()} Salary paid successfully to ${selectedStaff.name} via SBI Bank Account! OUT transaction recorded in Cash & Bank.`);
+      const bankList = Array.isArray(bankData?.banks) ? bankData.banks : Array.isArray(bankData) ? bankData : [];
+      setSettings(settingsData || {});
+      setEmployees(Array.isArray(employeeData) ? employeeData : []);
+      setPayrolls(Array.isArray(payrollData) ? payrollData : []);
+      setLoans(Array.isArray(loanData) ? loanData : []);
+      setBanks(bankList);
+      setTransactions(Array.isArray(transactionData) ? transactionData : []);
+      setSelectedBankId((current) => current || bankList?.[0]?.id || '');
+    } catch (err: any) {
+      setError(err.message || 'Failed to load payroll data');
+    } finally {
+      setLoading(false);
     }
-
-    setTimeout(() => {
-      setPaymentSuccessMsg('');
-      setShowPaymentModal(false);
-    }, 3000);
   };
 
-  const filteredStaff = staffList.filter((s) =>
-    s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    s.department.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    s.phone.includes(searchQuery)
-  );
+  useEffect(() => {
+    loadPayrollData();
+  }, []);
+
+  const generatePayroll = async (employeeId: string) => {
+    setSaving(employeeId);
+    setMessage('');
+    setError('');
+    try {
+      await fetch('/api/hr/payroll/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ employeeId, month: companyDate.month, year: companyDate.year }),
+      }).then(readJson);
+      setMessage('Payroll generated from attendance, loans, advances and deductions');
+      await loadPayrollData();
+    } catch (err: any) {
+      setError(err.message || 'Payroll generation failed');
+    } finally {
+      setSaving('');
+    }
+  };
+
+  const generateMonthlyPayroll = async () => {
+    const pending = employees.filter((employee) => employee.status !== 'TERMINATED');
+    setSaving('monthly');
+    setMessage('');
+    setError('');
+    try {
+      await Promise.all(pending.map((employee) => fetch('/api/hr/payroll/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ employeeId: employee.id, month: companyDate.month, year: companyDate.year }),
+      }).then(readJson)));
+      setMessage(`Generated payroll for ${pending.length} employees`);
+      await loadPayrollData();
+    } catch (err: any) {
+      setError(err.message || 'Monthly payroll generation failed');
+    } finally {
+      setSaving('');
+    }
+  };
+
+  const markPaid = async (payroll: Payroll) => {
+    if (!selectedBankId) {
+      setError('Create an HR bank account before marking payroll as paid');
+      return;
+    }
+    setSaving(`pay-${payroll.id}`);
+    setMessage('');
+    setError('');
+    try {
+      await fetch(`/api/hr/payroll/${payroll.id}/pay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bankAccountId: selectedBankId, details: `Payroll payment ${payroll.month}/${payroll.year}` }),
+      }).then(readJson);
+      setMessage('Payroll payment saved to payment history');
+      await loadPayrollData();
+    } catch (err: any) {
+      setError(err.message || 'Payroll payment failed');
+    } finally {
+      setSaving('');
+    }
+  };
+
+  const cards = [
+    { label: 'Total Employees', value: summary.totalEmployees, icon: Users },
+    { label: 'Payroll Month', value: `${monthName.format(new Date(companyDate.year, companyDate.month - 1))} ${companyDate.year}`, icon: ClipboardList },
+    { label: 'Pending Payroll', value: summary.pendingPayroll, icon: RefreshCw },
+    { label: 'Generated Payroll', value: summary.generatedPayroll, icon: FileText },
+    { label: 'Approved Payroll', value: summary.approvedPayroll, icon: ShieldCheck },
+    { label: 'Paid Payroll', value: summary.paidPayroll, icon: CheckCircle2 },
+    { label: 'Gross Salary', value: money(summary.grossSalary), icon: BadgeIndianRupee },
+    { label: 'Net Salary', value: money(summary.netSalary), icon: Banknote },
+    { label: 'Total Overtime', value: money(summary.overtime), icon: RefreshCw },
+    { label: 'Total Deductions', value: money(summary.deductions), icon: CreditCard },
+    { label: 'Total Loans', value: money(summary.loanOutstanding), icon: Banknote },
+    { label: 'Total Advances', value: money(summary.advances), icon: CreditCard },
+  ];
 
   return (
     <div className="space-y-6 text-left animate-in fade-in duration-300">
       <HrSubmoduleNav />
-      {!selectedStaff ? (
-        // MAIN STAFF ATTENDANCE & PAYROLL TABLE VIEW (Screenshot 1)
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-extrabold text-foreground">Staff Attendance & Payroll</h2>
-              <p className="text-xs text-muted-foreground">Track daily staff presence, mark leaves, calculate overtime rates, and disburse monthly payroll.</p>
-            </div>
-            <button className="px-4 py-2 rounded-xl border border-input bg-card text-foreground text-xs font-bold hover:bg-muted transition-colors flex items-center gap-2">
-              <Settings className="w-4 h-4 text-muted-foreground" />
-              Attendance Settings
-            </button>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-extrabold text-foreground">Payroll</h2>
+          <p className="text-xs text-muted-foreground">
+            Database-driven payroll for {monthName.format(new Date(companyDate.year, companyDate.month - 1))} {companyDate.year}, using tenant attendance and company timezone.
+          </p>
+        </div>
+        <button
+          onClick={generateMonthlyPayroll}
+          disabled={saving === 'monthly' || loading || employees.length === 0}
+          className="inline-flex h-10 items-center gap-2 rounded-md bg-teal-700 px-4 text-xs font-black text-white shadow-sm hover:bg-teal-800 disabled:opacity-60"
+        >
+          {saving === 'monthly' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+          Generate Monthly Payroll
+        </button>
+      </div>
 
-          {/* DATE SELECTOR & COUNTERS BAR */}
-          <div className="p-4 rounded-2xl border border-border bg-card shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-3">
-              <div className="flex items-center gap-2 font-bold text-sm text-foreground">
-                <span>Wed, 29 Jul, 2026</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="flex items-center rounded-lg border border-border bg-background p-1 text-xs">
-                  <button onClick={() => setSelectedDateStr('2026-07-28')} className="p-1 hover:bg-muted rounded">
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="px-3 font-semibold text-foreground">{selectedDateStr}</span>
-                  <button onClick={() => setSelectedDateStr('2026-07-30')} className="p-1 hover:bg-muted rounded">
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-                <button
-                  onClick={() => setSelectedDateStr('2026-07-29')}
-                  className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20"
-                >
-                  Today
-                </button>
-              </div>
-            </div>
+      <div className="flex flex-wrap gap-2 rounded-lg border border-border bg-muted/50 p-1.5">
+        {tabs.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setActiveTab(tab)}
+            className={cn('rounded-md px-3 py-2 text-xs font-black transition', activeTab === tab ? 'bg-teal-700 text-white shadow-sm' : 'text-muted-foreground hover:bg-background hover:text-foreground')}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
 
-            {/* Attendance Status Counter Badges */}
-            <div className="grid gap-3 grid-cols-2 sm:grid-cols-5">
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600">
-                <span className="text-[10px] font-bold uppercase tracking-wider block">Present (P)</span>
-                <span className="text-2xl font-black">{countsToday.present}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600">
-                <span className="text-[10px] font-bold uppercase tracking-wider block">Absent (A)</span>
-                <span className="text-2xl font-black">{countsToday.absent}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600">
-                <span className="text-[10px] font-bold uppercase tracking-wider block">Half day (HD)</span>
-                <span className="text-2xl font-black">{countsToday.halfDay}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-600">
-                <span className="text-[10px] font-bold uppercase tracking-wider block">Paid Leave (PL)</span>
-                <span className="text-2xl font-black">{countsToday.paidLeave}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-600">
-                <span className="text-[10px] font-bold uppercase tracking-wider block">Weekly off (WO)</span>
-                <span className="text-2xl font-black">{countsToday.weeklyOff}</span>
-              </div>
-            </div>
-          </div>
+      {(message || error) && (
+        <div className={cn('rounded-md border px-4 py-3 text-xs font-bold', error ? 'border-rose-500/30 bg-rose-500/10 text-rose-600' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600')}>
+          {error || message}
+        </div>
+      )}
 
-          {/* SEARCH BAR */}
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search staff by name, phone, or department..."
-              className="w-full h-10 pl-9 pr-4 rounded-xl border border-input bg-card text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-
-          {/* STAFF TABLE */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-muted/60 text-muted-foreground font-bold uppercase text-[10px] border-b border-border">
-                  <tr>
-                    <th className="p-4">Staff Name</th>
-                    <th className="p-4">Mobile Number</th>
-                    <th className="p-4">Last Month Due</th>
-                    <th className="p-4">Balance Payable</th>
-                    <th className="p-4 text-center">Mark Attendance</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filteredStaff.map((staff) => {
-                    const status = staff.attendanceHistory[selectedDateStr]?.status || staff.statusToday;
-                    return (
-                      <tr
-                        key={staff.id}
-                        className="hover:bg-muted/40 transition-colors cursor-pointer"
-                        onClick={() => setSelectedStaff(staff)}
-                      >
-                        <td className="p-4">
-                          <div className="font-extrabold text-foreground text-sm hover:text-primary transition-colors">
-                            {staff.name}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground font-medium">
-                            {staff.designation}
-                          </div>
-                        </td>
-                        <td className="p-4 font-semibold text-foreground">{staff.phone}</td>
-                        <td className="p-4 text-muted-foreground">{staff.lastMonthDue ? `₹ ${staff.lastMonthDue.toFixed(2)}` : '-'}</td>
-                        <td className="p-4 font-bold text-rose-600">
-                          ↑ ₹ {staff.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          {staff.advanceBalance > 0 && (
-                            <span className="block text-[10px] text-amber-600 font-semibold">
-                              (Advance: ₹{staff.advanceBalance.toLocaleString()})
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-4 text-center" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-center gap-2">
-                            <button
-                              onClick={() => markAttendance(staff.id, 'P')}
-                              className={cn(
-                                "w-8 h-8 rounded-lg text-xs font-bold transition-all shadow-xs",
-                                status === 'P'
-                                  ? "bg-emerald-600 text-white shadow-emerald-500/20"
-                                  : "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20"
-                              )}
-                            >
-                              P
-                            </button>
-                            <button
-                              onClick={() => markAttendance(staff.id, 'A')}
-                              className={cn(
-                                "w-8 h-8 rounded-lg text-xs font-bold transition-all shadow-xs",
-                                status === 'A'
-                                  ? "bg-rose-600 text-white shadow-rose-500/20"
-                                  : "bg-rose-500/10 text-rose-600 hover:bg-rose-500/20"
-                              )}
-                            >
-                              A
-                            </button>
-                            
-                            {/* Actions Dropdown Button */}
-                            <div className="relative group">
-                              <button className="w-8 h-8 rounded-lg border border-input bg-background flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted">
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                              <div className="hidden group-hover:block absolute right-0 top-9 z-20 w-44 bg-card border border-border rounded-xl shadow-xl p-1.5 space-y-1 text-left">
-                                <button onClick={() => markAttendance(staff.id, 'HD')} className="w-full text-left px-3 py-1.5 rounded text-xs font-medium hover:bg-muted text-amber-600">
-                                  Half Day (HD)
-                                </button>
-                                <button onClick={() => markAttendance(staff.id, 'PL')} className="w-full text-left px-3 py-1.5 rounded text-xs font-medium hover:bg-muted text-blue-600">
-                                  Paid Leave (PL)
-                                </button>
-                                <button onClick={() => markAttendance(staff.id, 'SL')} className="w-full text-left px-3 py-1.5 rounded text-xs font-medium hover:bg-muted text-cyan-600">
-                                  Short Leave (SL)
-                                </button>
-                                <button onClick={() => markAttendance(staff.id, 'WO')} className="w-full text-left px-3 py-1.5 rounded text-xs font-medium hover:bg-muted text-purple-600">
-                                  Weekly Off (WO)
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setOtTargetStaff(staff);
-                                    setShowOtModal(true);
-                                  }}
-                                  className="w-full text-left px-3 py-1.5 rounded text-xs font-bold hover:bg-muted text-primary border-t border-border mt-1"
-                                >
-                                  + Overtime / Fine
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+      {loading ? (
+        <div className="flex min-h-[360px] items-center justify-center rounded-lg border border-border bg-card text-xs font-bold text-muted-foreground">
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          Loading payroll data from PostgreSQL
         </div>
       ) : (
-        // SINGLE STAFF DETAIL PAGE VIEW (Screenshot 2)
-        <div className="space-y-6">
-          {/* Header */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setSelectedStaff(null)}
-                className="p-2 rounded-xl border border-input bg-card hover:bg-muted text-foreground"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <div>
-                <h2 className="text-xl font-black text-foreground">{selectedStaff.name}</h2>
-                <p className="text-xs text-muted-foreground">{selectedStaff.designation} • {selectedStaff.department}</p>
+        <>
+          {activeTab === 'Overview' && (
+            <div className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {cards.map((card) => {
+                  const Icon = card.icon;
+                  return (
+                    <div key={card.label} className="rounded-lg border border-border bg-card p-4 shadow-sm">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">{card.label}</span>
+                        <Icon className="h-4 w-4 text-teal-700" />
+                      </div>
+                      <div className="mt-3 text-xl font-black text-foreground">{card.value}</div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button className="px-4 py-2 rounded-xl border border-input bg-card text-foreground text-xs font-bold hover:bg-muted transition-colors flex items-center gap-2">
-                <Download className="w-4 h-4 text-muted-foreground" />
-                Download Salary Slip
-              </button>
-              <button
-                onClick={() => handleOpenPayment(selectedStaff)}
-                className="px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700 transition-all shadow-md flex items-center gap-2"
-              >
-                <CreditCard className="w-4 h-4" />
-                Make Payment
-              </button>
-            </div>
-          </div>
-
-          {/* TWO COLUMN LAYOUT: Left Staff Selector, Right Submodules */}
-          <div className="grid gap-6 lg:grid-cols-4">
-            {/* Left Staff List Sidebar */}
-            <div className="lg:col-span-1 rounded-2xl border border-border bg-card p-3 space-y-2 max-h-[600px] overflow-y-auto">
-              <h4 className="text-xs font-bold text-muted-foreground uppercase px-2 mb-2">Staff Members</h4>
-              {staffList.map((st) => (
-                <div
-                  key={st.id}
-                  onClick={() => setSelectedStaff(st)}
-                  className={cn(
-                    "p-3 rounded-xl cursor-pointer transition-all border",
-                    selectedStaff.id === st.id
-                      ? "bg-teal-500/10 border-teal-500/40 font-bold"
-                      : "bg-background border-border hover:border-muted-foreground/30"
-                  )}
-                >
-                  <div className="text-xs font-extrabold text-foreground">{st.name}</div>
-                  <div className="text-[11px] text-rose-600 font-semibold mt-0.5">
-                    ↑ ₹ {st.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Right Main Sub-tabs Content */}
-            <div className="lg:col-span-3 space-y-6">
-              {/* Sub-tab buttons */}
-              <div className="flex items-center gap-2 bg-muted/60 p-1.5 rounded-xl border border-border w-fit">
-                <button
-                  onClick={() => setStaffSubTab('attendance')}
-                  className={cn(
-                    "px-4 py-2 text-xs font-bold rounded-lg transition-all",
-                    staffSubTab === 'attendance'
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Attendance
-                </button>
-                <button
-                  onClick={() => setStaffSubTab('payroll')}
-                  className={cn(
-                    "px-4 py-2 text-xs font-bold rounded-lg transition-all",
-                    staffSubTab === 'payroll'
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Payroll
-                </button>
-                <button
-                  onClick={() => setStaffSubTab('transactions')}
-                  className={cn(
-                    "px-4 py-2 text-xs font-bold rounded-lg transition-all",
-                    staffSubTab === 'transactions'
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Transactions
-                </button>
-                <button
-                  onClick={() => setStaffSubTab('details')}
-                  className={cn(
-                    "px-4 py-2 text-xs font-bold rounded-lg transition-all",
-                    staffSubTab === 'details'
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Details
-                </button>
-              </div>
-
-              {/* SUB-TAB 1: ATTENDANCE (Screenshot 2) */}
-              {staffSubTab === 'attendance' && (
-                <div className="space-y-6">
-                  <div className="flex items-center justify-between p-4 rounded-2xl border border-border bg-card">
-                    <div className="text-base font-extrabold text-foreground">{selectedMonthYear}</div>
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={selectedMonthYear}
-                        onChange={(e) => setSelectedMonthYear(e.target.value)}
-                        className="h-9 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:outline-none"
-                      >
-                        <option value="July 2026">July 2026</option>
-                        <option value="June 2026">June 2026</option>
-                        <option value="May 2026">May 2026</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Monthly summary statistics */}
-                  <div className="grid gap-3 grid-cols-2 sm:grid-cols-5">
-                    <div className="p-3 rounded-xl bg-card border border-border space-y-1">
-                      <span className="text-[10px] font-bold text-muted-foreground uppercase">Present (P)</span>
-                      <div className="text-xl font-black text-foreground">19</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-card border border-border space-y-1">
-                      <span className="text-[10px] font-bold text-muted-foreground uppercase">Absent (A)</span>
-                      <div className="text-xl font-black text-rose-600">1</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-card border border-border space-y-1">
-                      <span className="text-[10px] font-bold text-muted-foreground uppercase">Half day (HD)</span>
-                      <div className="text-xl font-black text-amber-600">1</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-card border border-border space-y-1">
-                      <span className="text-[10px] font-bold text-muted-foreground uppercase">Paid Leave (PL)</span>
-                      <div className="text-xl font-black text-blue-600">1</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-card border border-border space-y-1">
-                      <span className="text-[10px] font-bold text-muted-foreground uppercase">Weekly off (WO)</span>
-                      <div className="text-xl font-black text-purple-600">8</div>
-                    </div>
-                  </div>
-
-                  {/* Date-wise Attendance log table */}
-                  <div className="rounded-2xl border border-border bg-card overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-muted/60 text-muted-foreground font-bold uppercase text-[10px] border-b border-border">
-                        <tr>
-                          <th className="p-4">Date</th>
-                          <th className="p-4 text-center">Attendance</th>
-                          <th className="p-4 text-right">Menu</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {[
-                          { date: 'Fri, 31 Jul, 2026', status: 'A' },
-                          { date: 'Thu, 30 Jul, 2026', status: 'P', ot: 2 },
-                          { date: 'Wed, 29 Jul, 2026', status: 'P' },
-                          { date: 'Tue, 28 Jul, 2026', status: 'HD' },
-                          { date: 'Mon, 27 Jul, 2026', status: 'PL' },
-                          { date: 'Sun, 26 Jul, 2026', status: 'WO' },
-                        ].map((row) => (
-                          <tr key={row.date} className="hover:bg-muted/40 transition-colors">
-                            <td className="p-4 font-bold text-foreground">
-                              {row.date}
-                              {row.ot && (
-                                <span className="ml-2 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-600">
-                                  +{row.ot} hrs overtime
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-4 text-center">
-                              <span
-                                className={cn(
-                                  "px-3 py-1 rounded-md text-xs font-extrabold uppercase inline-block shadow-xs",
-                                  row.status === 'P' && "bg-emerald-600 text-white",
-                                  row.status === 'A' && "bg-rose-600 text-white",
-                                  row.status === 'HD' && "bg-amber-500 text-white",
-                                  row.status === 'PL' && "bg-blue-600 text-white",
-                                  row.status === 'WO' && "bg-purple-600 text-white"
-                                )}
-                              >
-                                {row.status === 'P' ? 'P' : row.status === 'A' ? 'A' : row.status === 'HD' ? 'HD' : row.status === 'PL' ? 'PL' : 'WO'}
-                              </span>
-                            </td>
-                            <td className="p-4 text-right">
-                              <button className="p-1 text-muted-foreground hover:text-foreground rounded">
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-TAB 2: PAYROLL */}
-              {staffSubTab === 'payroll' && (
-                <div className="space-y-6">
-                  <div className="p-6 rounded-2xl border border-border bg-card shadow-sm space-y-6">
-                    <div className="flex items-center justify-between border-b border-border pb-4">
-                      <div>
-                        <h3 className="text-base font-extrabold text-foreground">Monthly Payroll Calculation ({selectedMonthYear})</h3>
-                        <p className="text-xs text-muted-foreground">Automated salary calculation accounting for attendance, overtime rate, fines, and advance deductions.</p>
-                      </div>
-                      <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-600 border border-amber-500/30">
-                        PAYROLL PENDING
-                      </span>
-                    </div>
-
-                    {/* Salary Computation Breakdown */}
-                    <div className="space-y-3 text-xs">
-                      <div className="flex items-center justify-between py-2 border-b border-border">
-                        <span className="text-muted-foreground font-semibold">Configured Monthly Base Salary</span>
-                        <span className="font-bold text-foreground">₹ {selectedStaff.monthlySalary.toLocaleString('en-IN')}</span>
-                      </div>
-
-                      <div className="flex items-center justify-between py-2 border-b border-border">
-                        <span className="text-emerald-600 font-semibold flex items-center gap-1.5">
-                          <Plus className="w-3.5 h-3.5" /> Overtime Earnings (2 hrs @ ₹{(selectedStaff.monthlySalary / (30 * selectedStaff.dailyWorkHours)).toFixed(2)}/hr)
-                        </span>
-                        <span className="font-bold text-emerald-600">+ ₹ {((selectedStaff.monthlySalary / (30 * selectedStaff.dailyWorkHours)) * 2).toFixed(2)}</span>
-                      </div>
-
-                      <div className="flex items-center justify-between py-2 border-b border-border">
-                        <span className="text-rose-600 font-semibold flex items-center gap-1.5">
-                          Absent / Half-Day Deductions (1.5 days)
-                        </span>
-                        <span className="font-bold text-rose-600">- ₹ {((selectedStaff.monthlySalary / 30) * 1.5).toFixed(2)}</span>
-                      </div>
-
-                      {selectedStaff.advanceBalance > 0 && (
-                        <div className="flex items-center justify-between py-2 border-b border-border bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
-                          <span className="text-amber-600 font-extrabold flex items-center gap-1.5">
-                            <AlertCircle className="w-4 h-4" /> Active Advance Balance Cut from Salary
-                          </span>
-                          <span className="font-extrabold text-amber-600">- ₹ {selectedStaff.advanceBalance.toLocaleString()}</span>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <section className="rounded-lg border border-border bg-card p-4 shadow-sm">
+                  <h3 className="text-sm font-black text-foreground">Recent Payroll Activities</h3>
+                  <div className="mt-4 divide-y divide-border">
+                    {transactions.slice(0, 8).map((transaction) => (
+                      <div key={transaction.id} className="flex items-center justify-between gap-4 py-3 text-xs">
+                        <div>
+                          <div className="font-black text-foreground">{transaction.partyName}</div>
+                          <div className="text-muted-foreground">{transaction.details}</div>
                         </div>
-                      )}
-
-                      <div className="flex items-center justify-between py-3 pt-4 border-t-2 border-border text-sm">
-                        <span className="font-extrabold text-foreground">Net Salary Payable</span>
-                        <span className="font-black text-primary text-base">
-                          ₹ {(selectedStaff.monthlySalary - ((selectedStaff.monthlySalary / 30) * 1.5) - selectedStaff.advanceBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </span>
+                        <div className={cn('font-black', transaction.type === 'OUT' ? 'text-rose-600' : 'text-emerald-600')}>{money(transaction.amount)}</div>
                       </div>
-                    </div>
-
-                    <div className="flex items-center justify-end gap-3 pt-2">
-                      <button
-                        onClick={() => handleOpenPayment(selectedStaff)}
-                        className="px-6 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700 transition-all shadow-md flex items-center gap-2"
-                      >
-                        <CreditCard className="w-4 h-4" />
-                        Disburse Salary & Make Payment
-                      </button>
-                    </div>
+                    ))}
+                    {transactions.length === 0 && <div className="py-8 text-center text-xs font-bold text-muted-foreground">No payment activity found.</div>}
                   </div>
-                </div>
-              )}
+                </section>
+                <section className="rounded-lg border border-border bg-card p-4 shadow-sm">
+                  <h3 className="text-sm font-black text-foreground">Approval Queue</h3>
+                  <div className="mt-4 divide-y divide-border">
+                    {payrolls.filter((payroll) => payroll.status !== 'PAID').slice(0, 8).map((payroll) => (
+                      <div key={payroll.id} className="flex items-center justify-between gap-4 py-3 text-xs">
+                        <div>
+                          <div className="font-black text-foreground">{payroll.employee?.name || 'Employee'}</div>
+                          <div className="text-muted-foreground">Net salary {money(payroll.netSalary)}</div>
+                        </div>
+                        <span className={cn('rounded border px-2 py-1 text-[10px] font-black', statusClass(payroll.status))}>{payroll.status}</span>
+                      </div>
+                    ))}
+                    {payrolls.filter((payroll) => payroll.status !== 'PAID').length === 0 && <div className="py-8 text-center text-xs font-bold text-muted-foreground">No pending approvals.</div>}
+                  </div>
+                </section>
+              </div>
+            </div>
+          )}
 
-              {/* SUB-TAB 3: TRANSACTIONS */}
-              {staffSubTab === 'transactions' && (
-                <div className="space-y-4">
-                  <div className="rounded-2xl border border-border bg-card overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-muted/60 text-muted-foreground font-bold uppercase text-[10px] border-b border-border">
-                        <tr>
-                          <th className="p-4">Transaction Date</th>
-                          <th className="p-4">Type</th>
-                          <th className="p-4">Details</th>
-                          <th className="p-4 text-right">Amount</th>
-                          <th className="p-4 text-center">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        <tr className="hover:bg-muted/40">
-                          <td className="p-4 font-bold text-foreground">7/29/2026</td>
-                          <td className="p-4 font-bold text-emerald-600">Salary Payment</td>
-                          <td className="p-4 text-muted-foreground">Salary payment 1 May - 31 May 2026</td>
-                          <td className="p-4 text-right font-extrabold text-foreground">₹ 19,032.22</td>
-                          <td className="p-4 text-center">
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600">PAID</span>
-                          </td>
-                        </tr>
-                        {selectedStaff.advanceBalance > 0 && (
-                          <tr className="hover:bg-muted/40">
-                            <td className="p-4 font-bold text-foreground">7/15/2026</td>
-                            <td className="p-4 font-bold text-amber-600">Advance Issued</td>
-                            <td className="p-4 text-muted-foreground">Emergency advance disburse</td>
-                            <td className="p-4 text-right font-extrabold text-amber-600">₹ {selectedStaff.advanceBalance.toLocaleString()}</td>
-                            <td className="p-4 text-center">
-                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600">OUTSTANDING</span>
+          {(activeTab === 'Employees' || activeTab === 'Payroll Runs') && (
+            <section className="space-y-4">
+              <div className="relative">
+                <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <input
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search employees by code, name, role, department, phone or email"
+                  className="h-10 w-full rounded-md border border-input bg-card pl-9 pr-3 text-xs font-bold outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1120px] text-left text-xs">
+                    <thead className="border-b border-border bg-muted/60 text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                      <tr>
+                        <th className="p-4">Employee</th>
+                        <th className="p-4">Department</th>
+                        <th className="p-4">Role</th>
+                        <th className="p-4">Joining Date</th>
+                        <th className="p-4 text-right">Salary</th>
+                        <th className="p-4">Payroll Status</th>
+                        <th className="p-4 text-right">Net Salary</th>
+                        <th className="p-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {filteredEmployees.map((employee) => {
+                        const payroll = payrollByEmployee.get(employee.id);
+                        return (
+                          <tr key={employee.id} className="hover:bg-muted/30">
+                            <td className="p-4">
+                              <div className="font-black text-foreground">{employee.name}</div>
+                              <div className="text-[10px] font-bold text-muted-foreground">{employee.employeeCode} | {employee.email}</div>
+                            </td>
+                            <td className="p-4 font-bold text-muted-foreground">{employee.department?.name || '-'}</td>
+                            <td className="p-4 font-bold text-muted-foreground">{employee.role?.name || '-'}</td>
+                            <td className="p-4 font-bold text-muted-foreground">{employee.joiningDate ? new Date(employee.joiningDate).toLocaleDateString() : '-'}</td>
+                            <td className="p-4 text-right font-black text-foreground">{money(employee.salary)}</td>
+                            <td className="p-4"><span className={cn('rounded border px-2 py-1 text-[10px] font-black', statusClass(payroll?.status))}>{payroll?.status || 'PENDING'}</span></td>
+                            <td className="p-4 text-right font-black text-foreground">{payroll ? money(payroll.netSalary) : '-'}</td>
+                            <td className="p-4">
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  onClick={() => generatePayroll(employee.id)}
+                                  disabled={saving === employee.id}
+                                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2 text-[10px] font-black hover:bg-muted disabled:opacity-60"
+                                >
+                                  {saving === employee.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                                  {payroll ? 'Regenerate' : 'Generate'}
+                                </button>
+                                {payroll && (
+                                  <button
+                                    onClick={() => markPaid(payroll)}
+                                    disabled={saving === `pay-${payroll.id}` || payroll.status === 'PAID'}
+                                    className="inline-flex h-8 items-center gap-1 rounded-md bg-teal-700 px-2 text-[10px] font-black text-white hover:bg-teal-800 disabled:opacity-60"
+                                  >
+                                    {saving === `pay-${payroll.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
+                                    Mark Paid
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-TAB 4: DETAILS */}
-              {staffSubTab === 'details' && (
-                <div className="p-6 rounded-2xl border border-border bg-card shadow-sm space-y-6 text-xs">
-                  <h3 className="text-base font-extrabold text-foreground border-b border-border pb-3">Complete Profile & Bank Routing Information</h3>
-                  
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <span className="text-muted-foreground font-semibold block">Employee Code</span>
-                      <span className="font-extrabold text-foreground">{selectedStaff.empCode}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground font-semibold block">Joining Date</span>
-                      <span className="font-bold text-foreground">{selectedStaff.joiningDate}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground font-semibold block">Address Location</span>
-                      <span className="font-semibold text-foreground">{selectedStaff.address}, {selectedStaff.city}, {selectedStaff.state}, {selectedStaff.country}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground font-semibold block">Bank Account Routing</span>
-                      <span className="font-semibold text-foreground">{selectedStaff.bankName} • A/C: {selectedStaff.accountNumber} ({selectedStaff.ifscCode})</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MAKE PAYMENT MODAL */}
-      {showPaymentModal && selectedStaff && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h3 className="text-base font-extrabold text-foreground">Make Employee Payment</h3>
-                <p className="text-xs text-muted-foreground">Disburse salary or issue advance to {selectedStaff.name}.</p>
-              </div>
-              <button onClick={() => setShowPaymentModal(false)} className="text-muted-foreground hover:text-foreground font-bold">✕</button>
-            </div>
-
-            {paymentSuccessMsg ? (
-              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 text-xs font-bold space-y-2 text-center animate-in fade-in">
-                <CheckCircle2 className="w-8 h-8 mx-auto" />
-                <p>{paymentSuccessMsg}</p>
-              </div>
-            ) : (
-              <form onSubmit={handlePaymentSubmit} className="space-y-4">
-                <div>
-                  <label className="text-xs font-bold text-foreground block mb-1">Payment Mode</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaymentType('SALARY');
-                        setPaymentAmount(selectedStaff.balance > 0 ? selectedStaff.balance : selectedStaff.monthlySalary);
-                      }}
-                      className={cn(
-                        "py-2 px-3 rounded-lg text-xs font-bold border transition-all",
-                        paymentType === 'SALARY' ? "bg-teal-600 text-white border-teal-600 shadow-sm" : "border-input hover:bg-muted"
+                        );
+                      })}
+                      {filteredEmployees.length === 0 && (
+                        <tr><td colSpan={8} className="p-8 text-center text-xs font-bold text-muted-foreground">No employees found in this tenant.</td></tr>
                       )}
-                    >
-                      Salary Payment
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaymentType('ADVANCE');
-                        setPaymentAmount(5000);
-                      }}
-                      className={cn(
-                        "py-2 px-3 rounded-lg text-xs font-bold border transition-all",
-                        paymentType === 'ADVANCE' ? "bg-amber-600 text-white border-amber-600 shadow-sm" : "border-input hover:bg-muted"
-                      )}
-                    >
-                      Issue Advance
-                    </button>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'Loans' && (
+            <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-muted/60 text-[10px] font-black uppercase text-muted-foreground">
+                  <tr><th className="p-4">Employee</th><th className="p-4 text-right">Loan Amount</th><th className="p-4 text-right">EMI</th><th className="p-4 text-right">Outstanding</th><th className="p-4">Status</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {loans.map((loan) => (
+                    <tr key={loan.id}><td className="p-4 font-black">{loan.employee?.name || '-'}</td><td className="p-4 text-right">{money(loan.totalAmount)}</td><td className="p-4 text-right">{money(loan.monthlyEmi)}</td><td className="p-4 text-right">{money(loan.outstandingBalance)}</td><td className="p-4">{loan.status}</td></tr>
+                  ))}
+                  {loans.length === 0 && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">No employee loans found.</td></tr>}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {activeTab === 'Payment History' && (
+            <section className="space-y-4">
+              <select value={selectedBankId} onChange={(event) => setSelectedBankId(event.target.value)} className="h-10 rounded-md border border-input bg-card px-3 text-xs font-bold">
+                <option value="">Select payment bank account</option>
+                {banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.accountName} - {bank.bankName} ({money(bank.balance)})</option>)}
+              </select>
+              <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border bg-muted/60 text-[10px] font-black uppercase text-muted-foreground">
+                    <tr><th className="p-4">Date</th><th className="p-4">Party</th><th className="p-4">Details</th><th className="p-4">Method</th><th className="p-4 text-right">Amount</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {transactions.map((transaction) => (
+                      <tr key={transaction.id}><td className="p-4">{new Date(transaction.transactionDate).toLocaleDateString()}</td><td className="p-4 font-black">{transaction.partyName}</td><td className="p-4">{transaction.details}</td><td className="p-4">{transaction.category || transaction.type}</td><td className="p-4 text-right font-black">{money(transaction.amount)}</td></tr>
+                    ))}
+                    {transactions.length === 0 && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">No payment history found.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'Salary Components' && (
+            <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <table className="w-full min-w-[900px] text-left text-xs">
+                <thead className="border-b border-border bg-muted/60 text-[10px] font-black uppercase text-muted-foreground">
+                  <tr><th className="p-4">Employee</th><th className="p-4">Salary Basis</th><th className="p-4 text-right">Basic Salary</th><th className="p-4 text-right">Overtime/Allowances</th><th className="p-4 text-right">Gross Salary</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {employees.map((employee) => {
+                    const payroll = payrollByEmployee.get(employee.id);
+                    const basic = payroll ? Number(payroll.basicSalary || 0) : Number(employee.salary || 0);
+                    const allowances = payroll ? Number(payroll.allowances || 0) : 0;
+                    return (
+                      <tr key={employee.id}><td className="p-4 font-black">{employee.name}</td><td className="p-4">{employee.salaryBasis || 'MONTHLY'}</td><td className="p-4 text-right">{money(basic)}</td><td className="p-4 text-right">{money(allowances)}</td><td className="p-4 text-right font-black">{money(basic + allowances)}</td></tr>
+                    );
+                  })}
+                  {employees.length === 0 && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">No employee salary data found.</td></tr>}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {activeTab === 'Salary Advances' && (
+            <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-muted/60 text-[10px] font-black uppercase text-muted-foreground">
+                  <tr><th className="p-4">Employee</th><th className="p-4 text-right">Outstanding Advance</th><th className="p-4 text-right">Recovered This Payroll</th><th className="p-4">Payment Status</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {employees.map((employee) => {
+                    const payroll = payrollByEmployee.get(employee.id);
+                    return (
+                      <tr key={employee.id}><td className="p-4 font-black">{employee.name}</td><td className="p-4 text-right">{money(employee.advanceBalance)}</td><td className="p-4 text-right">{money(payroll?.advanceDeducted)}</td><td className="p-4">{payroll?.status || 'PENDING'}</td></tr>
+                    );
+                  })}
+                  {employees.length === 0 && <tr><td colSpan={4} className="p-8 text-center font-bold text-muted-foreground">No advance records found.</td></tr>}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {activeTab === 'Bonuses' && (
+            <section className="rounded-lg border border-border bg-card p-5 shadow-sm">
+              <h3 className="text-sm font-black text-foreground">Bonuses</h3>
+              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                <div className="rounded-md border border-border bg-background p-4"><div className="text-[10px] font-black uppercase text-muted-foreground">Payroll Allowances</div><div className="mt-2 text-xl font-black">{money(summary.overtime)}</div></div>
+                <div className="rounded-md border border-border bg-background p-4"><div className="text-[10px] font-black uppercase text-muted-foreground">Total Bonuses</div><div className="mt-2 text-xl font-black">{money(0)}</div></div>
+                <div className="rounded-md border border-border bg-background p-4"><div className="text-[10px] font-black uppercase text-muted-foreground">Approved Records</div><div className="mt-2 text-xl font-black">0</div></div>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'Deductions' && (
+            <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <table className="w-full min-w-[980px] text-left text-xs">
+                <thead className="border-b border-border bg-muted/60 text-[10px] font-black uppercase text-muted-foreground">
+                  <tr><th className="p-4">Employee</th><th className="p-4 text-right">Absent</th><th className="p-4 text-right">Half Day</th><th className="p-4 text-right">Leave</th><th className="p-4 text-right">Fine</th><th className="p-4 text-right">Advance</th><th className="p-4 text-right">Total</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {payrolls.map((payroll) => (
+                    <tr key={payroll.id}><td className="p-4 font-black">{payroll.employee?.name || '-'}</td><td className="p-4 text-right">{money(payroll.absentDeductionTotal)}</td><td className="p-4 text-right">{money(payroll.halfDayDeductionTotal)}</td><td className="p-4 text-right">{money(payroll.paidLeaveDeductions)}</td><td className="p-4 text-right">{money(payroll.fineDeductions)}</td><td className="p-4 text-right">{money(payroll.advanceDeducted)}</td><td className="p-4 text-right font-black">{money(payroll.deductions)}</td></tr>
+                  ))}
+                  {payrolls.length === 0 && <tr><td colSpan={7} className="p-8 text-center font-bold text-muted-foreground">Generate payroll to view deductions.</td></tr>}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {activeTab === 'Payslips' && (
+            <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-muted/60 text-[10px] font-black uppercase text-muted-foreground">
+                  <tr><th className="p-4">Employee</th><th className="p-4">Payroll Month</th><th className="p-4 text-right">Gross</th><th className="p-4 text-right">Net</th><th className="p-4">Status</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {payrolls.map((payroll) => (
+                    <tr key={payroll.id}><td className="p-4 font-black">{payroll.employee?.name || '-'}</td><td className="p-4">{payroll.month}/{payroll.year}</td><td className="p-4 text-right">{money(Number(payroll.basicSalary || 0) + Number(payroll.allowances || 0))}</td><td className="p-4 text-right font-black">{money(payroll.netSalary)}</td><td className="p-4"><span className={cn('rounded border px-2 py-1 text-[10px] font-black', statusClass(payroll.status))}>{payroll.status}</span></td></tr>
+                  ))}
+                  {payrolls.length === 0 && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">Generate payroll to view payslips.</td></tr>}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {activeTab === 'Reports' && (
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {cards.slice(0, 8).map((card) => {
+                const Icon = card.icon;
+                return <div key={card.label} className="rounded-lg border border-border bg-card p-4 shadow-sm"><div className="flex items-center justify-between"><span className="text-[10px] font-black uppercase text-muted-foreground">{card.label}</span><Icon className="h-4 w-4 text-teal-700" /></div><div className="mt-3 text-xl font-black">{card.value}</div></div>;
+              })}
+            </section>
+          )}
+
+          {activeTab === 'Payroll Settings' && (
+            <section className="rounded-lg border border-border bg-card p-5 shadow-sm">
+              <div className="mb-4 flex items-center gap-2"><Settings className="h-5 w-5 text-teal-700" /><h3 className="text-sm font-black text-foreground">Payroll Settings</h3></div>
+              <div className="grid gap-4 md:grid-cols-3">
+                {Object.entries(settings.payroll || {}).map(([key, value]) => (
+                  <div key={key} className="rounded-md border border-border bg-background p-4">
+                    <div className="text-[10px] font-black uppercase text-muted-foreground">{key.replace(/([A-Z])/g, ' $1')}</div>
+                    <div className="mt-2 text-sm font-black text-foreground">{typeof value === 'boolean' ? (value ? 'Enabled' : 'Disabled') : String(value)}</div>
                   </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-foreground block mb-1">Select Bank Account</label>
-                  <select
-                    value={selectedBankAcc}
-                    onChange={(e) => setSelectedBankAcc(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:outline-none"
-                  >
-                    <option value="sbi">State Bank of India (sbi) - ₹49,86,027.31 available</option>
-                    <option value="hdfc">HDFC Corporate Bank - ₹12,50,000.00 available</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-foreground block mb-1">Payment Amount (₹)</label>
-                  <input
-                    type="number"
-                    value={paymentAmount}
-                    onChange={(e) => setPaymentAmount(Number(e.target.value))}
-                    className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-foreground block mb-1">Notes / Transaction Details</label>
-                  <input
-                    type="text"
-                    value={paymentDetails}
-                    onChange={(e) => setPaymentDetails(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-medium focus:ring-2 focus:ring-primary focus:outline-none"
-                    placeholder="Salary payment July 2026"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
-                  <button
-                    type="button"
-                    onClick={() => setShowPaymentModal(false)}
-                    className="px-4 py-2 rounded-lg border border-input text-xs font-bold hover:bg-muted"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-lg bg-teal-600 text-white text-xs font-bold hover:bg-teal-700"
-                  >
-                    Confirm & Execute Transaction
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* OVERTIME / FINE MODAL */}
-      {showOtModal && otTargetStaff && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-extrabold text-foreground">Log Overtime / Fine - {otTargetStaff.name}</h3>
-              <button onClick={() => setShowOtModal(false)} className="text-muted-foreground hover:text-foreground font-bold">✕</button>
-            </div>
-
-            <form onSubmit={handleOtFineSubmit} className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-foreground block mb-1">Overtime Hours (hrs)</label>
-                <input
-                  type="number"
-                  value={overtimeHours}
-                  onChange={(e) => setOvertimeHours(Number(e.target.value))}
-                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
-                  min="0"
-                  max="12"
-                  step="0.5"
-                />
-                <span className="text-[11px] text-muted-foreground mt-1 block">
-                  Hourly Rate: ₹{(otTargetStaff.monthlySalary / (30 * otTargetStaff.dailyWorkHours)).toFixed(2)}/hr. Estimated Addition: <strong className="text-emerald-600">₹{((otTargetStaff.monthlySalary / (30 * otTargetStaff.dailyWorkHours)) * overtimeHours).toFixed(2)}</strong>
-                </span>
+                ))}
+                {Object.keys(settings.payroll || {}).length === 0 && <div className="text-xs font-bold text-muted-foreground">No payroll settings found for this tenant.</div>}
               </div>
-
-              <div>
-                <label className="text-xs font-bold text-foreground block mb-1">Fine Deduction Amount (₹)</label>
-                <input
-                  type="number"
-                  value={fineAmount}
-                  onChange={(e) => setFineAmount(Number(e.target.value))}
-                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
-                  min="0"
-                  step="50"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setShowOtModal(false)}
-                  className="px-4 py-2 rounded-lg border border-input text-xs font-bold hover:bg-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90"
-                >
-                  Save Overtime / Fine
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </section>
+          )}
+        </>
       )}
     </div>
   );

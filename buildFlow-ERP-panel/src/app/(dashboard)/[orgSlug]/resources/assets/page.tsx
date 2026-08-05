@@ -3,9 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
-import { apiClient } from '@/lib/api-client';
 import { 
-  Plus, Check, X, ShieldAlert, Calendar, ClipboardList, Wrench, ShieldCheck, Loader2
+  Plus, X, ShieldAlert
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -52,9 +51,7 @@ export default function AssetsPage() {
             warrantyMonths: item.warrantyMonths,
             depreciationRate: Number(item.depreciationRate),
           }));
-          if (mapped.length > 0) {
-            setAssets(mapped);
-          }
+          setAssets(mapped);
         }
       }
     } catch (err) {
@@ -159,6 +156,13 @@ export default function AssetsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
+            {assets.length === 0 && (
+              <tr>
+                <td colSpan={8} className="p-8 text-center text-muted-foreground font-semibold">
+                  No assets found. Onboard an asset to begin the resource register.
+                </td>
+              </tr>
+            )}
             {assets.map((a) => {
               const currentVal = getDepreciatedValue(a);
               const warrantyState = getWarrantyStatus(a);

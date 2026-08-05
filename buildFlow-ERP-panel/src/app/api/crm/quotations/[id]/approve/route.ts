@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
@@ -13,10 +14,10 @@ export async function POST(
 
     const res = await fetch(targetUrl, {
       method: 'POST',
-      headers: {
+      headers: await backendAuthHeaders(request, {
         'Content-Type': 'application/json',
         'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      }),
       body: JSON.stringify(body),
     });
 

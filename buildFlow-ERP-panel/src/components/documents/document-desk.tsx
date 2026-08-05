@@ -472,7 +472,7 @@ export function DocumentDesk({
                         <DocumentTypeIcon doc={doc} />
                         <div className="min-w-0">
                           <span className="font-bold text-foreground block truncate">{doc.name}</span>
-                          <span className="text-[10px] text-muted-foreground">{doc.category || defaultCategory} · {bytesToSize(doc.fileSize)}</span>
+                          <span className="text-[10px] text-muted-foreground">{doc.category || defaultCategory} - {bytesToSize(doc.fileSize)}</span>
                         </div>
                       </div>
                     </td>

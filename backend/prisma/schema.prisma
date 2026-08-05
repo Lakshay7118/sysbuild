@@ -45,12 +45,9 @@ model Tenant {
   expenses             Expense[]
   fuelLogs             FuelLog[]
   goodsReceipts        GoodsReceipt[]
-<<<<<<< HEAD
-=======
   hrBankAccounts       HrBankAccount[]
   hrBankTransactions   HrBankTransaction[]
   hrLoans              HrLoan[]
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   inspections          Inspection[]
   inventoryItems       InventoryItem[]
   invoicePayments      InvoicePayment[]
@@ -62,6 +59,7 @@ model Tenant {
   paymentTransactions  PaymentTransaction[]
   payrollSettings      PayrollSetting[]
   payrolls             Payroll[]
+  procurementReturns   ProcurementReturn[]
   projectMembers       ProjectMember[]
   projectMilestones    ProjectMilestone[]
   projectTasks         ProjectTask[]
@@ -75,11 +73,14 @@ model Tenant {
   scheduleTasks        ScheduleTask[]
   siteLogs             SiteLog[]
   stockMovements       StockMovement[]
+  supplierQuotes       SupplierQuoteComparison[]
   taxes                Tax[]
   subscriptions        TenantSubscription[]
   memberships          TenantUser[]
   vendorBills          VendorBill[]
   vendors              Vendor[]
+  warehouseBins        WarehouseBin[]
+  warehouseTransfers   WarehouseTransfer[]
   warehouses           Warehouse[]
   workOrders           WorkOrder[]
 
@@ -95,30 +96,14 @@ model User {
   avatar              String?
   phone               String?
   isEmailVerified     Boolean           @default(false) @map("is_email_verified")
-<<<<<<< HEAD
-=======
   emailVerified       Boolean           @default(false) @map("email_verified")
   emailVerifiedAt     DateTime?         @map("email_verified_at")
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   isSuperAdmin        Boolean           @default(false) @map("is_super_admin")
   twoFactorEnabled    Boolean           @default(false) @map("two_factor_enabled")
   twoFactorSecret     String?           @map("two_factor_secret")
   status              String            @default("active")
   lastLoginAt         DateTime?         @map("last_login_at")
   lastLoginIp         String?           @map("last_login_ip")
-<<<<<<< HEAD
-  createdAt           DateTime          @default(now()) @map("created_at")
-  updatedAt           DateTime          @updatedAt @map("updated_at")
-  deletedAt           DateTime?         @map("deleted_at")
-  createdBy           String?           @map("created_by")
-  emailVerified       Boolean           @default(false) @map("email_verified")
-  emailVerifiedAt     DateTime?         @map("email_verified_at")
-  failedLoginAttempts Int               @default(0) @map("failed_login_attempts")
-  lockedUntil         DateTime?         @map("locked_until")
-  passwordChangedAt   DateTime?         @map("password_changed_at")
-  refreshTokenVersion Int               @default(1) @map("refresh_token_version")
-  updatedBy           String?           @map("updated_by")
-=======
   passwordChangedAt   DateTime?         @map("password_changed_at")
   failedLoginAttempts Int               @default(0) @map("failed_login_attempts")
   lockedUntil         DateTime?         @map("locked_until")
@@ -128,7 +113,6 @@ model User {
   createdAt           DateTime          @default(now()) @map("created_at")
   updatedAt           DateTime          @updatedAt @map("updated_at")
   deletedAt           DateTime?         @map("deleted_at")
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   auditLogs           AuditLog[]
   crmActivities       CrmActivity[]
   ownedLeads          CrmLead[]         @relation("LeadOwner")
@@ -153,7 +137,7 @@ model TenantUser {
   id           String      @id @default(cuid())
   tenantId     String      @map("tenant_id")
   userId       String      @map("user_id")
-  roleId       String      @map("role_id")
+  roleId       String?     @map("role_id")
   departmentId String?     @map("department_id")
   status       String      @default("active")
   invitedAt    DateTime?   @map("invited_at")
@@ -161,7 +145,7 @@ model TenantUser {
   createdAt    DateTime    @default(now()) @map("created_at")
   updatedAt    DateTime    @updatedAt @map("updated_at")
   department   Department? @relation(fields: [departmentId], references: [id])
-  role         Role        @relation(fields: [roleId], references: [id])
+  role         Role?       @relation(fields: [roleId], references: [id], onDelete: SetNull)
   tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -182,7 +166,11 @@ model Role {
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
+=======
+  archivedAt  DateTime?    @map("archived_at")
+>>>>>>> 41581e8af9f35f653c6689e7dd79de52db6dd7f3
   employees   Employee[]
 >>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
   tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -928,6 +916,7 @@ model PayrollSetting {
   defaultAbsentDeductionAmount      Decimal  @default(0) @map("default_absent_deduction_amount") @db.Decimal(15, 2)
   defaultHalfDayDeductionAmount     Decimal  @default(0) @map("default_half_day_deduction_amount") @db.Decimal(15, 2)
   defaultUnpaidLeaveDeductionAmount Decimal  @default(0) @map("default_unpaid_leave_deduction_amount") @db.Decimal(15, 2)
+  attendanceSettings                Json     @default("{}") @map("attendance_settings")
   createdAt                         DateTime @default(now()) @map("created_at")
   updatedAt                         DateTime @updatedAt @map("updated_at")
   tenant                            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1051,12 +1040,52 @@ model Warehouse {
   isActive  Boolean         @default(true) @map("is_active")
   createdAt DateTime        @default(now()) @map("created_at")
   updatedAt DateTime        @updatedAt @map("updated_at")
+  bins      WarehouseBin[]
   items     InventoryItem[]
   tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transfersFrom WarehouseTransfer[] @relation("WarehouseTransfersFrom")
+  transfersTo   WarehouseTransfer[] @relation("WarehouseTransfersTo")
 
   @@unique([tenantId, code])
   @@index([tenantId])
   @@map("warehouses")
+}
+
+model WarehouseBin {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  warehouseId String    @map("warehouse_id")
+  code        String
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, warehouseId, code], map: "warehouse_bins_tenant_warehouse_code_key")
+  @@index([tenantId])
+  @@index([warehouseId])
+  @@map("warehouse_bins")
+}
+
+model WarehouseTransfer {
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
+  transferNo      String    @map("transfer_no")
+  fromWarehouseId String    @map("from_warehouse_id")
+  toWarehouseId   String    @map("to_warehouse_id")
+  itemName        String    @map("item_name")
+  quantity        Int       @default(0)
+  transferDate    DateTime  @default(now()) @map("transfer_date")
+  status          String    @default("DISPATCHED")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  fromWarehouse   Warehouse @relation("WarehouseTransfersFrom", fields: [fromWarehouseId], references: [id])
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  toWarehouse     Warehouse @relation("WarehouseTransfersTo", fields: [toWarehouseId], references: [id])
+
+  @@unique([tenantId, transferNo], map: "warehouse_transfers_tenant_transfer_no_key")
+  @@index([tenantId])
+  @@map("warehouse_transfers")
 }
 
 model InventoryItem {
@@ -1171,6 +1200,7 @@ model PurchaseOrder {
   updatedAt     DateTime       @updatedAt @map("updated_at")
   deletedAt     DateTime?      @map("deleted_at")
   goodsReceipts GoodsReceipt[]
+  materialReturns ProcurementReturn[]
   tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   vendor        Vendor         @relation(fields: [vendorId], references: [id])
   vendorBills   VendorBill[]
@@ -1191,6 +1221,7 @@ model GoodsReceipt {
   notes           String?
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
+  materialReturns ProcurementReturn[]
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -1220,6 +1251,54 @@ model VendorBill {
   @@unique([tenantId, billNumber])
   @@index([tenantId])
   @@map("vendor_bills")
+}
+
+model ProcurementReturn {
+  id               String         @id @default(cuid())
+  tenantId         String         @map("tenant_id")
+  returnNumber     String         @map("return_number")
+  purchaseOrderId  String?        @map("purchase_order_id")
+  goodsReceiptId   String?        @map("goods_receipt_id")
+  poNumber         String?        @map("po_number")
+  grnNumber        String?        @map("grn_number")
+  vendorName       String?        @map("vendor_name")
+  itemDescription  String         @map("item_description")
+  quantityReturned Int            @default(0) @map("quantity_returned")
+  unit             String?
+  reason           String
+  creditNoteNumber String?        @map("credit_note_number")
+  creditAmount     Decimal        @default(0) @map("credit_amount") @db.Decimal(15, 2)
+  returnDate       DateTime       @default(now()) @map("return_date")
+  status           String         @default("RAISED")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  goodsReceipt     GoodsReceipt?  @relation(fields: [goodsReceiptId], references: [id])
+  purchaseOrder    PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, returnNumber], map: "procurement_returns_tenant_return_number_key")
+  @@index([tenantId])
+  @@map("procurement_returns")
+}
+
+model SupplierQuoteComparison {
+  id                String   @id @default(cuid())
+  tenantId          String   @map("tenant_id")
+  rfqNumber         String   @map("rfq_number")
+  materialName      String   @map("material_name")
+  quantity          Decimal  @default(0) @db.Decimal(15, 2)
+  unit              String?
+  project           String?
+  quotes            Json     @default("[]")
+  status            String   @default("OPEN")
+  awardedVendorName String?  @map("awarded_vendor_name")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, rfqNumber], map: "supplier_quote_comparisons_tenant_rfq_number_key")
+  @@index([tenantId])
+  @@map("supplier_quote_comparisons")
 }
 
 model SiteLog {

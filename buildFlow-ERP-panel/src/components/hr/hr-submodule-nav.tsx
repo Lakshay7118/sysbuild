@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useParams } from 'next/navigation';
-import { LayoutDashboard, UserPlus, Users, Building2, Landmark } from 'lucide-react';
+import { LayoutDashboard, UserPlus, Users, Building2, Landmark, CalendarCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function HrSubmoduleNav() {
@@ -13,8 +13,9 @@ export function HrSubmoduleNav() {
 
   const tabs = [
     { name: 'Overview', href: `/${slug}/hr/overview`, icon: LayoutDashboard },
+    { name: 'Attendance', href: `/${slug}/hr/attendance`, icon: CalendarCheck },
     { name: 'Users & Roles', href: `/${slug}/hr/users-roles`, icon: UserPlus },
-    { name: 'Staff & Payroll', href: `/${slug}/hr/staff-payroll`, icon: Users },
+    { name: 'Payroll', href: `/${slug}/hr/staff-payroll`, icon: Users },
     { name: 'Departments', href: `/${slug}/hr/departments`, icon: Building2 },
     { name: 'Banks & Advances', href: `/${slug}/hr/banks-advances`, icon: Landmark },
   ];

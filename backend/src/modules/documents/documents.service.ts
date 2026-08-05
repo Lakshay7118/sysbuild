@@ -2,6 +2,15 @@ import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
 
 export class DocumentsService {
+  private static async ensureProject(tenantId: string, projectId?: string | null) {
+    if (!projectId) return;
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, tenantId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!project) throw AppError.notFound('Project');
+  }
+
   static async list(tenantId: string, projectId?: string, type?: string, category?: string, search?: string) {
     const where: any = { tenantId, deletedAt: null };
     if (projectId) where.projectId = projectId;
@@ -18,15 +27,22 @@ export class DocumentsService {
   }
 
   static async create(tenantId: string, uploadedById: string, data: any) {
-    const uploader = await prisma.user.findFirst({
+    await DocumentsService.ensureProject(tenantId, data.projectId);
+
+    let uploader = await prisma.user.findFirst({
       where: {
-        OR: [
-          { id: uploadedById },
-          { memberships: { some: { tenantId } } },
-        ],
+        id: uploadedById,
+        memberships: { some: { tenantId } },
       },
       select: { id: true },
     });
+
+    if (!uploader && uploadedById === 'dev-bypass-user') {
+      uploader = await prisma.user.findFirst({
+        where: { memberships: { some: { tenantId } } },
+        select: { id: true },
+      });
+    }
 
     if (!uploader) {
       throw AppError.badRequest('A valid uploader is required to create a document');
@@ -41,6 +57,7 @@ export class DocumentsService {
   static async update(tenantId: string, id: string, data: any) {
     const doc = await prisma.document.findFirst({ where: { id, tenantId, deletedAt: null } });
     if (!doc) throw AppError.notFound('Document');
+    await DocumentsService.ensureProject(tenantId, data.projectId);
     return prisma.document.update({ where: { id }, data });
   }
 

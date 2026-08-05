@@ -41,6 +41,19 @@ interface AccordionModule {
   submodules?: SubmoduleItem[];
 }
 
+const MODULE_SLUGS = [
+  'dashboard',
+  'crm',
+  'projects',
+  'procurement',
+  'resources',
+  'hr',
+  'site-operations',
+  'finance',
+  'documents',
+  'administration',
+] as const;
+
 export function SidebarShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -56,6 +69,18 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
     const isDark = document.documentElement.classList.contains('dark');
     setDarkMode(isDark);
   }, []);
+
+  // Keep the parent module open when a submodule is loaded directly or refreshed.
+  useEffect(() => {
+    const pathParts = pathname.split('/').filter(Boolean);
+    const activeModule = pathParts[0] === slug ? pathParts[1] : undefined;
+    if (!activeModule || !MODULE_SLUGS.includes(activeModule as typeof MODULE_SLUGS[number])) return;
+
+    setExpanded((previous) => ({
+      ...previous,
+      [activeModule]: true,
+    }));
+  }, [pathname, slug]);
 
   const toggleDarkMode = () => {
     if (darkMode) {
@@ -192,8 +217,9 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       icon: Users2,
       submodules: [
         { name: 'Overview', slug: 'overview' },
+        { name: 'Attendance', slug: 'attendance' },
         { name: 'Users & Roles', slug: 'users-roles' },
-        { name: 'Staff & Payroll', slug: 'staff-payroll' },
+        { name: 'Payroll', slug: 'staff-payroll' },
         { name: 'Departments', slug: 'departments' },
         { name: 'Banks & Advances', slug: 'banks-advances' }
       ]

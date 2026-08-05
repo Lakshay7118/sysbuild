@@ -18,6 +18,7 @@ import {
   updateEmployeeSchema,
   createAttendanceSchema,
   createRoleSchema,
+  updateRoleSchema,
   createBankSchema,
   depositBankSchema,
   employeePaymentSchema,
@@ -39,6 +40,31 @@ router.post(
   validate(createRoleSchema),
   auditLog('Role'),
   HrController.createRole
+);
+router.patch(
+  '/roles/:id',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(updateRoleSchema),
+  auditLog('Role'),
+  HrController.updateRole
+);
+router.patch(
+  '/roles/:id/archive',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('Role'),
+  HrController.archiveRole
+);
+router.patch(
+  '/roles/:id/restore',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('Role'),
+  HrController.restoreRole
+);
+router.delete(
+  '/roles/:id',
+  requirePermission(PERMISSIONS.HR_DELETE),
+  auditLog('Role'),
+  HrController.permanentlyDeleteRole
 );
 
 // Departments
@@ -121,6 +147,13 @@ router.delete(
 );
 
 // Attendance
+router.get('/attendance/settings', requirePermission(PERMISSIONS.HR_READ), HrController.getAttendanceSettings);
+router.patch(
+  '/attendance/settings',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('AttendanceSettings'),
+  HrController.updateAttendanceSettings
+);
 router.get('/attendance', requirePermission(PERMISSIONS.HR_READ), HrController.listAttendance);
 router.post(
   '/attendance',

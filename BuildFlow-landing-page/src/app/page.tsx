@@ -6,20 +6,19 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Building2, Shield, Cpu, Users, ChevronRight, ChevronLeft, BarChart3, 
   Layers, Hammer, Warehouse, FileSpreadsheet, HardHat, 
-  HelpCircle, CheckCircle2, Star, ArrowRight, BookOpen, Compass, Terminal, FileText, Calendar, Check, AlertTriangle, Sparkles, Clock
+  HelpCircle, CheckCircle2, Star, ArrowRight, BookOpen, Compass, Terminal, FileText, Calendar, Check, AlertTriangle, Sparkles, Clock, Menu, X
 } from 'lucide-react';
 import gsap from 'gsap';
-import IntroSlideshow from '@/components/shared/IntroSlideshow';
 import LifecycleCarousel from '@/components/shared/LifecycleCarousel';
 import WorkflowShowcase from '@/components/shared/WorkflowShowcase';
 import PricingTable from '@/components/shared/PricingTable';
 
 export default function LandingPage() {
-  const [showIntro, setShowIntro] = useState(false);
   const [activeModuleTab, setActiveModuleTab] = useState<'boq' | 'procure' | 'site' | 'finance' | 'workforce'>('boq');
   const [activeAiTab, setActiveAiTab] = useState<'dpr' | 'site'>('dpr');
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [signedInUser, setSignedInUser] = useState<any | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -251,19 +250,9 @@ export default function LandingPage() {
   const heroTextRef = useRef<HTMLHeadingElement>(null);
   const heroSubtextRef = useRef<HTMLParagraphElement>(null);
 
-  // Check first-time visit
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const seen = window.localStorage.getItem('buildflow_intro_seen');
-      if (!seen) {
-        setShowIntro(true);
-      }
-    }
-  }, []);
-
   // GSAP Animation on Mount
   useEffect(() => {
-    if (heroTextRef.current && heroSubtextRef.current && !showIntro) {
+    if (heroTextRef.current && heroSubtextRef.current) {
       gsap.fromTo(heroTextRef.current, 
         { opacity: 0, y: 30, filter: 'blur(10px)' }, 
         { opacity: 1, y: 0, filter: 'blur(0px)', duration: 1.2, ease: 'power4.out', delay: 0.2 }
@@ -273,16 +262,10 @@ export default function LandingPage() {
         { opacity: 1, y: 0, duration: 1, ease: 'power3.out', delay: 0.5 }
       );
     }
-  }, [showIntro]);
-
-
-
-  if (showIntro) {
-    return <IntroSlideshow onFinish={() => setShowIntro(false)} />;
-  }
+  }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans selection:bg-blue-600 selection:text-white bg-dot-pattern">
+    <div className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-800 font-sans selection:bg-blue-600 selection:text-white bg-dot-pattern">
       
       {/* Background Glows */}
       <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-blue-500/5 rounded-full blur-[120px] pointer-events-none -z-10" />
@@ -290,16 +273,16 @@ export default function LandingPage() {
 
       {/* 1. Header / Navbar */}
       <header id="section-navbar" onClick={() => notifySectionClick('navbar')} className={`sticky top-0 z-40 w-full border-b border-slate-200/45 bg-white/70 backdrop-blur-xl shadow-sm shadow-slate-100/5 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
-        <div className="w-full flex h-16 items-center justify-between px-6 md:px-12">
+        <div className="w-full flex h-16 items-center justify-between gap-3 px-4 sm:px-6 md:px-12">
           
           {/* Logo */}
-          <Link href="/" className="flex items-center space-x-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-lg shadow-blue-500/20">
+          <Link href="/" className="flex min-w-0 shrink items-center space-x-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-lg shadow-blue-500/20">
               <Building2 className="h-5 w-5 stroke-[2.5]" />
             </div>
-            <span className="text-xl font-black tracking-tight text-slate-900">
+            <span className="truncate text-base font-black tracking-tight text-slate-900 sm:text-xl">
               Build<span className="text-blue-600">Flow</span>
-              <span className="ml-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100/80 px-1.5 py-0.5 rounded border border-slate-200/60">
+              <span className="ml-1 hidden rounded border border-slate-200/60 bg-slate-100/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:inline">
                 ERP
               </span>
             </span>
@@ -313,14 +296,14 @@ export default function LandingPage() {
           </nav>
 
           {/* Action Buttons */}
-          <div className="flex items-center space-x-4">
+          <div className="hidden shrink-0 items-center space-x-4 md:flex">
             {signedInUser ? (
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 font-semibold text-xs">
                   <div className="w-6 h-6 rounded-full bg-blue-600 text-white font-bold text-[10px] flex items-center justify-center">
                     {signedInUser.fullName?.charAt(0)?.toUpperCase() || 'U'}
                   </div>
-                  <span>{signedInUser.fullName}</span>
+                  <span className="hidden lg:inline">{signedInUser.fullName}</span>
                 </div>
                 <button
                   onClick={handleLogout}
@@ -343,7 +326,60 @@ export default function LandingPage() {
               </>
             )}
           </div>
+
+          <button
+            type="button"
+            aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileNavOpen}
+            onClick={() => setMobileNavOpen((open) => !open)}
+            className="shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:text-blue-600 md:hidden"
+          >
+            {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
+
+        {mobileNavOpen && (
+          <div className="border-t border-slate-200/80 bg-white/95 px-4 pb-4 pt-3 shadow-lg md:hidden">
+            <nav className="grid gap-1 text-sm font-semibold text-slate-600">
+              {[
+                ['Features', '#features'],
+                ['Command Center', '#modules'],
+                ['Lifecycle', '#lifecycle'],
+                ['AI Copilot', '#ai-copilot'],
+              ].map(([label, href]) => (
+                <a key={href} href={href} onClick={() => setMobileNavOpen(false)} className="rounded-lg px-3 py-2.5 transition-colors hover:bg-blue-50 hover:text-blue-600">
+                  {label}
+                </a>
+              ))}
+            </nav>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+              {signedInUser ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    handleLogout();
+                  }}
+                  className="col-span-2 rounded-lg border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-600 transition-colors hover:border-red-300 hover:text-red-600"
+                >
+                  Logout
+                </button>
+              ) : (
+                <>
+                  <Link href="/login" onClick={() => setMobileNavOpen(false)} className="rounded-lg border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-600 transition-colors hover:border-blue-300 hover:text-blue-600">
+                    Log In
+                  </Link>
+                  <Link href="/trial" onClick={() => setMobileNavOpen(false)} className="btn-premium rounded-lg bg-blue-600 px-3 py-2.5 text-center text-sm font-semibold text-white shadow hover:bg-blue-500">
+                    Free trial
+                  </Link>
+                  <Link href="/signup" onClick={() => setMobileNavOpen(false)} className="col-span-2 rounded-lg border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50">
+                    Sign Up
+                  </Link>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* 2. Hero Section */}
@@ -363,14 +399,14 @@ export default function LandingPage() {
           <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-slate-50/80 to-slate-50" />
         </div>
 
-        <div className="relative z-10 mx-auto max-w-7xl px-4 pt-24 pb-20 sm:px-6 lg:px-8 text-center space-y-8">
+        <div className="relative z-10 mx-auto max-w-7xl space-y-6 px-4 pb-12 pt-16 text-center sm:space-y-8 sm:px-6 sm:pb-20 sm:pt-24 lg:px-8">
           
           {/* Active status tag */}
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.6 }}
-            className="inline-flex items-center space-x-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-600 shadow"
+            className="inline-flex max-w-full items-center space-x-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-600 shadow sm:px-3.5 sm:text-xs"
           >
             <span className="flex h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
             <span>{heroSection?.badgeText || "Sydney Head Office Active Database"}</span>
@@ -379,7 +415,7 @@ export default function LandingPage() {
           {/* Headline */}
           <h1 
             ref={heroTextRef}
-            className="mx-auto max-w-5xl text-5xl sm:text-7xl font-black tracking-tight text-slate-900 leading-[1.1] transition-colors"
+            className="mx-auto max-w-5xl text-4xl font-black leading-[1.1] tracking-tight text-slate-900 transition-colors sm:text-6xl lg:text-7xl"
           >
             {heroSection?.headline ? (
               <span>{heroSection.headline}</span>
@@ -391,7 +427,7 @@ export default function LandingPage() {
           {/* Subtitle */}
           <p 
             ref={heroSubtextRef}
-            className="mx-auto max-w-3xl text-base sm:text-lg text-slate-600 leading-relaxed font-light"
+            className="mx-auto max-w-3xl text-sm font-light leading-relaxed text-slate-600 sm:text-lg"
           >
             {heroSection?.subtext || "A high-fidelity corporate ERP platform engineered for general builders and infrastructure contractors. Lock baseline BOQs, verify geofenced GPS check-ins, and approve double-signature procurement workflows."}
           </p>
@@ -401,12 +437,12 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.7 }}
-            className="flex flex-wrap justify-center gap-4 pt-2"
+            className="flex flex-col items-stretch justify-center gap-3 pt-2 sm:flex-row sm:items-center sm:gap-4"
           >
-            <Link href={heroSection?.primaryButtonLink || "#demo"} className="btn-premium px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 group">
+            <Link href={heroSection?.primaryButtonLink || "#demo"} className="btn-premium w-full rounded-xl bg-blue-600 px-6 py-3.5 font-bold text-white shadow-lg shadow-blue-500/20 group hover:bg-blue-500 sm:w-auto">
               {heroSection?.primaryButtonText || "Book Live Demo"} <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
             </Link>
-            <Link href={heroSection?.secondaryButtonLink || "/trial"} className="btn-premium px-6 py-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold rounded-xl">
+            <Link href={heroSection?.secondaryButtonLink || "/trial"} className="btn-premium w-full rounded-xl border border-slate-200 bg-white px-6 py-3.5 font-bold text-slate-700 hover:bg-slate-50 sm:w-auto">
               {heroSection?.secondaryButtonText || "14-Day Free Trial"}
             </Link>
           </motion.div>
@@ -416,23 +452,23 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 60 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.9 }}
-            className="mt-16 border border-slate-200 bg-white rounded-2xl p-2 shadow-2xl overflow-hidden max-w-5xl mx-auto backdrop-blur-sm"
+            className="mx-auto mt-10 max-w-5xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl backdrop-blur-sm sm:mt-16 sm:p-2"
           >
             {/* Browser frame decoration */}
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 bg-slate-50/50">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/50 px-3 py-3 sm:px-4">
               <div className="flex space-x-1.5">
                 <span className="h-3 w-3 rounded-full bg-rose-500" />
                 <span className="h-3 w-3 rounded-full bg-amber-500" />
                 <span className="h-3 w-3 rounded-full bg-emerald-500" />
               </div>
-              <div className="rounded border border-slate-200 bg-white px-10 py-1 text-[10px] text-slate-450 font-mono">
+              <div className="min-w-0 max-w-[68%] truncate rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[9px] text-slate-450 sm:px-10 sm:text-[10px]">
                 app.buildflow.erp/dashboard/sydney-harbour-tower
               </div>
-              <div className="w-10" />
+              <div className="w-3 shrink-0 sm:w-10" />
             </div>
 
             {/* Simulated Live Dashboard */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 text-left bg-slate-50/30">
+            <div className="grid grid-cols-1 gap-3 bg-slate-50/30 p-3 text-left sm:gap-4 sm:p-5 md:grid-cols-3">
               
               {/* Widget 1: Project Progress */}
               <div className="border border-slate-200 bg-white p-4 rounded-xl space-y-3 shadow-sm">
@@ -498,7 +534,7 @@ export default function LandingPage() {
           </span>
           
           {/* Logo labels */}
-          <div className="flex flex-wrap justify-center items-center gap-8 md:gap-16 opacity-60 grayscale">
+          <div className="flex flex-wrap items-center justify-center gap-6 break-words opacity-60 grayscale sm:gap-8 md:gap-16">
             {(clientLogosSection?.logos || [
               { name: "APEX INFINITY" },
               { name: "SYNERGY BUILDERS" },
@@ -510,7 +546,7 @@ export default function LandingPage() {
           </div>
 
           {/* Animated Statistics */}
-          <div id="section-stats" onClick={(e) => { e.stopPropagation(); notifySectionClick('stats'); }} className={`grid grid-cols-2 md:grid-cols-4 gap-6 pt-10 border-t border-slate-100 text-left ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
+          <div id="section-stats" onClick={(e) => { e.stopPropagation(); notifySectionClick('stats'); }} className={`grid grid-cols-1 gap-4 border-t border-slate-100 pt-8 text-left sm:grid-cols-2 sm:gap-6 sm:pt-10 md:grid-cols-4 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
             {(statsSection?.items || [
               { label: "Active projects managed", value: "1,480+" },
               { label: "Total procurement tracked", value: "$1.2B+" },
@@ -528,7 +564,7 @@ export default function LandingPage() {
       </section>
 
       {/* 4. Construction Problems Visual Comparison */}
-      <section id="section-legacy-ops" onClick={() => notifySectionClick('legacy-ops')} className={`mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8 border-b border-slate-200 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
+      <section id="section-legacy-ops" onClick={() => notifySectionClick('legacy-ops')} className={`mx-auto max-w-7xl border-b border-slate-200 px-4 py-16 sm:px-6 sm:py-24 lg:px-8 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
             Stop Operating on Fragmented Data
@@ -541,7 +577,7 @@ export default function LandingPage() {
         <div className="space-y-8 max-w-6xl mx-auto">
           
           {/* Row 1: Legacy Operations */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 items-center text-left py-[120px] relative">
+          <div className="relative grid grid-cols-1 items-center gap-8 py-16 text-left sm:gap-12 sm:py-24 lg:grid-cols-12 lg:gap-16 lg:py-[120px]">
             {/* Left side: Content */}
             <div className="lg:col-span-5 space-y-6">
               <motion.h3 
@@ -630,7 +666,7 @@ export default function LandingPage() {
             </div>
 
             {/* Right side: Image sliding in from right */}
-            <div className="lg:col-span-7 w-full h-[400px] lg:h-[450px] relative overflow-hidden rounded-[24px]">
+            <div className="relative h-[280px] w-full overflow-hidden rounded-[24px] sm:h-[400px] lg:col-span-7 lg:h-[450px]">
               <motion.div
                 initial={{ opacity: 0, x: 60, scale: 1.03 }}
                 whileInView={{ opacity: 1, x: 0, scale: 1 }}
@@ -651,9 +687,9 @@ export default function LandingPage() {
           </div>
 
           {/* Row 2: BuildFlow ERP */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 items-center text-left py-[120px] relative">
+          <div className="relative grid grid-cols-1 items-center gap-8 py-16 text-left sm:gap-12 sm:py-24 lg:grid-cols-12 lg:gap-16 lg:py-[120px]">
             {/* Left side: Image sliding in from left */}
-            <div className="lg:col-span-7 w-full h-[400px] lg:h-[450px] relative overflow-hidden rounded-[24px]">
+            <div className="relative h-[280px] w-full overflow-hidden rounded-[24px] sm:h-[400px] lg:col-span-7 lg:h-[450px]">
               <motion.div
                 initial={{ opacity: 0, x: -60, scale: 1.03 }}
                 whileInView={{ opacity: 1, x: 0, scale: 1 }}
@@ -764,10 +800,10 @@ export default function LandingPage() {
       </section>
 
       {/* 5. Interactive ERP Modules Command Center */}
-      <section id="modules" className="bg-slate-100/50 border-b border-slate-200 py-24">
+      <section id="modules" className="border-b border-slate-200 bg-slate-100/50 py-16 sm:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           
-          <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
+          <div className="mx-auto mb-10 max-w-3xl space-y-4 text-center sm:mb-16">
             <h2 className="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
               Interactive Modules Command Center
             </h2>
@@ -780,7 +816,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
             
             {/* Left selector */}
-            <div className="lg:col-span-4 flex flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2 lg:col-span-4">
               <button 
                 onClick={() => setActiveModuleTab('boq')}
                 className={`w-full flex items-center justify-between p-4 rounded-xl text-xs font-bold transition-all text-left border ${
@@ -853,7 +889,7 @@ export default function LandingPage() {
             </div>
 
             {/* Right preview display */}
-            <div className="lg:col-span-8 border border-slate-200 bg-white p-6 rounded-2xl shadow-sm text-xs flex flex-col justify-between">
+            <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-sm sm:p-6 lg:col-span-8">
               <AnimatePresence mode="wait">
                 {activeModuleTab === 'boq' && (
                   <motion.div 
@@ -1105,13 +1141,13 @@ export default function LandingPage() {
       <LifecycleCarousel />
 
       {/* 7. AI Construction Copilot futuristic section (Light theme console) */}
-      <section id="ai-copilot" className="bg-[#f8fafc] text-slate-800 border-b border-slate-200 py-24 relative overflow-hidden">
+      <section id="ai-copilot" className="relative overflow-hidden border-b border-slate-200 bg-[#f8fafc] py-16 text-slate-800 sm:py-24">
         <div className="absolute inset-0 bg-dot-pattern opacity-5" />
         
-        <div className="relative z-10 mx-auto max-w-7xl px-6 md:px-12 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+        <div className="relative z-10 mx-auto grid min-w-0 max-w-7xl grid-cols-1 items-center gap-8 px-4 sm:gap-12 sm:px-6 md:px-12 lg:grid-cols-12 lg:gap-16">
           
           {/* Left panel details: Header & Static Feature Cards (2x2 Grid) */}
-          <div className="lg:col-span-6 text-left space-y-6">
+          <div className="min-w-0 space-y-6 text-left lg:col-span-6">
             <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-blue-600 uppercase tracking-widest bg-blue-500/10 px-2.5 py-1 border border-blue-500/20 rounded-full">
               <Sparkles className="h-3.5 w-3.5 animate-pulse text-blue-500" /> AI Construction Intelligence
             </div>
@@ -1189,21 +1225,21 @@ export default function LandingPage() {
           </div>
 
           {/* Right side: Fully Interactive AI Coprocessor Terminal Console */}
-          <div className="lg:col-span-6 w-full text-left">
-            <div className="rounded-3xl border border-slate-200/60 p-5 bg-white shadow-xl shadow-slate-100/70 space-y-4">
+          <div className="w-full min-w-0 text-left lg:col-span-6">
+            <div className="space-y-4 rounded-3xl border border-slate-200/60 bg-white p-4 shadow-xl shadow-slate-100/70 sm:p-5">
               
               {/* Terminal Screen Header */}
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <span className="flex h-2.5 w-2.5 rounded-full bg-blue-600 animate-pulse" />
-                  <span className="font-mono text-xs font-bold text-slate-700">buildflow-coprocessor.sh</span>
+                  <span className="truncate font-mono text-xs font-bold text-slate-700">buildflow-coprocessor.sh</span>
                 </div>
-                <span className="text-[10px] font-mono text-slate-400">Node: Sydney_Harbour_v1.4</span>
+                <span className="hidden shrink-0 font-mono text-[10px] text-slate-400 sm:inline">Node: Sydney_Harbour_v1.4</span>
               </div>
 
               {/* Terminal Logs Viewport */}
               <div className="relative">
-                <pre className="font-mono text-slate-300 bg-slate-950 rounded-2xl p-5 text-[11px] leading-relaxed min-h-[300px] max-h-[320px] overflow-y-auto whitespace-pre-wrap select-text shadow-inner shadow-black/50 border border-slate-900 scrollbar-thin scrollbar-thumb-slate-800">
+                <pre className="min-h-[260px] max-h-[320px] overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border border-slate-900 bg-slate-950 p-3 font-mono text-[10px] leading-relaxed text-slate-300 shadow-inner shadow-black/50 scrollbar-thin scrollbar-thumb-slate-800 select-text sm:min-h-[300px] sm:p-5 sm:text-[11px]">
                   {terminalLogs}
                   {isAiLoading && (
                     <span className="inline-block ml-1 w-1.5 h-3 bg-blue-500 animate-pulse" />
@@ -1259,7 +1295,7 @@ export default function LandingPage() {
                   runCoprocessorQuery(aiSearchQuery);
                   setAiSearchQuery('');
                 }}
-                className="flex items-center gap-2 pt-1 border-t border-slate-100"
+                className="flex flex-col items-stretch gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center"
               >
                 <input
                   type="text"
@@ -1267,12 +1303,12 @@ export default function LandingPage() {
                   onChange={(e) => setAiSearchQuery(e.target.value)}
                   placeholder="Ask coprocessor custom query (e.g. 'Audit concrete stock levels')..."
                   disabled={isAiLoading}
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 disabled:opacity-50 transition-all font-mono"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 font-mono text-xs text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-1 focus:ring-blue-500/20 disabled:opacity-50"
                 />
                 <button
                   type="submit"
                   disabled={isAiLoading || !aiSearchQuery.trim()}
-                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-md shadow-blue-500/10 transition-colors disabled:opacity-50 cursor-pointer"
+                  className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-500/10 transition-colors hover:bg-blue-500 disabled:opacity-50 sm:w-auto"
                 >
                   Analyze
                 </button>
@@ -1288,8 +1324,8 @@ export default function LandingPage() {
       <WorkflowShowcase />
 
       {/* 9. Customer Stories / Project Cards */}
-      <section className="bg-slate-100/50 border-b border-slate-200 py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center space-y-16">
+      <section className="border-b border-slate-200 bg-slate-100/50 py-16 sm:py-24">
+        <div className="mx-auto max-w-7xl space-y-10 px-4 text-center sm:space-y-16 sm:px-6 lg:px-8">
           
           <div className="max-w-3xl mx-auto space-y-4">
             <h2 className="text-3xl font-black text-slate-900 sm:text-4xl">
@@ -1303,7 +1339,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
             
             {/* Case Study 1 */}
-            <div className="bg-white border border-slate-200 p-6 rounded-3xl space-y-6 shadow-sm">
+            <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="space-y-2">
                 <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest block">Commercial Development</span>
                 <h4 className="font-bold text-lg text-slate-900">Sydney Harbour Tower - Phase II</h4>
@@ -1312,7 +1348,7 @@ export default function LandingPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 font-mono text-[11px]">
+              <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 font-mono text-[11px] sm:grid-cols-3 sm:gap-2">
                 <div>
                   <span className="text-slate-450 block text-[9px] uppercase font-sans">Project Duration</span>
                   <span className="font-bold text-slate-900">18 Months</span>
@@ -1329,7 +1365,7 @@ export default function LandingPage() {
             </div>
 
             {/* Case Study 2 */}
-            <div className="bg-white border border-slate-200 p-6 rounded-3xl space-y-6 shadow-sm">
+            <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="space-y-2">
                 <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest block">Civil Infrastructure</span>
                 <h4 className="font-bold text-lg text-slate-900">Western Highway Widening Project</h4>
@@ -1338,7 +1374,7 @@ export default function LandingPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 font-mono text-[11px]">
+              <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 font-mono text-[11px] sm:grid-cols-3 sm:gap-2">
                 <div>
                   <span className="text-slate-450 block text-[9px] uppercase font-sans">Project Duration</span>
                   <span className="font-bold text-slate-900">24 Months</span>
@@ -1360,7 +1396,7 @@ export default function LandingPage() {
       </section>
 
       {/* 10. Enterprise Security & Audit logs */}
-      <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8 border-b border-slate-200">
+      <section className="mx-auto max-w-7xl border-b border-slate-200 px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           
@@ -1388,29 +1424,29 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="border border-slate-200 bg-white p-6 rounded-2xl text-left space-y-4 shadow-sm">
+            <div className="space-y-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm sm:p-6">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Shield className="h-5 w-5 text-blue-600" />
               <span className="font-bold text-xs text-slate-800">Active Permissions Matrix</span>
             </div>
             
-            <div className="space-y-2 text-[10px] font-mono">
-              <div className="flex justify-between border-b border-slate-100 pb-1.5 text-slate-400">
+            <div className="min-w-[420px] space-y-2 font-mono text-[10px]">
+              <div className="flex justify-between gap-4 border-b border-slate-100 pb-1.5 text-slate-400">
                 <span>Role Name</span>
                 <span>Procure Release</span>
                 <span>BOQ Modify</span>
               </div>
-              <div className="flex justify-between border-b border-slate-100 py-1.5">
+              <div className="flex justify-between gap-4 border-b border-slate-100 py-1.5">
                 <span className="font-bold text-slate-800">Project Manager</span>
                 <span className="text-emerald-600 font-bold">✓ Verify Only</span>
                 <span className="text-rose-500 font-bold">❌ Locked</span>
               </div>
-              <div className="flex justify-between border-b border-slate-100 py-1.5">
+              <div className="flex justify-between gap-4 border-b border-slate-100 py-1.5">
                 <span className="font-bold text-slate-800">Company Owner</span>
                 <span className="text-emerald-600 font-bold">✓ Full Sign</span>
                 <span className="text-emerald-600 font-bold">✓ Edit Baseline</span>
               </div>
-              <div className="flex justify-between py-1.5">
+              <div className="flex justify-between gap-4 py-1.5">
                 <span className="font-bold text-slate-800">Site Engineer</span>
                 <span className="text-rose-500 font-bold">❌ Prohibited</span>
                 <span className="text-rose-500 font-bold">❌ Prohibited</span>
@@ -1424,9 +1460,9 @@ export default function LandingPage() {
       <PricingTable />
 
       {/* 12. Book Live Demo Scheduler Widget */}
-      <section id="demo" className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
+      <section id="demo" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-white border border-slate-200 rounded-3xl p-8 shadow-sm overflow-hidden relative">
+        <div className="relative grid grid-cols-1 items-center gap-6 overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:gap-8 sm:p-8 lg:grid-cols-12">
           
           {/* Left info column */}
           <div className="lg:col-span-5 text-left space-y-6">
@@ -1456,7 +1492,7 @@ export default function LandingPage() {
           </div>
 
           {/* Right interactive Calendly mock widget */}
-          <div className="lg:col-span-7 border border-slate-100 bg-slate-50/50 p-6 rounded-2xl shadow-sm text-left">
+          <div className="min-w-0 rounded-2xl border border-slate-100 bg-slate-50/50 p-4 text-left shadow-sm sm:p-6 lg:col-span-7">
             {demoBooked ? (
               <motion.div 
                 initial={{ opacity: 0, scale: 0.95 }}
@@ -1482,7 +1518,7 @@ export default function LandingPage() {
             ) : (
               <div className="space-y-6">
                 {/* Carousel Month Switcher Header */}
-                <div className="flex justify-between items-center pb-3 border-b border-slate-200/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-blue-600 shrink-0" />
                     <span className="text-sm font-bold text-slate-900">
@@ -1593,9 +1629,9 @@ export default function LandingPage() {
 
                 {/* Real-time Time Slots Selection */}
                 <div className="space-y-2.5">
-                  <div className="flex justify-between items-center text-xs font-bold text-slate-500">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-slate-500">
                     <span>Select Time Slot</span>
-                    <span suppressHydrationWarning className="text-[10px] text-slate-400 font-normal">
+                      <span suppressHydrationWarning className="text-right text-[10px] font-normal text-slate-400">
                       Date: {selectedDate}
                     </span>
                   </div>
@@ -1648,10 +1684,10 @@ export default function LandingPage() {
       </section>
 
       {/* FAQ Section */}
-      <section id="section-faq" onClick={() => notifySectionClick('faq')} className={`mx-auto max-w-4xl px-4 py-24 sm:px-6 lg:px-8 border-t border-slate-200 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
+      <section id="section-faq" onClick={() => notifySectionClick('faq')} className={`mx-auto max-w-4xl border-t border-slate-200 px-4 py-16 sm:px-6 sm:py-24 lg:px-8 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         
         <div className="text-center mb-16">
-          <h2 className="text-3xl font-extrabold text-slate-900 sm:text-4xl flex justify-center items-center gap-2">
+          <h2 className="flex flex-col items-center justify-center gap-2 text-3xl font-extrabold text-slate-900 sm:flex-row sm:text-4xl">
             <HelpCircle className="h-8 w-8 text-blue-600" /> {faqSection?.title || "Frequently Asked Questions"}
           </h2>
         </div>
@@ -1681,7 +1717,7 @@ export default function LandingPage() {
             >
               <button 
                 onClick={() => setOpenFaq(openFaq === index ? null : index)}
-                className="w-full flex items-center justify-between p-5 text-left font-bold text-sm text-slate-800 hover:text-blue-600 transition-colors"
+                className="flex w-full items-start justify-between gap-4 p-4 text-left text-sm font-bold text-slate-800 transition-colors hover:text-blue-600 sm:p-5"
               >
                 <span>{item.q || item.question}</span>
                 <ChevronRight className={`h-4 w-4 transition-transform ${openFaq === index ? 'rotate-90 text-blue-600' : 'text-slate-450'}`} />
@@ -1706,7 +1742,7 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer id="section-footer" onClick={() => notifySectionClick('footer')} className={`border-t border-slate-200 bg-white py-12 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
+      <footer id="section-footer" onClick={() => notifySectionClick('footer')} className={`border-t border-slate-200 bg-white py-10 sm:py-12 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6 text-slate-450 text-xs">
           
           <div className="flex items-center space-x-2">

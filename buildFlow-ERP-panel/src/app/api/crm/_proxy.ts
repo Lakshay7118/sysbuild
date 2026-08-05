@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 export const CRM_BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api/v1';
 
@@ -9,12 +10,13 @@ export async function proxyCrm(request: NextRequest, path: string) {
     const method = request.method;
     const hasBody = !['GET', 'HEAD'].includes(method);
 
+    const headers = await backendAuthHeaders(request, {
+      'Content-Type': request.headers.get('Content-Type') || 'application/json',
+    });
+
     const response = await fetch(targetUrl, {
       method,
-      headers: {
-        'Content-Type': request.headers.get('Content-Type') || 'application/json',
-        'x-tenant-id': request.headers.get('x-tenant-id') || '',
-      },
+      headers,
       body: hasBody ? await request.text() : undefined,
       cache: 'no-store',
     });

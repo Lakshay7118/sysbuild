@@ -8,6 +8,7 @@ import {
   resetPasswordSchema,
   inviteUserSchema,
   selectTenantSchema,
+  refreshSchema,
 } from './auth.schema';
 
 export class AuthController {
@@ -25,6 +26,16 @@ export class AuthController {
     try {
       const data = loginSchema.parse(req.body);
       const result = await AuthService.login(data);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async refresh(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { refreshToken } = refreshSchema.parse(req.body);
+      const result = await AuthService.refresh(refreshToken);
       return sendSuccess(res, result);
     } catch (error) {
       next(error);

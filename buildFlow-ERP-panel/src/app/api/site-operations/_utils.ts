@@ -1,19 +1,25 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
+import { resolveTenantContext } from '@/lib/server-tenant';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
-const DEFAULT_TENANT_ID = 'cms069w7q000lm0xcl3io4cgg';
-
-export function tenantHeaders(request: Request) {
+export async function tenantHeaders(request: Request) {
+  const tenantId = await resolveTenantContext(request);
   return {
     'Content-Type': 'application/json',
-    'x-tenant-id': request.headers.get('x-tenant-id') || DEFAULT_TENANT_ID,
+    'x-tenant-id': tenantId || '',
   };
 }
 
 export async function proxyJson(request: Request, path: string, init?: RequestInit) {
+  const headers = await backendAuthHeaders(request, {
+    'Content-Type': 'application/json',
+    ...(init?.headers || {}),
+  });
+
   const res = await fetch(`${BACKEND_URL}${path}`, {
     ...init,
-    headers: tenantHeaders(request),
+    headers,
     cache: init?.method ? undefined : 'no-store',
   });
 

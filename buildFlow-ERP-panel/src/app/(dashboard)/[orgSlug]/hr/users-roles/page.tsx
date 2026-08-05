@@ -7,15 +7,18 @@ import {
   Users, UserCheck, DollarSign, Landmark, Plus, ShieldCheck, 
   MapPin, CreditCard, Calculator, CheckCircle2, ChevronRight, ChevronLeft, Sparkles, Building2, Search, UserPlus, Trash2, Edit, Eye, EyeOff, Lock
 } from 'lucide-react';
+import { Country, State, City, type ICountry, type IState, type ICity } from 'country-state-city';
 import { cn } from '@/lib/utils';
-import { Country, State, City, ICountry, IState, ICity } from 'country-state-city';
 
 interface RoleItem {
   id: string;
+  tenantId?: string | null;
   name: string;
   slug: string;
   description?: string;
   permissions: string[];
+  isSystem?: boolean;
+  archivedAt?: string | null;
 }
 
 interface UserItem {
@@ -36,6 +39,13 @@ interface UserItem {
   address?: string;
   bankName: string;
   accountNumber: string;
+  ifscCode?: string;
+  upiId?: string;
+  roleId?: string;
+  departmentId?: string;
+  designationId?: string;
+  joiningDate?: string;
+  payrollCycle?: string;
   status: string;
   permissions: string[];
 }
@@ -54,88 +64,31 @@ const ALL_ERP_MODULES = [
   { id: 'administration', name: 'Administration', desc: 'Audit Logs, Notifications, Settings' },
 ];
 
-const INITIAL_USERS: UserItem[] = [
-  {
-    id: 'u-1',
-    empCode: 'EMP-001',
-    name: 'Sneha',
-    email: 'sneha@buildflow.io',
-    phone: '6958473698',
-    department: 'Development Department',
-    designation: 'Frontend Developer',
-    roleName: 'HR Admin',
-    salaryBasis: 'MONTHLY',
-    salary: 65000,
-    dailyWorkHours: 8,
-    country: 'India',
-    state: 'Maharashtra',
-    city: 'Mumbai',
-    bankName: 'State Bank of India',
-    accountNumber: '1020304050',
-    status: 'ACTIVE',
-    permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents', 'analytics']
-  },
-  {
-    id: 'u-2',
-    empCode: 'EMP-002',
-    name: 'Manish Kumar Bachgaiya',
-    email: 'manish@buildflow.io',
-    phone: '8094083700',
-    department: 'Marketing',
-    designation: 'Marketing Specialist',
-    roleName: 'Staff Member',
-    salaryBasis: 'MONTHLY',
-    salary: 45000,
-    dailyWorkHours: 7.5,
-    country: 'India',
-    state: 'Delhi',
-    city: 'New Delhi',
-    bankName: 'HDFC Bank',
-    accountNumber: '5010023491',
-    status: 'ACTIVE',
-    permissions: ['dashboard', 'crm', 'documents']
-  },
-  {
-    id: 'u-3',
-    empCode: 'EMP-003',
-    name: 'Mohan Lal Satwaniya',
-    email: 'mohan@buildflow.io',
-    phone: '7014931197',
-    department: 'Marketing',
-    designation: 'Marketing Lead',
-    roleName: 'Department Lead',
-    salaryBasis: 'MONTHLY',
-    salary: 52000,
-    dailyWorkHours: 8,
-    country: 'India',
-    state: 'Karnataka',
-    city: 'Bengaluru',
-    bankName: 'ICICI Bank',
-    accountNumber: '0012059312',
-    status: 'ACTIVE',
-    permissions: ['dashboard', 'crm', 'projects', 'hr', 'documents']
-  }
-];
-
 export default function UsersRolesSubmodulePage() {
   const [subTab, setSubTab] = useState<'add-user' | 'users-list' | 'roles'>('add-user');
   
   // Wizard Step (1: Profile Setup, 2: Roles & Permissions)
   const [formStep, setFormStep] = useState<1 | 2>(1);
 
-  const [usersList, setUsersList] = useState<UserItem[]>(INITIAL_USERS);
+  const [usersList, setUsersList] = useState<UserItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoadingDb, setIsLoadingDb] = useState(false);
+  const [editingEmployeeId, setEditingEmployeeId] = useState<string | null>(null);
 
   // Roles list
+<<<<<<< HEAD
   const [roles, setRoles] = useState<RoleItem[]>([
     { id: 'r-1', name: 'HR Admin', slug: 'hr-admin', description: 'Full HR & Payroll access', permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents', 'analytics'] },
     { id: 'r-2', name: 'Department Lead', slug: 'dept-lead', description: 'Department attendance & team view', permissions: ['dashboard', 'crm', 'projects', 'hr', 'documents'] },
     { id: 'r-3', name: 'Staff Member', slug: 'staff-member', description: 'Self profile and leave request', permissions: ['dashboard', 'documents'] },
   ]);
+=======
+  const [roles, setRoles] = useState<RoleItem[]>([]);
+  const [archivedRoles, setArchivedRoles] = useState<RoleItem[]>([]);
+>>>>>>> 41581e8af9f35f653c6689e7dd79de52db6dd7f3
 
   // Form State
-  const [empCode, setEmpCode] = useState('EMP-004');
+  const [empCode, setEmpCode] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -172,11 +125,42 @@ export default function UsersRolesSubmodulePage() {
 
   // Dynamic Role Modal State
   const [showRoleModal, setShowRoleModal] = useState(false);
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
   const [selectedRolePermissions, setSelectedRolePermissions] = useState<string[]>(['hr']);
 
   const [isSuccessMsg, setIsSuccessMsg] = useState('');
+
+  const resetEmployeeForm = () => {
+    setEditingEmployeeId(null);
+    setName('');
+    setEmail('');
+    setPhone('');
+    setDepartment('Development Department');
+    setDesignation('Senior Engineer');
+    setSelectedRole(roles[0]?.id || 'r-1');
+    setSalaryBasis('MONTHLY');
+    setSalary(65000);
+    setDailyWorkHours(8);
+    setPayrollCycle('MONTHLY');
+    setJoiningDate('2026-07-30');
+    setStatus('ACTIVE');
+    setSelectedCountryIso('IN');
+    const inStates = State.getStatesOfCountry('IN');
+    setStatesList(inStates);
+    setSelectedStateIso('DL');
+    const inCities = City.getCitiesOfState('IN', 'DL');
+    setCitiesList(inCities);
+    setSelectedCityName('New Delhi');
+    setHouseAddress('Plot No. 42, Sector 18, Cyber City');
+    setBankName('State Bank of India');
+    setAccountNumber('102030405060');
+    setIfscCode('SBIN0004921');
+    setUpiId('user@sbi');
+    setUserPermissions(['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents']);
+    setFormStep(1);
+  };
 
   // Load employees & roles from Database on mount
   useEffect(() => {
@@ -201,18 +185,28 @@ export default function UsersRolesSubmodulePage() {
     return ['dashboard'];
   };
 
+  const nextEmployeeCode = (employees: UserItem[]) => {
+    const maxSequence = employees.reduce((max, employee) => {
+      const match = /^EMP-(\d+)$/i.exec(employee.empCode || '');
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+
+    return `EMP-${String(maxSequence + 1).padStart(3, '0')}`;
+  };
+
   const fetchDbData = async () => {
     setIsLoadingDb(true);
     try {
-      const [empRes, roleRes] = await Promise.all([
+      const [empRes, roleRes, archivedRoleRes] = await Promise.all([
         fetch('/api/hr/employees').then((res) => res.json()).catch(() => null),
         fetch('/api/hr/roles').then((res) => res.json()).catch(() => null),
+        fetch('/api/hr/roles?archived=true').then((res) => res.json()).catch(() => null),
       ]);
 
-      if (empRes && empRes.success && Array.isArray(empRes.data) && empRes.data.length > 0) {
+      if (empRes && empRes.success && Array.isArray(empRes.data)) {
         const mappedList: UserItem[] = empRes.data.map((emp: any) => ({
           id: emp.id,
-          empCode: emp.employeeCode || `EMP-00${emp.id.slice(-2)}`,
+          empCode: emp.employeeCode || '',
           name: emp.name,
           email: emp.email,
           phone: emp.phone || '9876543210',
@@ -228,10 +222,18 @@ export default function UsersRolesSubmodulePage() {
           address: emp.address || '',
           bankName: emp.bankName || 'State Bank of India',
           accountNumber: emp.accountNumber || '1020304050',
+          ifscCode: emp.ifscCode || '',
+          upiId: emp.upiId || '',
+          roleId: emp.roleId || emp.role?.id || '',
+          departmentId: emp.departmentId || emp.department?.id || '',
+          designationId: emp.designationId || emp.designation?.id || '',
+          joiningDate: emp.joiningDate ? new Date(emp.joiningDate).toISOString().slice(0, 10) : '',
+          payrollCycle: emp.payrollCycle || 'MONTHLY',
           status: emp.status || 'ACTIVE',
           permissions: parsePermissions(emp.role?.permissions),
         }));
         setUsersList(mappedList);
+        setEmpCode(nextEmployeeCode(mappedList));
       }
 
       if (roleRes && roleRes.success && Array.isArray(roleRes.data) && roleRes.data.length > 0) {
@@ -241,8 +243,29 @@ export default function UsersRolesSubmodulePage() {
           slug: r.slug,
           description: r.description || '',
           permissions: parsePermissions(r.permissions),
+          tenantId: r.tenantId,
+          isSystem: Boolean(r.isSystem),
+          archivedAt: r.archivedAt || null,
         }));
-        setRoles(mappedRoles);
+        setRoles(mappedRoles.filter((role) => !role.archivedAt));
+      } else if (roleRes?.success) {
+        setRoles([]);
+      }
+
+      if (archivedRoleRes && archivedRoleRes.success && Array.isArray(archivedRoleRes.data)) {
+        const mappedArchivedRoles: RoleItem[] = archivedRoleRes.data.map((r: any) => ({
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          description: r.description || '',
+          permissions: parsePermissions(r.permissions),
+          tenantId: r.tenantId,
+          isSystem: Boolean(r.isSystem),
+          archivedAt: r.archivedAt || null,
+        }));
+        setArchivedRoles(mappedArchivedRoles.filter((role) => role.archivedAt));
+      } else if (archivedRoleRes?.success) {
+        setArchivedRoles([]);
       }
     } catch (err) {
       console.log('Database fetch fallback to initial mock:', err);
@@ -276,6 +299,78 @@ export default function UsersRolesSubmodulePage() {
     setSelectedCityName(cities.length > 0 ? cities[0].name : '');
   };
 
+  const syncLocationByName = (countryName: string, stateName: string, cityName: string) => {
+    const country = Country.getAllCountries().find((c) => c.name === countryName) || Country.getCountryByCode('IN');
+    const countryIso = country?.isoCode || 'IN';
+    const states = State.getStatesOfCountry(countryIso);
+    const state = states.find((s) => s.name === stateName) || states[0];
+    const stateIso = state?.isoCode || '';
+    const cities = stateIso ? City.getCitiesOfState(countryIso, stateIso) : [];
+
+    setSelectedCountryIso(countryIso);
+    setStatesList(states);
+    setSelectedStateIso(stateIso);
+    setCitiesList(cities);
+    setSelectedCityName(cityName || cities[0]?.name || '');
+  };
+
+  const handleEditEmployee = (employee: UserItem) => {
+    const matchedRole = roles.find((r) => r.id === employee.roleId || r.name === employee.roleName);
+
+    setEditingEmployeeId(employee.id);
+    setEmpCode(employee.empCode);
+    setName(employee.name);
+    setEmail(employee.email);
+    setPhone(employee.phone);
+    setDepartment(employee.department);
+    setDesignation(employee.designation);
+    setSelectedRole(matchedRole?.id || roles[0]?.id || 'r-1');
+    setSalaryBasis((employee.salaryBasis as 'MONTHLY' | 'DAILY' | 'HOURLY') || 'MONTHLY');
+    setSalary(employee.salary);
+    setDailyWorkHours(employee.dailyWorkHours);
+    setPayrollCycle(employee.payrollCycle || 'MONTHLY');
+    setJoiningDate(employee.joiningDate || new Date().toISOString().slice(0, 10));
+    setStatus(employee.status || 'ACTIVE');
+    syncLocationByName(employee.country, employee.state, employee.city);
+    setHouseAddress(employee.address || '');
+    setBankName(employee.bankName || '');
+    setAccountNumber(employee.accountNumber || '');
+    setIfscCode(employee.ifscCode || '');
+    setUpiId(employee.upiId || '');
+    setUserPermissions(employee.permissions?.length ? employee.permissions : matchedRole?.permissions || ['dashboard']);
+    setFormStep(1);
+  };
+
+  const handleCancelEdit = () => {
+    resetEmployeeForm();
+    setEmpCode(nextEmployeeCode(usersList));
+  };
+
+  const handleDeleteEmployee = async (employee: UserItem) => {
+    const confirmed = window.confirm(`Delete employee ${employee.name} (${employee.empCode})?`);
+    if (!confirmed) return;
+
+    setIsLoadingDb(true);
+    try {
+      const res = await fetch(`/api/hr/employees/${employee.id}`, { method: 'DELETE' });
+      const json = await res.json();
+
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Failed to delete employee');
+      }
+
+      setUsersList((prev) => prev.filter((u) => u.id !== employee.id));
+      setIsSuccessMsg(`Employee ${employee.name} deleted successfully.`);
+      setTimeout(() => setIsSuccessMsg(''), 4000);
+      await fetchDbData();
+    } catch (err: any) {
+      console.error('Error deleting employee:', err);
+      alert(`Error deleting employee: ${err.message || 'Server error'}`);
+    } finally {
+      setIsLoadingDb(false);
+    }
+  };
+
   // Salary Preview Calculations
   const dailyEstimate = salaryBasis === 'DAILY' 
     ? salary 
@@ -300,13 +395,14 @@ export default function UsersRolesSubmodulePage() {
     const countryObj = countriesList.find((c) => c.isoCode === selectedCountryIso);
     const stateObj = statesList.find((s) => s.isoCode === selectedStateIso);
     const matchedRole = roles.find((r) => r.id === selectedRole);
+    const requestedEmployeeCode = empCode.trim();
 
     const payload = {
-      employeeCode: empCode,
+      employeeCode: requestedEmployeeCode || undefined,
       name: name.trim(),
       email: email.trim(),
       phone: phone.trim(),
-      departmentId: 'dept-1', // Default department id for backend
+      departmentId: editingEmployeeId ? usersList.find((u) => u.id === editingEmployeeId)?.departmentId || undefined : 'dept-1',
       designationId: undefined,
       roleId: matchedRole?.id,
       salaryBasis,
@@ -328,8 +424,9 @@ export default function UsersRolesSubmodulePage() {
     setIsLoadingDb(true);
 
     try {
-      const res = await fetch('/api/hr/employees', {
-        method: 'POST',
+      const endpoint = editingEmployeeId ? `/api/hr/employees/${editingEmployeeId}` : '/api/hr/employees';
+      const res = await fetch(endpoint, {
+        method: editingEmployeeId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -337,10 +434,15 @@ export default function UsersRolesSubmodulePage() {
       const json = await res.json();
       console.log('Database Save Response:', json);
 
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Failed to create employee');
+      }
+
       // Local state update & refetch
+      const savedEmployeeCode = json.data?.employeeCode || requestedEmployeeCode;
       const newUser: UserItem = {
         id: json.data?.id || `u-${Date.now()}`,
-        empCode,
+        empCode: savedEmployeeCode,
         name,
         email,
         phone,
@@ -356,21 +458,26 @@ export default function UsersRolesSubmodulePage() {
         address: houseAddress,
         bankName,
         accountNumber,
+        ifscCode,
+        upiId,
+        roleId: json.data?.roleId || matchedRole?.id || '',
+        departmentId: json.data?.departmentId || usersList.find((u) => u.id === editingEmployeeId)?.departmentId || '',
+        designationId: json.data?.designationId || '',
+        joiningDate,
+        payrollCycle,
         status,
         permissions: userPermissions,
       };
 
-      setUsersList((prev) => [newUser, ...prev]);
-      setIsSuccessMsg(`Employee ${name} (${empCode}) with ${userPermissions.length} module permissions saved to PostgreSQL database! Synced permanently.`);
+      setUsersList((prev) => editingEmployeeId
+        ? prev.map((user) => (user.id === editingEmployeeId ? newUser : user))
+        : [newUser, ...prev]
+      );
+      setIsSuccessMsg(`Employee ${name} (${savedEmployeeCode}) ${editingEmployeeId ? 'updated' : 'saved'} with ${userPermissions.length} module permissions.`);
 
       setTimeout(() => setIsSuccessMsg(''), 5000);
 
-      // Reset Form & Redirect to Users List
-      setName('');
-      setEmail('');
-      setPhone('');
-      setEmpCode(`EMP-00${usersList.length + 2}`);
-      setFormStep(1);
+      resetEmployeeForm();
       setSubTab('users-list');
 
       // Refresh DB data
@@ -383,7 +490,32 @@ export default function UsersRolesSubmodulePage() {
     }
   };
 
-  // Add Dynamic Role Handler
+  const openCreateRoleModal = () => {
+    setEditingRoleId(null);
+    setNewRoleName('');
+    setNewRoleDesc('');
+    setSelectedRolePermissions(['hr']);
+    setShowRoleModal(true);
+  };
+
+  const openEditRoleModal = (role: RoleItem) => {
+    if (role.isSystem) return;
+    setEditingRoleId(role.id);
+    setNewRoleName(role.name);
+    setNewRoleDesc(role.description || '');
+    setSelectedRolePermissions(role.permissions || []);
+    setShowRoleModal(true);
+  };
+
+  const closeRoleModal = () => {
+    setShowRoleModal(false);
+    setEditingRoleId(null);
+    setNewRoleName('');
+    setNewRoleDesc('');
+    setSelectedRolePermissions(['hr']);
+  };
+
+  // Add / edit dynamic role handler
   const handleCreateRole = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newRoleName) return;
@@ -396,30 +528,94 @@ export default function UsersRolesSubmodulePage() {
     };
 
     try {
-      const res = await fetch('/api/hr/roles', {
-        method: 'POST',
+      const res = await fetch(editingRoleId ? `/api/hr/roles/${editingRoleId}` : '/api/hr/roles', {
+        method: editingRoleId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error?.message || 'Failed to save role');
 
       const newRole: RoleItem = {
-        id: json.data?.id || `r-${Date.now()}`,
-        name: newRoleName,
-        slug: newRoleName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        description: newRoleDesc,
-        permissions: selectedRolePermissions,
+        id: json.data?.id || editingRoleId || `r-${Date.now()}`,
+        tenantId: json.data?.tenantId,
+        name: json.data?.name || newRoleName,
+        slug: json.data?.slug || newRoleName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        description: json.data?.description || newRoleDesc,
+        permissions: parsePermissions(json.data?.permissions || selectedRolePermissions),
+        isSystem: Boolean(json.data?.isSystem),
+        archivedAt: json.data?.archivedAt || null,
       };
 
-      setRoles((prev) => [...prev, newRole]);
+      setRoles((prev) => editingRoleId
+        ? prev.map((role) => (role.id === editingRoleId ? newRole : role))
+        : [...prev, newRole]
+      );
       setSelectedRole(newRole.id);
-      setShowRoleModal(false);
-      setNewRoleName('');
-      setNewRoleDesc('');
-      setIsSuccessMsg(`Dynamic Role '${newRoleName}' saved directly to database!`);
+      closeRoleModal();
+      setIsSuccessMsg(`Dynamic Role '${newRoleName}' ${editingRoleId ? 'updated' : 'saved'} directly to database!`);
       setTimeout(() => setIsSuccessMsg(''), 4000);
-    } catch (err) {
-      console.log('Role save fallback:', err);
+    } catch (err: any) {
+      console.log('Role save failed:', err);
+      await fetchDbData();
+      alert(`Role save failed: ${err.message || 'Server error'}`);
+    }
+  };
+
+  const handleArchiveRole = async (role: RoleItem) => {
+    if (role.isSystem) return;
+    const confirmed = window.confirm(`Move role "${role.name}" to archive?`);
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/hr/roles/${role.id}/archive`, { method: 'PATCH' });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error?.message || 'Failed to archive role');
+
+      await fetchDbData();
+      setIsSuccessMsg(`Role '${role.name}' moved to archive.`);
+      setTimeout(() => setIsSuccessMsg(''), 4000);
+    } catch (err: any) {
+      await fetchDbData();
+      alert(`Role archive failed: ${err.message || 'Server error'}`);
+    }
+  };
+
+  const handleRestoreRole = async (role: RoleItem) => {
+    try {
+      const res = await fetch(`/api/hr/roles/${role.id}/restore`, { method: 'PATCH' });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error?.message || 'Failed to restore role');
+
+      await fetchDbData();
+      setIsSuccessMsg(`Role '${role.name}' restored.`);
+      setTimeout(() => setIsSuccessMsg(''), 4000);
+    } catch (err: any) {
+      await fetchDbData();
+      alert(`Role restore failed: ${err.message || 'Server error'}`);
+    }
+  };
+
+  const handlePermanentDeleteRole = async (role: RoleItem) => {
+    const confirmed = window.confirm(`Permanently delete archived role "${role.name}"?`);
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/hr/roles/${role.id}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (res.status === 404) {
+        setArchivedRoles((prev) => prev.filter((item) => item.id !== role.id));
+        await fetchDbData();
+        throw new Error('Role was not found for this tenant. Archive list refreshed.');
+      }
+      if (!res.ok || !json.success) throw new Error(json.error?.message || 'Failed to delete role');
+
+      await fetchDbData();
+      setIsSuccessMsg(`Role '${role.name}' permanently deleted.`);
+      setTimeout(() => setIsSuccessMsg(''), 4000);
+    } catch (err: any) {
+      await fetchDbData();
+      alert(`Role delete failed: ${err.message || 'Server error'}`);
     }
   };
 
@@ -452,7 +648,7 @@ export default function UsersRolesSubmodulePage() {
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-3">
         <div className="flex items-center gap-2 bg-muted/60 p-1.5 rounded-xl border border-border">
           <button
-            onClick={() => { setSubTab('add-user'); setFormStep(1); }}
+            onClick={() => { resetEmployeeForm(); setEmpCode(nextEmployeeCode(usersList)); setSubTab('add-user'); }}
             className={cn(
               "flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all",
               subTab === 'add-user'
@@ -461,7 +657,7 @@ export default function UsersRolesSubmodulePage() {
             )}
           >
             <UserPlus className="w-4 h-4" />
-            Add User Wizard
+            {editingEmployeeId ? 'Edit Employee' : 'Add User Wizard'}
           </button>
           <button
             onClick={() => setSubTab('users-list')}
@@ -498,8 +694,14 @@ export default function UsersRolesSubmodulePage() {
       </div>
 
       {/* SUB TAB 1: MULTI-STEP WIZARD FOR ADD USER */}
-      {subTab === 'add-user' && (
-        <div className="space-y-6">
+      {(subTab === 'add-user' || editingEmployeeId) && (
+        <div
+          className={cn(
+            "space-y-6",
+            editingEmployeeId && subTab !== 'add-user' && "fixed inset-0 z-50 overflow-y-auto bg-black/50 p-4 sm:p-6"
+          )}
+        >
+          <div className={cn("space-y-6", editingEmployeeId && subTab !== 'add-user' && "mx-auto w-full max-w-6xl")}>
           {/* STEP INDICATOR HEADER */}
           <div className="p-4 rounded-2xl border border-border bg-card flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -512,7 +714,7 @@ export default function UsersRolesSubmodulePage() {
                 {formStep === 1 ? '1' : '✓'}
               </div>
               <div>
-                <span className="text-xs font-extrabold text-foreground block">Step 1: Employee Registration & Profile Setup</span>
+                <span className="text-xs font-extrabold text-foreground block">Step 1: {editingEmployeeId ? 'Edit Employee Details' : 'Employee Registration & Profile Setup'}</span>
                 <span className="text-[11px] text-muted-foreground">Personal, salary breakdown, address (Country/State/City), & bank details</span>
               </div>
             </div>
@@ -545,18 +747,29 @@ export default function UsersRolesSubmodulePage() {
                       <UserPlus className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-extrabold text-foreground">Employee Registration & Profile Setup</h3>
+                      <h3 className="text-lg font-extrabold text-foreground">{editingEmployeeId ? 'Edit Employee Details' : 'Employee Registration & Profile Setup'}</h3>
                       <p className="text-xs text-muted-foreground">Fill in basic details, salary breakdown, address location, and bank account information.</p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowRoleModal(true)}
-                    className="px-3 py-2 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 text-xs font-bold flex items-center gap-1.5 transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    + Add Dynamic Role
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {editingEmployeeId && (
+                      <button
+                        type="button"
+                        onClick={handleCancelEdit}
+                        className="px-3 py-2 rounded-lg border border-input bg-card text-xs font-bold text-foreground hover:bg-muted"
+                      >
+                        Cancel Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={openCreateRoleModal}
+                      className="px-3 py-2 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      + Add Dynamic Role
+                    </button>
+                  </div>
                 </div>
 
                 {/* Basic Info Fields */}
@@ -568,7 +781,7 @@ export default function UsersRolesSubmodulePage() {
                       value={empCode}
                       onChange={(e) => setEmpCode(e.target.value)}
                       className="w-full h-10 px-3 rounded-lg border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary focus:outline-none"
-                      placeholder="EMP-004"
+                      placeholder="EMP-001"
                       required
                     />
                   </div>
@@ -887,13 +1100,13 @@ export default function UsersRolesSubmodulePage() {
                       <ShieldCheck className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-extrabold text-foreground">Step 2: Assign System Role & Module Access Scope</h3>
+                      <h3 className="text-lg font-extrabold text-foreground">Step 2: {editingEmployeeId ? 'Update Role & Module Access' : 'Assign System Role & Module Access Scope'}</h3>
                       <p className="text-xs text-muted-foreground">Select user role and toggle which ERP modules <strong className="text-foreground">{name || 'this user'}</strong> can see and which are hidden.</p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowRoleModal(true)}
+                    onClick={openCreateRoleModal}
                     className="px-3 py-2 rounded-lg border border-primary/30 text-primary hover:bg-primary/10 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
@@ -992,12 +1205,13 @@ export default function UsersRolesSubmodulePage() {
                     className="px-7 py-3 rounded-xl bg-teal-600 text-white text-xs font-extrabold hover:bg-teal-700 transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    {isLoadingDb ? 'Saving to Database...' : 'Save & Add User to Database'}
+                    {isLoadingDb ? 'Saving to Database...' : editingEmployeeId ? 'Update Employee Details' : 'Save & Add User to Database'}
                   </button>
                 </div>
               </div>
             </form>
           )}
+          </div>
         </div>
       )}
 
@@ -1034,6 +1248,7 @@ export default function UsersRolesSubmodulePage() {
                   <th className="p-4">Location</th>
                   <th className="p-4">Bank Routing</th>
                   <th className="p-4 text-center">Status</th>
+                  <th className="p-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -1056,6 +1271,27 @@ export default function UsersRolesSubmodulePage() {
                         {u.status}
                       </span>
                     </td>
+                    <td className="p-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleEditEmployee(u)}
+                          className="w-8 h-8 rounded-lg border border-input bg-card text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 inline-flex items-center justify-center transition-colors"
+                          title="Edit employee"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteEmployee(u)}
+                          disabled={isLoadingDb}
+                          className="w-8 h-8 rounded-lg border border-input bg-card text-muted-foreground hover:text-red-600 hover:border-red-500/40 hover:bg-red-500/5 inline-flex items-center justify-center transition-colors disabled:opacity-50"
+                          title="Delete employee"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1073,7 +1309,7 @@ export default function UsersRolesSubmodulePage() {
               <p className="text-xs text-muted-foreground">Define roles and assign fine-grained permissions for HR, Payroll, and Staff administration saved directly in database.</p>
             </div>
             <button
-              onClick={() => setShowRoleModal(true)}
+              onClick={openCreateRoleModal}
               className="px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-all flex items-center gap-2 shadow-sm"
             >
               <Plus className="w-4 h-4" />
@@ -1087,11 +1323,38 @@ export default function UsersRolesSubmodulePage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-extrabold text-foreground">{r.name}</span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary uppercase">
-                      {r.slug}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary uppercase">
+                        {r.slug}
+                      </span>
+                      {!r.isSystem && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditRoleModal(r)}
+                            className="w-7 h-7 rounded-lg border border-input bg-card text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 inline-flex items-center justify-center"
+                            title="Edit role"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleArchiveRole(r)}
+                            className="w-7 h-7 rounded-lg border border-input bg-card text-muted-foreground hover:text-red-600 hover:border-red-500/40 hover:bg-red-500/5 inline-flex items-center justify-center"
+                            title="Move role to archive"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <p className="text-xs text-muted-foreground">{r.description || 'No description provided.'}</p>
+                  {r.isSystem && (
+                    <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-muted text-muted-foreground">
+                      Protected
+                    </span>
+                  )}
                 </div>
                 <div className="space-y-1 pt-2 border-t border-border">
                   <span className="text-[10px] font-bold text-muted-foreground uppercase">Permissions ({r.permissions.length})</span>
@@ -1106,6 +1369,50 @@ export default function UsersRolesSubmodulePage() {
               </div>
             ))}
           </div>
+
+          <div className="space-y-4 pt-4 border-t border-border">
+            <div>
+              <h3 className="text-base font-bold text-foreground">Archived Dynamic Roles</h3>
+              <p className="text-xs text-muted-foreground">Archived tenant roles stay hidden from assignment until restored or permanently deleted.</p>
+            </div>
+
+            {archivedRoles.length === 0 ? (
+              <div className="p-4 rounded-xl border border-dashed border-border text-xs text-muted-foreground">
+                No archived dynamic roles.
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {archivedRoles.map((r) => (
+                  <div key={r.id} className="p-5 rounded-2xl border border-border bg-muted/30 shadow-sm space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-extrabold text-foreground">{r.name}</div>
+                        <div className="text-[10px] text-muted-foreground uppercase font-bold">{r.slug}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreRole(r)}
+                          className="px-2.5 h-7 rounded-lg border border-input bg-card text-[10px] font-bold text-foreground hover:bg-muted"
+                        >
+                          Restore
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePermanentDeleteRole(r)}
+                          className="w-7 h-7 rounded-lg border border-red-500/30 bg-card text-red-600 hover:bg-red-500/10 inline-flex items-center justify-center"
+                          title="Permanently delete role"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{r.description || 'No description provided.'}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1114,8 +1421,8 @@ export default function UsersRolesSubmodulePage() {
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-extrabold text-foreground">Create Dynamic Custom Role</h3>
-              <button onClick={() => setShowRoleModal(false)} className="text-muted-foreground hover:text-foreground text-xs font-bold">✕</button>
+              <h3 className="text-base font-extrabold text-foreground">{editingRoleId ? 'Edit Dynamic Custom Role' : 'Create Dynamic Custom Role'}</h3>
+              <button onClick={closeRoleModal} className="text-muted-foreground hover:text-foreground text-xs font-bold">✕</button>
             </div>
 
             <form onSubmit={handleCreateRole} className="space-y-4">
@@ -1165,7 +1472,7 @@ export default function UsersRolesSubmodulePage() {
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
                 <button
                   type="button"
-                  onClick={() => setShowRoleModal(false)}
+                  onClick={closeRoleModal}
                   className="px-4 py-2 rounded-lg border border-input text-xs font-bold hover:bg-muted"
                 >
                   Cancel
@@ -1174,7 +1481,7 @@ export default function UsersRolesSubmodulePage() {
                   type="submit"
                   className="px-5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90"
                 >
-                  Save Dynamic Role to Database
+                  {editingRoleId ? 'Update Dynamic Role' : 'Save Dynamic Role to Database'}
                 </button>
               </div>
             </form>

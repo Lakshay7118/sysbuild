@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { backendAuthHeaders } from '@/lib/server-auth';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
@@ -26,7 +27,7 @@ async function proxy(req: NextRequest, pathSegments: string[], method: string) {
     const subPath = pathSegments.join('/');
     const searchParams = req.nextUrl.searchParams.toString();
     const url = `${BACKEND_URL}/super-admin/billing/${subPath}${searchParams ? `?${searchParams}` : ''}`;
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers = await backendAuthHeaders(req, { 'Content-Type': 'application/json' });
 
     let body: string | undefined;
     if (method !== 'GET' && method !== 'DELETE') {

@@ -4,6 +4,177 @@ import { hashPassword } from '../../shared/utils/hashing';
 import { generateRandomToken } from '../../shared/utils/jwt';
 
 export class HrService {
+  private static defaultAttendanceSettings() {
+    return {
+      general: {
+        companyTimezone: 'Asia/Kolkata',
+        officeStartTime: '09:00',
+        officeEndTime: '18:00',
+        workingHours: 8,
+        breakDurationMinutes: 60,
+        weeklyOffDays: ['Sun'],
+        multipleShiftSupport: false,
+        nightShift: false,
+        autoCheckout: false,
+      },
+      rules: {
+        graceTimeMinutes: 10,
+        lateAfterMinutes: 15,
+        minimumWorkingHours: 8,
+        halfDayHours: 4,
+        absentBelowHours: 2,
+        manualAttendance: true,
+        backdatedAttendance: false,
+        attendanceLockDays: 3,
+        attendanceApprovalRequired: false,
+      },
+      gps: {
+        enabled: false,
+        geoFence: false,
+        latitude: null,
+        longitude: null,
+        radiusMeters: 100,
+        qrAttendance: false,
+        faceRecognition: false,
+        biometric: false,
+        rfid: false,
+        allowRemoteAttendance: false,
+      },
+      shifts: [
+        {
+          id: 'general',
+          name: 'General Shift',
+          shiftStart: '09:00',
+          shiftEnd: '18:00',
+          breakMinutes: 60,
+          graceMinutes: 10,
+          workingHours: 8,
+          employeeIds: [],
+          departmentIds: [],
+          projectIds: [],
+        },
+      ],
+      overtime: {
+        enabled: false,
+        minimumMinutes: 30,
+        startsAfterHours: 8,
+        weekdayRate: 1.5,
+        weekendRate: 2,
+        holidayRate: 2,
+        managerApproval: true,
+        hrApproval: true,
+        payrollIntegration: true,
+      },
+      leaveIntegration: {
+        holidayCalendar: true,
+        weeklyOff: true,
+        sandwichLeave: false,
+        halfDayLeave: true,
+        compOff: false,
+        autoApprovalRules: false,
+      },
+      payroll: {
+        monthlyPayrollDate: 1,
+        workingDaysMethod: 'CALENDAR_DAYS',
+        attendanceBasedPayroll: true,
+        calendarBasedPayroll: false,
+        overtimeIncluded: true,
+        lateDeduction: false,
+        halfDayDeduction: true,
+        absentDeduction: true,
+        pf: false,
+        esi: false,
+        professionalTax: false,
+        tds: false,
+        bonus: false,
+        salaryAdvance: true,
+        loanDeduction: true,
+        bankTransfer: true,
+        cash: true,
+        upi: true,
+        autoPayslip: false,
+        defaultAbsentDeductionAmount: 0,
+        defaultHalfDayDeductionAmount: 0,
+        defaultUnpaidLeaveDeductionAmount: 0,
+      },
+      notifications: {
+        missingPunch: true,
+        lateEntry: true,
+        absentAlert: true,
+        payrollGenerated: true,
+        email: true,
+        sms: false,
+        whatsapp: false,
+        managerNotification: true,
+      },
+      advanced: {
+        attendanceLock: false,
+        payrollLock: false,
+        auditLogs: true,
+        importAttendance: true,
+        exportAttendance: true,
+        ipRestriction: false,
+        deviceRestriction: false,
+        multipleLocations: false,
+      },
+    };
+  }
+
+  private static mergeSettings(base: any, patch: any): any {
+    if (Array.isArray(patch)) return patch;
+    if (!patch || typeof patch !== 'object') return patch;
+
+    const merged = { ...(base && typeof base === 'object' && !Array.isArray(base) ? base : {}) };
+    Object.entries(patch).forEach(([key, value]) => {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        merged[key] = this.mergeSettings(merged[key], value);
+      } else {
+        merged[key] = value;
+      }
+    });
+    return merged;
+  }
+
+  private static getDatePartsInTimeZone(timeZone: string, date = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+
+    return {
+      year: Number(values.year),
+      month: Number(values.month),
+      day: Number(values.day),
+      date: `${values.year}-${values.month}-${values.day}`,
+    };
+  }
+
+  private static async getCompanyTimeZone(tenantId: string) {
+    const settings = await this.getAttendanceSettings(tenantId);
+    return settings.general?.companyTimezone || 'Asia/Kolkata';
+  }
+
+  private static formatEmployeeCode(sequence: number) {
+    return `EMP-${sequence.toString().padStart(3, '0')}`;
+  }
+
+  private static async getNextEmployeeCode(tenantId: string, tx: any = prisma) {
+    const employees = await tx.employee.findMany({
+      where: { tenantId },
+      select: { employeeCode: true },
+    });
+
+    const maxSequence = employees.reduce((max: number, employee: { employeeCode: string }) => {
+      const match = /^EMP-(\d+)$/i.exec(employee.employeeCode || '');
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+
+    return this.formatEmployeeCode(maxSequence + 1);
+  }
+
   private static splitName(name: string) {
     const parts = name.trim().split(/\s+/);
     return {
@@ -15,7 +186,7 @@ export class HrService {
   private static async ensureEmployeeRole(tx: any, tenantId: string, roleId?: string | null) {
     if (roleId) {
       const existingRole = await tx.role.findFirst({
-        where: { id: roleId, OR: [{ tenantId }, { tenantId: null }] },
+        where: { id: roleId, tenantId, archivedAt: null },
       });
       if (existingRole) return existingRole.id;
     }
@@ -36,10 +207,43 @@ export class HrService {
         ],
         isSystem: true,
       },
-      update: {},
+      update: { archivedAt: null },
     });
 
     return role.id;
+  }
+
+  private static async ensureFallbackRoleForDeletion(tx: any, tenantId: string, deletingRoleId: string) {
+    const existingRole = await tx.role.findFirst({
+      where: {
+        tenantId,
+        archivedAt: null,
+        id: { not: deletingRoleId },
+      },
+      orderBy: [{ isSystem: 'desc' }, { createdAt: 'asc' }],
+    });
+
+    if (existingRole) return existingRole.id;
+
+    const fallbackSlug = `employee-fallback-${Date.now()}`;
+    const fallbackRole = await tx.role.create({
+      data: {
+        tenantId,
+        name: 'Employee Fallback',
+        slug: fallbackSlug,
+        description: 'Fallback employee access used when a role is permanently deleted',
+        permissions: [
+          'hr:read',
+          'documents:read',
+          'projects:read',
+          'planning:read',
+          'site-ops:read',
+        ],
+        isSystem: true,
+      },
+    });
+
+    return fallbackRole.id;
   }
 
   // ==========================================
@@ -116,17 +320,22 @@ export class HrService {
   // ==========================================
   // DYNAMIC ROLES
   // ==========================================
-  static async listRoles(tenantId: string) {
+  private static roleSlug(name: string) {
+    return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'role';
+  }
+
+  static async listRoles(tenantId: string, filters: { archived?: boolean } = {}) {
     return prisma.role.findMany({
       where: {
-        OR: [{ tenantId }, { tenantId: null, isSystem: true }],
+        tenantId,
+        archivedAt: filters.archived ? { not: null } : null,
       },
       orderBy: { name: 'asc' },
     });
   }
 
   static async createRole(tenantId: string, data: any) {
-    const slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const slug = this.roleSlug(data.name);
     return prisma.role.create({
       data: {
         name: data.name,
@@ -136,6 +345,73 @@ export class HrService {
         isSystem: false,
         tenantId,
       },
+    });
+  }
+
+  static async updateRole(tenantId: string, id: string, data: any) {
+    const role = await prisma.role.findUnique({ where: { id } });
+    if (!role) throw AppError.notFound('Role');
+    if (role.tenantId !== tenantId) throw AppError.forbidden('Role does not belong to this tenant');
+    if (role.archivedAt) throw AppError.badRequest('Archived roles must be restored before editing');
+    if (role.isSystem) throw AppError.forbidden('System roles cannot be edited');
+
+    return prisma.role.update({
+      where: { id },
+      data: {
+        name: data.name,
+        slug: data.name ? this.roleSlug(data.name) : data.slug ? this.roleSlug(data.slug) : undefined,
+        description: data.description,
+        permissions: data.permissions,
+      },
+    });
+  }
+
+  static async archiveRole(tenantId: string, id: string) {
+    const role = await prisma.role.findUnique({ where: { id } });
+    if (!role) throw AppError.notFound('Role');
+    if (role.tenantId !== tenantId) throw AppError.forbidden('Role does not belong to this tenant');
+    if (role.isSystem) throw AppError.forbidden('System roles cannot be archived');
+    if (role.archivedAt) return role;
+
+    return prisma.role.update({
+      where: { id },
+      data: { archivedAt: new Date() },
+    });
+  }
+
+  static async restoreRole(tenantId: string, id: string) {
+    const role = await prisma.role.findUnique({ where: { id } });
+    if (!role) throw AppError.notFound('Role');
+    if (role.tenantId !== tenantId) throw AppError.forbidden('Role does not belong to this tenant');
+    if (role.isSystem) throw AppError.forbidden('System roles cannot be restored from archive');
+    if (!role.archivedAt) return role;
+
+    return prisma.role.update({
+      where: { id },
+      data: { archivedAt: null },
+    });
+  }
+
+  static async permanentlyDeleteRole(tenantId: string, id: string) {
+    const role = await prisma.role.findUnique({ where: { id } });
+    if (!role) throw AppError.notFound('Role');
+    if (role.tenantId !== tenantId) throw AppError.forbidden('Role does not belong to this tenant');
+    if (role.isSystem) throw AppError.forbidden('System roles cannot be deleted');
+
+    return prisma.$transaction(async (tx: any) => {
+      const fallbackRoleId = await this.ensureFallbackRoleForDeletion(tx, tenantId, id);
+
+      await tx.employee.updateMany({
+        where: { tenantId, roleId: id },
+        data: { roleId: null },
+      });
+
+      await tx.tenantUser.updateMany({
+        where: { tenantId, roleId: id },
+        data: { roleId: fallbackRoleId },
+      });
+
+      return tx.role.delete({ where: { id } });
     });
   }
 
@@ -205,8 +481,7 @@ export class HrService {
   static async createEmployee(tenantId: string, data: any) {
     let employeeCode = data.employeeCode;
     if (!employeeCode) {
-      const count = await prisma.employee.count({ where: { tenantId } });
-      employeeCode = `EMP-${(count + 1).toString().padStart(3, '0')}`;
+      employeeCode = await this.getNextEmployeeCode(tenantId);
     }
 
     // Resolve Department for Tenant
@@ -237,7 +512,7 @@ export class HrService {
     let roleId = data.roleId;
     if (roleId) {
       const existingRole = await prisma.role.findFirst({
-        where: { id: roleId, OR: [{ tenantId }, { tenantId: null }] }
+        where: { id: roleId, tenantId, archivedAt: null }
       });
       if (!existingRole) roleId = null;
     }
@@ -246,7 +521,8 @@ export class HrService {
       const role = await prisma.role.findFirst({
         where: {
           name: data.roleName,
-          OR: [{ tenantId }, { tenantId: null }]
+          tenantId,
+          archivedAt: null,
         }
       });
       if (role) roleId = role.id;
@@ -383,14 +659,76 @@ export class HrService {
   // ==========================================
   // ATTENDANCE
   // ==========================================
+  static async getAttendanceSettings(tenantId: string) {
+    const settings = await prisma.payrollSetting.upsert({
+      where: { tenantId },
+      create: {
+        tenantId,
+        attendanceSettings: this.defaultAttendanceSettings(),
+      },
+      update: {},
+    });
+
+    return this.mergeSettings(this.defaultAttendanceSettings(), {
+      ...(settings.attendanceSettings as any),
+      payroll: {
+        ...((settings.attendanceSettings as any)?.payroll || {}),
+        defaultAbsentDeductionAmount: Number(settings.defaultAbsentDeductionAmount || 0),
+        defaultHalfDayDeductionAmount: Number(settings.defaultHalfDayDeductionAmount || 0),
+        defaultUnpaidLeaveDeductionAmount: Number(settings.defaultUnpaidLeaveDeductionAmount || 0),
+      },
+    });
+  }
+
+  static async updateAttendanceSettings(tenantId: string, data: any) {
+    const current = await this.getAttendanceSettings(tenantId);
+    const nextSettings = this.mergeSettings(current, data);
+    const payrollSettings = data.payroll || {};
+
+    const updated = await prisma.payrollSetting.upsert({
+      where: { tenantId },
+      create: {
+        tenantId,
+        attendanceSettings: nextSettings,
+        defaultAbsentDeductionAmount: Number(payrollSettings.defaultAbsentDeductionAmount || 0),
+        defaultHalfDayDeductionAmount: Number(payrollSettings.defaultHalfDayDeductionAmount || 0),
+        defaultUnpaidLeaveDeductionAmount: Number(payrollSettings.defaultUnpaidLeaveDeductionAmount || 0),
+      },
+      update: {
+        attendanceSettings: nextSettings,
+        defaultAbsentDeductionAmount: payrollSettings.defaultAbsentDeductionAmount !== undefined
+          ? Number(payrollSettings.defaultAbsentDeductionAmount)
+          : undefined,
+        defaultHalfDayDeductionAmount: payrollSettings.defaultHalfDayDeductionAmount !== undefined
+          ? Number(payrollSettings.defaultHalfDayDeductionAmount)
+          : undefined,
+        defaultUnpaidLeaveDeductionAmount: payrollSettings.defaultUnpaidLeaveDeductionAmount !== undefined
+          ? Number(payrollSettings.defaultUnpaidLeaveDeductionAmount)
+          : undefined,
+      },
+    });
+
+    return this.mergeSettings(nextSettings, {
+      payroll: {
+        defaultAbsentDeductionAmount: Number(updated.defaultAbsentDeductionAmount || 0),
+        defaultHalfDayDeductionAmount: Number(updated.defaultHalfDayDeductionAmount || 0),
+        defaultUnpaidLeaveDeductionAmount: Number(updated.defaultUnpaidLeaveDeductionAmount || 0),
+      },
+    });
+  }
+
   static async listAttendance(tenantId: string, employeeId?: string, startDate?: string, endDate?: string) {
     const where: any = { tenantId };
+    const timeZone = await this.getCompanyTimeZone(tenantId);
+    const today = this.getDatePartsInTimeZone(timeZone).date;
+    const fromDate = startDate || today;
+    const toDate = endDate || fromDate;
+
     if (employeeId) where.employeeId = employeeId;
-    if (startDate || endDate) {
-      where.date = {};
-      if (startDate) where.date.gte = new Date(startDate);
-      if (endDate) where.date.lte = new Date(endDate);
-    }
+    where.date = {
+      gte: new Date(fromDate),
+      lte: new Date(toDate),
+    };
 
     return prisma.attendance.findMany({
       where,
@@ -478,8 +816,11 @@ export class HrService {
     });
   }
 
-  static async generatePayroll(tenantId: string, data: { employeeId: string; month: number; year: number }) {
-    const { employeeId, month, year } = data;
+  static async generatePayroll(tenantId: string, data: { employeeId: string; month?: number; year?: number }) {
+    const companyDate = this.getDatePartsInTimeZone(await this.getCompanyTimeZone(tenantId));
+    const { employeeId } = data;
+    const month = data.month || companyDate.month;
+    const year = data.year || companyDate.year;
     const employee = await prisma.employee.findFirst({
       where: { id: employeeId, tenantId },
       include: { department: true },

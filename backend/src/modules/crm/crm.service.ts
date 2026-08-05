@@ -333,7 +333,7 @@ export class CrmService {
     const descriptionText = [
       data.description || '',
       data.contactName ? `Client Contact: ${data.contactName}` : '',
-      data.meetLink ? `Google Meet: ${data.meetLink}` : '',
+      data.meetLink ? `Meeting Link: ${data.meetLink}` : '',
       data.members ? `Members: ${Array.isArray(data.members) ? data.members.join(', ') : data.members}` : ''
     ].filter(Boolean).join(' | ');
 
@@ -369,7 +369,7 @@ export class CrmService {
     const descriptionText = [
       data.description || '',
       data.contactName ? `Client Contact: ${data.contactName}` : '',
-      data.meetLink ? `Google Meet: ${data.meetLink}` : '',
+      data.meetLink ? `Meeting Link: ${data.meetLink}` : '',
       data.members ? `Members: ${Array.isArray(data.members) ? data.members.join(', ') : data.members}` : ''
     ].filter(Boolean).join(' | ');
 
