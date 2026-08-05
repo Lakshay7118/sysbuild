@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sparkles, X, Send, Bot, User, RefreshCw, BarChart2, ShieldCheck, FileText, CheckCircle2, ArrowRight } from 'lucide-react';
-import { useErpStore } from '@/store/useErpStore';
 
 interface SuperAdminAiDrawerProps {
   isOpen: boolean;
@@ -18,9 +17,39 @@ interface ChatMessage {
 }
 
 export function SuperAdminAiDrawer({ isOpen, onClose }: SuperAdminAiDrawerProps) {
-  const { projects } = useErpStore();
   const [inputQuery, setInputQuery] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [platformMetrics, setPlatformMetrics] = useState({ companies: 0, signups: 0, demos: 0 });
+
+
+    console.log('SuperAdminAiDrawer rendered. isOpen:',);
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let cancelled = false;
+    Promise.all([
+      fetch('/api/companies'),
+      fetch('/api/admin/signups?limit=1'),
+      fetch('/api/admin/demos?limit=1'),
+    ]).then(async ([companiesResponse, signupsResponse, demosResponse]) => {
+      const [companies, signups, demos] = await Promise.all([
+        companiesResponse.json().catch(() => null),
+        signupsResponse.json().catch(() => null),
+        demosResponse.json().catch(() => null),
+      ]);
+      if (cancelled) return;
+
+      setPlatformMetrics({
+        companies: Array.isArray(companies?.data) ? companies.data.length : Number(companies?.total || 0),
+        signups: Number(signups?.total || (Array.isArray(signups?.data) ? signups.data.length : 0)),
+        demos: Number(demos?.total || (Array.isArray(demos?.data) ? demos.data.length : 0)),
+      });
+    }).catch(() => {
+      if (!cancelled) setPlatformMetrics({ companies: 0, signups: 0, demos: 0 });
+    });
+
+    return () => { cancelled = true; };
+  }, [isOpen]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -63,12 +92,12 @@ export function SuperAdminAiDrawer({ isOpen, onClose }: SuperAdminAiDrawerProps)
         responseText = `Here are 3 high-converting Hero Banner headlines optimized for corporate builders:\n\n1. "Build Smarter. Deliver Faster. Scale Without Limits."\n2. "The All-in-One Infrastructure & Construction ERP."\n3. "Lock BOQs. Verify Geofenced GPS. Automate Procurement."\n\nWould you like me to update your CMS draft directly?`;
         suggestions = ['Apply to CMS Draft', 'Generate Feature Section Copy'];
       } else if (lower.includes('signup') || lower.includes('growth') || lower.includes('platform')) {
-        responseText = `📊 **Platform Growth Intelligence**:\n- Total Registered Tenants: 14 Companies\n- Active Projects: ${projects.length} Active Workspaces\n- Signups This Week: +28% surge from direct trial conversions.\n\nAll PostgreSQL database nodes are operating at optimal 99.98% uptime.`;
+        responseText = `Platform Growth Intelligence:\n- Tenant companies in the backend: ${platformMetrics.companies}\n- Visitor registrations found: ${platformMetrics.signups}\n- Demo requests found: ${platformMetrics.demos}\n\nThese figures were loaded from the connected Super Admin APIs.`;
         suggestions = ['View Tenant Companies', 'Check Demo Schedules'];
       } else if (lower.includes('health') || lower.includes('database')) {
-        responseText = `⚡ **System Health Status**:\n- PostgreSQL Database Pool: Healthy (Direct & PgBouncer ports active)\n- API Latency: 18ms avg\n- Real-time WebSockets: 100% operational\n- SSL & Security Protocols: Enforced`;
+        responseText = `System Health Status:\n- The connected API responded to the Super Admin data requests.\n- Database, latency, WebSocket and SSL measurements are not exposed by the current backend health contract.`;
       } else if (lower.includes('demo') || lower.includes('schedule')) {
-        responseText = `📅 **Demo Schedule Overview**:\n- 6 Pending Live Demos scheduled for this week.\n- Automated same-day reschedule engine is active.\n- Next upcoming demo: Sydney General Builders (Today 2:30 PM).`;
+        responseText = `Demo Schedule Overview:\n- Demo records returned by the backend: ${platformMetrics.demos}\n- Open /admin/demos to review the actual schedules and statuses.`;
       } else {
         responseText = `I have processed your query regarding "${query}". Platform metrics and Super Admin controls are active and synced. Let me know if you need specific CMS edits or company audits!`;
         suggestions = ['Analyze platform signups & growth', 'Suggest high-converting Hero headlines'];

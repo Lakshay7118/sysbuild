@@ -38,7 +38,7 @@ interface ThreeWayMatchItem {
 export default function ThreeWayMatchPage() {
   const router = useRouter();
   const params = useParams();
-  const slug = (params?.orgSlug as string) || 'buildco';
+  const slug = params?.orgSlug as string;
 
   const [items, setItems] = useState<ThreeWayMatchItem[]>([]);
   const [selectedItem, setSelectedItem] = useState<ThreeWayMatchItem | null>(null);

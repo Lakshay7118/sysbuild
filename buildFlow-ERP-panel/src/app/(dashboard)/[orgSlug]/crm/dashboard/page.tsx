@@ -18,7 +18,7 @@ import {
 
 export default function CrmDashboardPage() {
   const params = useParams();
-  const orgSlug = (params.orgSlug as string) || 'buildco';
+  const orgSlug = params.orgSlug as string;
 
   // Time Range Filter State: '6m' | 'ytd' | '1y'
   const [timeRange, setTimeRange] = useState<'6m' | 'ytd' | '1y'>('6m');

@@ -38,7 +38,7 @@ import { cn } from '@/lib/utils';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { role } = useSaaS();
+  const { role, isLoading: sessionLoading, activeCompany } = useSaaS();
   const { isSuperAdmin } = usePermission();
   const [isHovered, setIsHovered] = useState(false);
   const isExpanded = isHovered;
@@ -87,6 +87,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const isPaymentsActive = pathname.startsWith('/admin/payments');
 
+  if (sessionLoading) {
+    return <div className="min-h-screen bg-background flex items-center justify-center text-sm text-muted-foreground">Loading secure admin session...</div>;
+  }
+
   // RBAC Access lock for the Admin workspace
   if (!isSuperAdmin) {
     return (
@@ -98,7 +102,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <div className="space-y-2">
             <h2 className="text-xl font-bold text-foreground">SaaS Admin Clearance Required</h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Your simulated role <span className="font-semibold text-amber-500">"{role}"</span> does not have authorization to view platform control pages.
+              Your authenticated role <span className="font-semibold text-amber-500">"{role || 'unknown'}"</span> does not have authorization to view platform control pages.
             </p>
           </div>
           
@@ -111,11 +115,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
           <div className="flex gap-4 pt-2">
             <Link
-              href="/buildco"
+              href={activeCompany ? `/${activeCompany.slug}` : '/'}
               className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/95 transition-all shadow-md shadow-primary/10"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>BuildCo Workspace</span>
+              <span>{activeCompany ? 'Company Workspace' : 'Public Site'}</span>
             </Link>
           </div>
         </div>
@@ -217,7 +221,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {/* Footer Back Link & Theme Switcher */}
         <div className="p-3 border-t border-border shrink-0 space-y-1.5">
           <Link
-            href="/buildco"
+            href={activeCompany ? `/${activeCompany.slug}` : '/'}
             className={cn(
               "flex items-center justify-center gap-2 w-full py-2 text-xs font-medium rounded-md border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all truncate",
               !isExpanded && "px-0"

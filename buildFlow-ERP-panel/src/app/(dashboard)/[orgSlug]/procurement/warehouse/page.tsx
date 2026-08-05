@@ -14,7 +14,7 @@ interface Warehouse {
   site: string;
   manager: string;
   bins: string[]; // code slots
-  stock: Array<{ item: string; bin: string; qty: number }>;
+  stock: Array<{ item: string; bin: string; qty: number; unit?: string }>;
 }
 
 interface TransferLog {
@@ -53,7 +53,7 @@ export default function WarehousePage() {
   const [newDepotManager, setNewDepotManager] = useState('');
 
   // Edit Stock inputs
-  const [editingStockItem, setEditingStockItem] = useState<{ item: string; bin: string; qty: number } | null>(null);
+  const [editingStockItem, setEditingStockItem] = useState<{ item: string; bin: string; qty: number; unit?: string } | null>(null);
   const [editQty, setEditQty] = useState('');
   const [editBin, setEditBin] = useState('');
 
@@ -69,20 +69,23 @@ export default function WarehousePage() {
   const fetchDbWarehouses = async () => {
     try {
       setIsLoading(true);
-      const [wRes, rRes, binRes, transferRes] = await Promise.all([
+      const [wRes, rRes, itemRes, binRes, transferRes] = await Promise.all([
         authFetch('/api/procurement/warehouses'),
         authFetch('/api/procurement/receipts'),
+        authFetch('/api/procurement/items?limit=500'),
         authFetch('/api/procurement/warehouse-bins'),
         authFetch('/api/procurement/warehouse-transfers')
       ]);
 
       const wJson = wRes.ok ? await wRes.json() : [];
       const rJson = rRes.ok ? await rRes.json() : [];
+      const itemJson = itemRes.ok ? await itemRes.json() : [];
       const binJson = binRes.ok ? await binRes.json() : [];
       const transferJson = transferRes.ok ? await transferRes.json() : [];
 
       const dbWarehouses = Array.isArray(wJson) ? wJson : (wJson?.data || []);
       const dbReceipts = Array.isArray(rJson) ? rJson : (rJson?.data || []);
+      const dbItems = Array.isArray(itemJson) ? itemJson : (itemJson?.data || []);
       const dbBins = Array.isArray(binJson) ? binJson : (binJson?.data || []);
       const dbTransfers = Array.isArray(transferJson) ? transferJson : (transferJson?.data || []);
 
@@ -93,15 +96,45 @@ export default function WarehousePage() {
           binsByWarehouse.set(bin.warehouseId, [...(binsByWarehouse.get(bin.warehouseId) || []), bin.code]);
         });
 
-        const stockFromReceipts = dbReceipts
+        const stockByWarehouse = new Map<string, Warehouse['stock']>();
+        const addStock = (warehouseId: string, item: string, qty: number, unit = '', bin = '') => {
+          if (!warehouseId || !item || qty <= 0) return;
+
+          const currentStock = stockByWarehouse.get(warehouseId) || [];
+          const existing = currentStock.find(s => s.item === item && s.bin === bin && (s.unit || '') === unit);
+
+          if (existing) {
+            existing.qty += qty;
+          } else {
+            currentStock.push({ item, bin, qty, unit });
+          }
+
+          stockByWarehouse.set(warehouseId, currentStock);
+        };
+
+        dbItems.forEach((item: any) => {
+          addStock(
+            item.warehouseId || item.warehouse?.id,
+            item.itemName || item.name || '',
+            Number(item.stockLevel) || 0,
+            item.unit || ''
+          );
+        });
+
+        dbReceipts
           .filter((r: any) => r.status === 'ACCEPTED')
-          .flatMap((receipt: any) => {
+          .forEach((receipt: any) => {
             const items = Array.isArray(receipt.items) ? receipt.items : [];
-            return items.map((item: any) => ({
-              item: item.description || item.material || receipt.purchaseOrder?.notes || '',
-              bin: '',
-              qty: Number(item.receivedQty || item.quantity || 0),
-            })).filter((stockItem: any) => stockItem.item);
+            const receiptWarehouseId = receipt.warehouseId || receipt.warehouse?.id || dbWarehouses[0]?.id;
+
+            items.forEach((item: any) => {
+              addStock(
+                item.warehouseId || item.warehouse?.id || receiptWarehouseId,
+                item.description || item.material || receipt.purchaseOrder?.notes || '',
+                Number(item.receivedQty || item.quantity || 0),
+                item.unit || ''
+              );
+            });
           });
 
         const mapped: Warehouse[] = dbWarehouses.map((w: any) => ({
@@ -112,7 +145,7 @@ export default function WarehousePage() {
           bins: binsByWarehouse.get(w.id) || [],
           stock: [
             ...(Array.isArray(w.stock) ? w.stock : []),
-            ...(w.id === dbWarehouses[0]?.id ? stockFromReceipts : []),
+            ...(stockByWarehouse.get(w.id) || []),
           ],
         }));
 
@@ -291,7 +324,7 @@ export default function WarehousePage() {
     setNewDepotManager('');
   };
 
-  const openEditStockModal = (s: { item: string; bin: string; qty: number }) => {
+  const openEditStockModal = (s: { item: string; bin: string; qty: number; unit?: string }) => {
     setEditingStockItem(s);
     setEditQty(String(s.qty));
     setEditBin(s.bin);
@@ -429,7 +462,7 @@ export default function WarehousePage() {
                     <tr key={idx} className="hover:bg-secondary/10">
                       <td className="px-3 py-2 font-bold text-foreground">{s.item}</td>
                       <td className="px-3 py-2 font-semibold text-muted-foreground">{s.bin}</td>
-                      <td className="px-3 py-2 text-right font-black text-foreground">{s.qty.toLocaleString()} Units</td>
+                      <td className="px-3 py-2 text-right font-black text-foreground">{s.qty.toLocaleString()} {s.unit || 'Units'}</td>
                       <td className="px-3 py-2 text-right">
                         <button onClick={() => openEditStockModal(s)} className="p-1 rounded border border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-all cursor-pointer" title="Edit Quantity">
                           <Pencil className="h-3 w-3" />

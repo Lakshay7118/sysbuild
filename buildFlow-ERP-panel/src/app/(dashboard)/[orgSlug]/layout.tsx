@@ -4,29 +4,17 @@ import React from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useSaaS } from '@/lib/rbac/permissions';
-import { useErpStore } from '@/store/useErpStore';
 import { useQuery } from '@tanstack/react-query';
 import { SidebarShell } from '@/components/layout/sidebar-shell';
 import { Lock, AlertTriangle, Home, ArrowRight } from 'lucide-react';
 
 export default function TenantLayout({ children }: { children: React.ReactNode }) {
   const params = useParams();
-  const { role, resolveAccess } = useSaaS();
-  const setActiveCompanySlug = useErpStore((state) => state.setActiveCompanySlug);
+  const { role, resolveAccess, isLoading: sessionLoading } = useSaaS();
   const slug = params.orgSlug as string;
 
-  React.useEffect(() => {
-    if (!slug) return;
-
-    setActiveCompanySlug(slug);
-
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('active_tenant_slug', slug);
-    }
-  }, [slug, setActiveCompanySlug]);
-
   // Query company details to check subscription locks
-  const { data: companyData, isLoading } = useQuery<any>({
+  const { data: companyData, isLoading: companyLoading } = useQuery<any>({
     queryKey: ['company', slug],
     queryFn: async () => {
       const res = await fetch(`/api/organizations/${slug}`);
@@ -38,7 +26,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
 
   const hasAccess = resolveAccess(slug);
 
-  if (isLoading) {
+  if (companyLoading || sessionLoading) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center text-muted-foreground select-none">
         <div className="h-6 w-6 animate-spin border-2 border-primary border-t-transparent rounded-full" />
@@ -58,7 +46,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
           <div className="space-y-2">
             <h2 className="text-xl font-bold text-foreground">Multi-Tenant Isolation Lock</h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Your simulated login role <span className="font-semibold text-amber-500">"{role}"</span> is not authorized to cross-access the <span className="font-semibold text-primary">/{slug}</span> workspace environment.
+              Your authenticated role <span className="font-semibold text-amber-500">"{role || 'unknown'}"</span> is not authorized to access the <span className="font-semibold text-primary">/{slug}</span> workspace.
             </p>
           </div>
           
@@ -69,26 +57,10 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
             </p>
           </div>
 
-          <div className="flex gap-4 pt-2">
-            <button
-              onClick={() => {
-                window.location.href = '/';
-              }}
-              className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all"
-            >
-              <Home className="h-4 w-4" />
-              <span>Public Site</span>
-            </button>
-            <button
-              onClick={() => {
-                window.location.href = role === 'OWNER_APEX' ? '/apex' : '/buildco';
-              }}
-              className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-primary text-primary-foreground hover:bg-primary/95 transition-all shadow-md shadow-primary/10"
-            >
-              <span>My Workspace</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
+          <Link href="/" className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-all">
+            <Home className="h-4 w-4" />
+            <span>Public Site</span>
+          </Link>
         </div>
       </div>
     );

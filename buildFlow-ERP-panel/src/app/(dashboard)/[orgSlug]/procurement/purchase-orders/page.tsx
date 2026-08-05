@@ -32,7 +32,7 @@ interface PurchaseOrder {
 export default function PurchaseOrdersPage() {
   const router = useRouter();
   const params = useParams();
-  const slug = (params?.orgSlug as string) || 'buildco';
+  const slug = params?.orgSlug as string;
 
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
 

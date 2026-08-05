@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { usePathname, useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useLayoutStore } from '@/store/layout.store';
+import { useSaaS } from '@/lib/rbac/permissions';
 import {
   Search,
   Bell,
@@ -31,7 +32,8 @@ export function Topbar() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useParams();
-  const slug = params.orgSlug as string || 'buildco';
+  const slug = params.orgSlug as string;
+  const { user } = useSaaS();
 
   const [darkMode, setDarkMode] = useState(false);
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
@@ -61,6 +63,11 @@ export function Topbar() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationError, setNotificationError] = useState('');
   const unreadCount = notifications.filter((n) => !n.read && !n.isRead).length;
+  const userInitials = [user?.firstName, user?.lastName]
+    .filter(Boolean)
+    .map((name) => name![0])
+    .join('')
+    .toUpperCase() || user?.email?.slice(0, 2).toUpperCase() || 'U';
 
   useEffect(() => {
     fetch('/api/notifications').then(async (response) => {
@@ -115,11 +122,6 @@ export function Topbar() {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
     } finally {
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('active_tenant_id');
-        localStorage.removeItem('active_tenant_slug');
-        localStorage.removeItem('buildflow_user');
-      }
       router.replace('/login');
     }
   };
@@ -242,7 +244,7 @@ export function Topbar() {
         {/* User Profile Avatar Pill */}
         <div className="flex items-center gap-2 pl-2 border-l border-border">
           <div className="h-8 w-8 rounded-full bg-[#0F4C81] text-white flex items-center justify-center font-black text-xs shadow-xs">
-            JD
+            {userInitials}
           </div>
           <button
             onClick={handleLogout}

@@ -49,6 +49,7 @@ router.patch('/allocations/:id', validate(updateAllocationSchema), auditLog('All
 // Fuel Log Routes
 router.get('/fuel-logs', ResourcesController.listFuelLogs);
 router.post('/fuel-logs', validate(createFuelLogSchema), auditLog('FuelLog'), ResourcesController.createFuelLog);
+router.delete('/fuel-logs/:id', auditLog('FuelLog'), ResourcesController.deleteFuelLog);
 
 // Work Order Routes
 router.get('/work-orders', ResourcesController.listWorkOrders);

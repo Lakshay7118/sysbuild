@@ -121,8 +121,25 @@ export class InventoryService {
       throw AppError.badRequest('Invalid warehouse ID');
     }
 
-    return prisma.inventoryItem.create({
-      data: { ...data, tenantId },
+    return prisma.$transaction(async (tx) => {
+      const item = await tx.inventoryItem.create({
+        data: { ...data, tenantId },
+      });
+
+      if (item.stockLevel > 0) {
+        await tx.stockMovement.create({
+          data: {
+            tenantId,
+            itemId: item.id,
+            type: 'ADJUSTMENT',
+            quantity: item.stockLevel,
+            reference: 'Initial stock',
+            notes: 'Manual Entry',
+          },
+        });
+      }
+
+      return item;
     });
   }
 
@@ -169,6 +186,39 @@ export class InventoryService {
   }
 
   // --- Movements ---
+  static async listMovements(tenantId: string, page: number = 1, limit: number = 50) {
+    const where = { tenantId };
+
+    const [movements, total] = await Promise.all([
+      prisma.stockMovement.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          item: {
+            select: {
+              itemName: true,
+              unit: true,
+              warehouse: { select: { name: true } },
+            },
+          },
+        },
+      }),
+      prisma.stockMovement.count({ where }),
+    ]);
+
+    return {
+      movements,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
   static async createStockMovement(tenantId: string, data: any) {
     return prisma.$transaction(async (tx) => {
       const item = await tx.inventoryItem.findFirst({

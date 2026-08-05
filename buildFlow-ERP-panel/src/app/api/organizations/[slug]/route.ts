@@ -18,15 +18,23 @@ export async function GET(
 
     if (res.ok) {
       const data = await res.json();
+      const organization = data?.data;
+      if (!organization?.id || !organization?.slug) {
+        return NextResponse.json(
+          { success: false, error: { code: 'INVALID_ORGANIZATION', message: 'Backend returned an invalid organization record' } },
+          { status: 502 },
+        );
+      }
+
       return NextResponse.json({
         success: true,
         data: {
           organization: {
-            id: data.data?.id || `comp_${slug}`,
-            name: data.data?.name || (slug === 'buildco' ? 'BuildCo Construction' : slug === 'apex' ? 'Apex Developers Ltd' : slug.toUpperCase()),
-            slug: slug,
-            status: data.data?.status || (slug === 'vertex' ? 'SUSPENDED' : 'ACTIVE'),
-            plan: data.data?.subscriptionTier || 'PRO',
+            id: organization.id,
+            name: organization.name,
+            slug: organization.slug,
+            status: organization.isActive ? 'ACTIVE' : 'SUSPENDED',
+            plan: organization.subscriptionTier,
           },
         },
       });

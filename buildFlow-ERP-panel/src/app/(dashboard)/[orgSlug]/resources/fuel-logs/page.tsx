@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { formatCurrency } from '@/lib/utils';
 import { 
-  Fuel, Plus, X
+  Fuel, Plus, Trash2, X
 } from 'lucide-react';
 
 interface FuelEntry {
@@ -34,58 +34,19 @@ interface ProjectOption {
 }
 
 export default function FuelLogsPage() {
-  const [logs, setLogs] = useState<FuelEntry[]>([
-    {
-      id: 'fuel_1',
-      assetName: 'Caterpillar 320 Excavator',
-      projectName: 'Sydney Harbor Tower',
-      date: '2026-07-29',
-      liters: 120,
-      costPerLiter: 1.85,
-      totalCost: 222.0,
-      odometerOrHours: 1240,
-      loggedBy: 'James Carter',
-      notes: 'Full tank fill at Shell Depot',
-    },
-    {
-      id: 'fuel_2',
-      assetName: 'Toyota Hilux 4x4 Crew',
-      projectName: 'Paramatta Highway Expansion',
-      date: '2026-07-28',
-      liters: 65,
-      costPerLiter: 1.90,
-      totalCost: 123.5,
-      odometerOrHours: 142400,
-      loggedBy: 'Dave Miller',
-      notes: 'Regular diesel fill',
-    },
-  ]);
-
-  const [availableAssets, setAvailableAssets] = useState<ResourceOption[]>([
-    { id: 'ast_1', name: 'Scaffolding Pack V3', category: 'ASSET' },
-    { id: 'ast_2', name: 'Commercial Concrete Mixer 300L', category: 'ASSET' },
-    { id: 'ast_3', name: 'Digital Total Station Surveyor', category: 'ASSET' },
-    { id: 'mch_1', name: 'Caterpillar 320 Excavator', category: 'MACHINERY' },
-    { id: 'mch_2', name: 'Liebherr Tower Crane L3', category: 'MACHINERY' },
-    { id: 'mch_3', name: 'Bobcat Skid Steer S450', category: 'MACHINERY' },
-    { id: 'flt_1', name: 'Toyota Hilux 4x4 Crew', category: 'FLEET' },
-    { id: 'flt_2', name: 'Isuzu NPR Material Tipper', category: 'FLEET' },
-  ]);
-
-  const [availableProjects, setAvailableProjects] = useState<ProjectOption[]>([
-    { id: 'p1', name: 'Sydney Harbor Tower' },
-    { id: 'p2', name: 'Paramatta Highway Expansion' },
-    { id: 'p3', name: 'Melbourne Central Commercial Complex' },
-  ]);
+  const [logs, setLogs] = useState<FuelEntry[]>([]);
+  const [availableAssets, setAvailableAssets] = useState<ResourceOption[]>([]);
+  const [availableProjects, setAvailableProjects] = useState<ProjectOption[]>([]);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [error, setError] = useState('');
   const [selectedAssetId, setSelectedAssetId] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [date, setDate] = useState('2026-07-30');
-  const [liters, setLiters] = useState(50);
-  const [costPerLiter, setCostPerLiter] = useState(1.85);
-  const [odometerOrHours, setOdometerOrHours] = useState(420);
-  const [loggedBy, setLoggedBy] = useState('Operator John');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [liters, setLiters] = useState(0);
+  const [costPerLiter, setCostPerLiter] = useState(0);
+  const [odometerOrHours, setOdometerOrHours] = useState(0);
+  const [loggedBy, setLoggedBy] = useState('');
   const [notes, setNotes] = useState('');
 
   const fetchFuelLogsAndOptions = async () => {
@@ -140,7 +101,7 @@ export default function FuelLogsPage() {
         }
       }
     } catch (err) {
-      console.warn('API Offline or using mock defaults:', err);
+      console.error('Failed to load fuel logs and resource options:', err);
     }
   };
 
@@ -149,6 +110,7 @@ export default function FuelLogsPage() {
   }, []);
 
   const openModal = () => {
+    setError('');
     if (availableAssets.length > 0 && !selectedAssetId) setSelectedAssetId(availableAssets[0].id);
     if (availableProjects.length > 0 && !selectedProjectId) setSelectedProjectId(availableProjects[0].id);
     setModalOpen(true);
@@ -157,33 +119,13 @@ export default function FuelLogsPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const selectedAsset = availableAssets.find(a => a.id === selectedAssetId) || availableAssets[0];
-    const selectedProject = availableProjects.find(p => p.id === selectedProjectId) || availableProjects[0];
-
-    const assetName = selectedAsset?.name || 'Selected Asset';
-    const projectName = selectedProject?.name || 'Selected Project';
-
-    const newLog: FuelEntry = {
-      id: `fuel_${Date.now()}`,
-      assetId: selectedAsset?.id,
-      assetName,
-      projectId: selectedProject?.id,
-      projectName,
-      date,
-      liters,
-      costPerLiter,
-      totalCost: liters * costPerLiter,
-      odometerOrHours,
-      loggedBy,
-      notes,
-    };
-
     try {
-      await fetch('/api/resources/fuel-logs', {
+      const response = await fetch('/api/resources/fuel-logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
         assetId: selectedAsset?.id,
-        projectId: selectedProject?.id,
+        projectId: selectedProjectId || undefined,
         logDate: date,
         fuelLiters: liters,
         costPerLiter,
@@ -192,12 +134,23 @@ export default function FuelLogsPage() {
         notes,
         }),
       });
-      fetchFuelLogsAndOptions();
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error?.message || 'Failed to save fuel log');
+      await fetchFuelLogsAndOptions();
     } catch (err) {
-      setLogs([newLog, ...logs]);
+      setError(err instanceof Error ? err.message : 'Failed to save fuel log');
+      return;
     }
 
     setModalOpen(false);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Delete this fuel log?')) return;
+    const response = await fetch(`/api/resources/fuel-logs/${id}`, { method: 'DELETE' });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) { setError(payload?.error?.message || 'Failed to delete fuel log'); return; }
+    await fetchFuelLogsAndOptions();
   };
 
   return (
@@ -215,6 +168,7 @@ export default function FuelLogsPage() {
           </button>
         }
       />
+      {error && <div className="border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600">{error}</div>}
 
       <div className="overflow-hidden border border-border rounded-xl bg-card shadow-md">
         <table className="w-full border-collapse text-left text-xs text-foreground">
@@ -229,12 +183,13 @@ export default function FuelLogsPage() {
               <th className="p-4 text-right">Odometer / Hours</th>
               <th className="p-4">Logged By</th>
               <th className="p-4">Notes</th>
+              <th className="p-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {logs.length === 0 && (
               <tr>
-                <td colSpan={9} className="p-8 text-center text-muted-foreground font-semibold">
+                <td colSpan={10} className="p-8 text-center text-muted-foreground font-semibold">
                   No fuel logs found. Log a fill-up against an asset.
                 </td>
               </tr>
@@ -253,6 +208,7 @@ export default function FuelLogsPage() {
                 <td className="p-4 text-right font-mono">{l.odometerOrHours.toLocaleString()}</td>
                 <td className="p-4 text-muted-foreground">{l.loggedBy}</td>
                 <td className="p-4 text-muted-foreground italic">{l.notes || 'N/A'}</td>
+                <td className="p-4 text-right"><button onClick={() => handleDelete(l.id)} title="Delete fuel log" className="p-1.5 rounded hover:bg-red-500/10 text-red-600"><Trash2 className="h-3.5 w-3.5" /></button></td>
               </tr>
             ))}
           </tbody>
@@ -289,10 +245,9 @@ export default function FuelLogsPage() {
                 <select 
                   value={selectedProjectId} 
                   onChange={e => setSelectedProjectId(e.target.value)} 
-                  required 
                   className="w-full px-3 py-2 text-xs rounded-md border border-border bg-background text-foreground focus:outline-none font-medium"
                 >
-                  <option value="" disabled>-- Select a Project Site --</option>
+                  <option value="">General / Unassigned Project</option>
                   {availableProjects.map((proj) => (
                     <option key={proj.id} value={proj.id}>
                       {proj.name}

@@ -5,23 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { API_BASE_URL } from '@/config/api';
 
-function storeSession(session: any) {
-  if (typeof window === 'undefined') return;
-
-  const activeTenantId = session.activeTenantId || session.activeTenant?.id || '';
-  const activeTenantSlug = session.activeTenant?.slug || session.tenants?.[0]?.slug || '';
-
-  localStorage.setItem('active_tenant_id', activeTenantId);
-  localStorage.setItem('active_tenant_slug', activeTenantSlug);
-  localStorage.setItem('buildflow_user', JSON.stringify({
-    id: session.user?.id,
-    email: session.user?.email,
-    fullName: [session.user?.firstName, session.user?.lastName].filter(Boolean).join(' '),
-    isSuperAdmin: Boolean(session.user?.isSuperAdmin),
-    signedInAt: new Date().toISOString(),
-  }));
-}
-
 function ErpLoginContent() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
@@ -51,7 +34,6 @@ function ErpLoginContent() {
           throw new Error('Unable to complete ERP session handoff');
         }
 
-        storeSession(session);
         const activeTenantSlug = session.activeTenant?.slug || session.tenants?.[0]?.slug;
         window.location.replace(session.user?.isSuperAdmin ? '/admin' : `/${activeTenantSlug}`);
       } catch (err: any) {

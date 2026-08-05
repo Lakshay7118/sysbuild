@@ -23,7 +23,7 @@ interface GRN {
 export default function GRNPage() {
   const router = useRouter();
   const params = useParams();
-  const slug = (params?.orgSlug as string) || 'buildco';
+  const slug = params?.orgSlug as string;
 
   const [grns, setGrns] = useState<GRN[]>([]);
   const [showModal, setShowModal] = useState(false);

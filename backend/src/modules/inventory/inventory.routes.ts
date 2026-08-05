@@ -67,6 +67,7 @@ router.delete(
 );
 
 // Movements
+router.get('/movements', requirePermission(PERMISSIONS.INVENTORY_READ), InventoryController.listMovements);
 router.post(
   '/movements',
   requirePermission(PERMISSIONS.INVENTORY_WRITE),
