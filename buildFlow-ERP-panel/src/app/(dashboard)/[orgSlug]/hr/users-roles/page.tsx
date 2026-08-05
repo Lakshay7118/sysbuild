@@ -76,16 +76,8 @@ export default function UsersRolesSubmodulePage() {
   const [editingEmployeeId, setEditingEmployeeId] = useState<string | null>(null);
 
   // Roles list
-<<<<<<< HEAD
-  const [roles, setRoles] = useState<RoleItem[]>([
-    { id: 'r-1', name: 'HR Admin', slug: 'hr-admin', description: 'Full HR & Payroll access', permissions: ['dashboard', 'crm', 'projects', 'hr', 'finance', 'documents', 'analytics'] },
-    { id: 'r-2', name: 'Department Lead', slug: 'dept-lead', description: 'Department attendance & team view', permissions: ['dashboard', 'crm', 'projects', 'hr', 'documents'] },
-    { id: 'r-3', name: 'Staff Member', slug: 'staff-member', description: 'Self profile and leave request', permissions: ['dashboard', 'documents'] },
-  ]);
-=======
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [archivedRoles, setArchivedRoles] = useState<RoleItem[]>([]);
->>>>>>> 41581e8af9f35f653c6689e7dd79de52db6dd7f3
 
   // Form State
   const [empCode, setEmpCode] = useState('');
