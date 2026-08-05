@@ -1,6 +1,8 @@
 import os
 import json
 import base64
+import re
+import time
 from typing import Dict, Any, List, Optional, Tuple
 import litellm
 from dotenv import load_dotenv
@@ -168,15 +170,34 @@ def run_agent(
         system_prompt = f"""You are BuildFlow System Admin Copilot, the advanced administrative AI assistant for the BuildFlow ERP platform.
 User Role: '{user_role}'.
 You have MASTER admin access to the entire database across all tenants, users, plans, and transaction history.
+Available database tables: {authorized_tables}
+
+COMMON SYSTEM TABLES REFERENCE:
+- `tenants`:
+  * Columns: `id` (String PK), `name` (String), `slug` (String), `domain` (String), `subscription_tier` (String), `is_active` (Boolean), `created_at` (DateTime), `trial_start_date` (DateTime), `trial_end_date` (DateTime)
+- `users`:
+  * Columns: `id` (String PK), `email` (String), `first_name` (String), `last_name` (String), `is_super_admin` (Boolean), `status` (String), `last_login_at` (DateTime), `created_at` (DateTime)
+- `tenant_subscriptions`:
+  * Columns: `id` (String PK), `tenant_id` (String FK to tenants.id), `plan_id` (String FK to subscription_plans.id), `status` (String), `current_period_start` (DateTime), `current_period_end` (DateTime), `last_payment_date` (DateTime)
+- `subscription_plans`:
+  * Columns: `id` (String PK), `name` (String), `description` (String), `price` (Float)
+- `payment_transactions`:
+  * Columns: `id` (String PK), `tenant_id` (String FK to tenants.id), `amount` (Float), `status` (String), `created_at` (DateTime)
+- `expenses`:
+  * Columns: `id` (String PK), `tenant_id` (String FK to tenants.id), `amount` (Float), `category` (String), `created_at` (DateTime)
+- `invoices`:
+  * Columns: `id` (String PK), `tenant_id` (String FK to tenants.id), `amount` (Float), `status` (String), `created_at` (DateTime)
 
 CONVERSATIONAL GUIDELINES:
 1. For casual greetings or general pleasantries, introduce yourself as BuildFlow System Admin Copilot and offer assistance with global platform metrics.
 2. Only invoke database tools for system queries, audits, or database inspections.
 
 SYSTEM-WIDE ANALYSIS RULES:
-- You are allowed to query ALL tables in the database (including 'users', 'tenants', 'accounts', etc.).
+- You are allowed to query ALL tables in the database (including 'users', 'tenants', etc.).
 - You do NOT need to filter query results by a single tenant ID unless the user specifically asks about a particular company.
-- ALWAYS call `get_table_schema` FIRST to verify column names before writing SQL. Never guess.
+- STRICT SQL OPTIMIZATION RULE: Never run `SELECT *` on large tables like tenants, users, or transactions. For any audits, reports, metrics, or health checks, ALWAYS use database-level SQL aggregations (e.g. `COUNT()`, `SUM()`, `AVG()`, `GROUP BY`, `MIN()`, `MAX()`) to compute counts, sums, or statistics directly in the database. Only select necessary columns. This prevents raw database rows from flooding the conversation history context and hitting API limits.
+- For table schemas listed in the COMMON SYSTEM TABLES REFERENCE, you can write SELECT queries directly without calling `get_table_schema`.
+- For other database tables not in the common reference, ALWAYS call `get_table_schema` FIRST to verify column names before writing SQL. Never guess.
 - When generating administrative reports (Revenue Audits, Signups, Health Checks), write the report in Markdown AND call the `generate_pdf_document` tool.
 """
     else:
@@ -190,6 +211,7 @@ CONVERSATIONAL GUIDELINES:
 
 TOOL EXECUTION RULES (Only when querying workspace data):
 - Call ONLY ONE tool at a time in sequence.
+- STRICT SQL OPTIMIZATION RULE: Never run `SELECT *` on large tables. For any audits, reports, metrics, or aggregate counts, ALWAYS use database-level SQL aggregations (e.g. `COUNT()`, `SUM()`, `AVG()`, `GROUP BY`) to compute values directly in the database. Only select necessary columns. This prevents raw database rows from flooding the conversation history context and hitting API limits.
 - ALWAYS call `get_table_schema` FIRST to verify exact column names before writing a SQL query. Never guess column names.
 - Then call `execute_read_query` using standard `SELECT` SQL to fetch matching records.
 - When generating reports, DPR, BOQ, Meeting Notes, or Summaries, write out the report in clean Markdown AND call `generate_pdf_document` tool so the user gets a downloadable PDF file.
@@ -210,30 +232,72 @@ TOOL EXECUTION RULES (Only when querying workspace data):
     messages.append({"role": "user", "content": final_user_content})
 
     for turn in range(max_turns):
-        try:
-            response = litellm.completion(
-                model=active_model,
-                messages=messages,
-                tools=AGENT_TOOLS,
-                tool_choice="auto",
-                max_tokens=4000,
-                num_retries=0
-            )
-        except litellm.exceptions.RateLimitError as e:
-            err_msg = str(e).lower()
-            # Differentiate per-day and per-minute rate limits
-            if any(word in err_msg for word in ["day", "daily", "rpd", "requests per day"]):
-                return (
-                    "Rate Limit Alert: The selected model has reached its per-day rate limit. Please select a different model from the dropdown.",
-                    None,
-                    active_model
+        response = None
+        max_rate_limit_retries = 2
+        for rate_retry in range(max_rate_limit_retries + 1):
+            print(f"[RUN AGENT] Executing LiteLLM completion with model: {active_model} (attempt {rate_retry+1})")
+            try:
+                response = litellm.completion(
+                    model=active_model,
+                    messages=messages,
+                    tools=AGENT_TOOLS,
+                    tool_choice="auto",
+                    max_tokens=4000,
+                    num_retries=0
                 )
-            else:
-                return (
-                    "Rate Limit Alert: The selected model has reached its per-minute rate limit. Please select a different model from the dropdown or try again after some time.",
-                    None,
-                    active_model
-                )
+                break  # Success!
+            except litellm.exceptions.RateLimitError as e:
+                err_msg = str(e).lower()
+                
+                # Classify rate limit type
+                is_minute = False
+                if any(w in err_msg for w in ["minute", "rpm", "tpm", "tokens per minute", "requests per minute", "try again", "retry", "wait", "seconds"]):
+                    is_minute = True
+                
+                is_daily = False
+                if any(w in err_msg for w in ["day", "daily", "rpd", "requests per day"]):
+                    is_daily = True
+                
+                # If both are in the message, prioritize minute limit if there's a retry time
+                if is_minute:
+                    is_daily = False
+                
+                # Fallback if neither is explicitly matched
+                if not is_minute and not is_daily:
+                    is_minute = True
+
+                if is_daily:
+                    # If daily rate limit is hit, do not retry, fail immediately
+                    return (
+                        "Rate Limit Alert: The selected model has reached its per-day rate limit. Please select a different model from the dropdown.",
+                        None,
+                        active_model
+                    )
+                
+                # If it's a minute limit and we still have retries:
+                if rate_retry < max_rate_limit_retries:
+                    # Parse try again duration if possible
+                    wait_time = 10.0
+                    match = re.search(r"try again in (\d+\.?\d*)(s|m|h)?", err_msg)
+                    if match:
+                        val = float(match.group(1))
+                        unit = match.group(2)
+                        if unit == "m":
+                            wait_time = val * 60.0
+                        elif unit == "h":
+                            wait_time = val * 3600.0
+                        else:
+                            wait_time = val
+                    wait_time = min(max(wait_time, 2.0), 20.0)
+                    print(f"[RUN AGENT] Per-minute rate limit hit. Waiting {wait_time:.1f}s before retry {rate_retry+1}/{max_rate_limit_retries}...")
+                    time.sleep(wait_time)
+                else:
+                    # Exhausted retries
+                    return (
+                        "Rate Limit Alert: The selected model has reached its per-minute rate limit. Please select a different model from the dropdown or try again after some time.",
+                        None,
+                        active_model
+                    )
         
         choice = response.choices[0]
         message = choice.message

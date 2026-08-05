@@ -146,7 +146,6 @@ export default function SignupPage() {
           style={{ backgroundImage: `url('https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=1600')` }}
         />
         <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[1px] pointer-events-none z-0" />
-
         {/* Blueprint dot pattern overlay */}
         <div className="absolute inset-0 bg-dot-pattern opacity-10 pointer-events-none z-0" />
         <div className="absolute top-1/4 right-0 w-[400px] h-[400px] bg-blue-500/10 rounded-full blur-[100px] pointer-events-none z-0" />
@@ -363,7 +362,6 @@ export default function SignupPage() {
                         />
                         <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                       </div>
-
                       {/* Password strength visual indicator */}
                       {password.length > 0 && (
                         <div className="flex gap-1 pt-1 h-1">

@@ -38,15 +38,10 @@ AVAILABLE_MODELS = [
     # Free / Freemium Models
     {"id": "groq/llama-3.3-70b-versatile", "name": "Llama 3.3 70B", "provider": "Groq", "tier": "Free"},
     {"id": "groq/llama-3.1-8b-instant", "name": "Llama 3.1 8B Instant", "provider": "Groq", "tier": "Free"},
-    {"id": "groq/mixtral-8x7b-32768", "name": "Mixtral 8x7B", "provider": "Groq", "tier": "Free"},
-    {"id": "groq/compound", "name": "Compound", "provider": "Groq", "tier": "Free"},
-    {"id": "groq/compound-mini", "name": "Compound Mini", "provider": "Groq", "tier": "Free"},
     {"id": "groq/qwen/qwen3.6-27b", "name": "Qwen 3.6 27B", "provider": "Groq", "tier": "Free"},
     {"id": "groq/openai/gpt-oss-20b", "name": "GPT OSS 20B", "provider": "Groq", "tier": "Free"},
     {"id": "openrouter/meta-llama/llama-3.3-70b-instruct", "name": "Llama 3.3 70B Instruct", "provider": "OpenRouter", "tier": "Free"},
-    {"id": "openrouter/google/gemini-2.0-flash-lite-001", "name": "Gemini 2.0 Flash Lite", "provider": "OpenRouter", "tier": "Free"},
     {"id": "openrouter/deepseek/deepseek-r1", "name": "DeepSeek R1", "provider": "OpenRouter", "tier": "Free"},
-    {"id": "openrouter/mistralai/mistral-7b-instruct", "name": "Mistral 7B Instruct", "provider": "OpenRouter", "tier": "Free"},
     {"id": "openrouter/google/gemma-4-31b-it:free", "name": "Gemma 4 31B IT", "provider": "OpenRouter", "tier": "Free"},
     {"id": "openrouter/google/gemma-4-26b-a4b-it:free", "name": "Gemma 4 26B A4B IT", "provider": "OpenRouter", "tier": "Free"},
     {"id": "openrouter/openai/gpt-oss-20b:free", "name": "GPT OSS 20B", "provider": "OpenRouter", "tier": "Free"},
@@ -144,6 +139,7 @@ def get_messages(session_id: str):
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):
+    print(f"[CHAT BACKEND] Incoming request model: {request.model}, Role: {request.user_role}, Is Admin Portal: {request.is_admin_portal}")
     has_files = (request.files and len(request.files) > 0) or request.file is not None
     if not (request.message and request.message.strip()) and not has_files:
         raise HTTPException(status_code=400, detail="Message or file attachment is required.")

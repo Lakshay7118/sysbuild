@@ -167,12 +167,16 @@ model Role {
   updatedAt   DateTime     @updatedAt @map("updated_at")
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
 =======
   archivedAt  DateTime?    @map("archived_at")
 >>>>>>> 41581e8af9f35f653c6689e7dd79de52db6dd7f3
   employees   Employee[]
 >>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
+=======
+  employees   Employee[]
+>>>>>>> update
   tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantUsers TenantUser[]
 
@@ -590,6 +594,7 @@ model BoqItem {
 
 model Department {
 <<<<<<< HEAD
+<<<<<<< HEAD
   id           String        @id @default(cuid())
   tenantId     String        @map("tenant_id")
   name         String
@@ -601,6 +606,8 @@ model Department {
   employees    Employee[]
   tenantUsers  TenantUser[]
 =======
+=======
+>>>>>>> update
   id                  String        @id @default(cuid())
   tenantId            String        @map("tenant_id")
   name                String
@@ -616,7 +623,10 @@ model Department {
   designations        Designation[]
   employees           Employee[]
   tenantUsers         TenantUser[]
+<<<<<<< HEAD
 >>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
+=======
+>>>>>>> update
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -642,6 +652,7 @@ model Designation {
 
 model Employee {
 <<<<<<< HEAD
+<<<<<<< HEAD
   id            String         @id @default(cuid())
   tenantId      String         @map("tenant_id")
   userId        String?        @unique @map("user_id")
@@ -666,6 +677,8 @@ model Employee {
   leaves        LeaveRequest[]
   payrolls      Payroll[]
 =======
+=======
+>>>>>>> update
   id               String              @id @default(cuid())
   tenantId         String              @map("tenant_id")
   userId           String?             @unique @map("user_id")
@@ -705,7 +718,10 @@ model Employee {
   loans            HrLoan[]
   payrolls         Payroll[]
   bankTransactions HrBankTransaction[]
+<<<<<<< HEAD
 >>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
+=======
+>>>>>>> update
 
   @@unique([tenantId, employeeCode])
   @@index([tenantId])
@@ -714,6 +730,7 @@ model Employee {
 }
 
 model Attendance {
+<<<<<<< HEAD
 <<<<<<< HEAD
   id          String    @id @default(cuid())
   tenantId    String    @map("tenant_id")
@@ -729,6 +746,8 @@ model Attendance {
   employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 =======
+=======
+>>>>>>> update
   id             String    @id @default(cuid())
   tenantId       String    @map("tenant_id")
   employeeId     String    @map("employee_id")
@@ -745,7 +764,10 @@ model Attendance {
   fineAmount     Decimal   @default(0) @map("fine_amount") @db.Decimal(15, 2)
   employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+<<<<<<< HEAD
 >>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
+=======
+>>>>>>> update
 
   @@unique([employeeId, date])
   @@index([tenantId])
@@ -778,6 +800,7 @@ model LeaveRequest {
 
 model Payroll {
 <<<<<<< HEAD
+<<<<<<< HEAD
   id          String    @id @default(cuid())
   tenantId    String    @map("tenant_id")
   employeeId  String    @map("employee_id")
@@ -794,6 +817,8 @@ model Payroll {
   employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 =======
+=======
+>>>>>>> update
   id                    String              @id @default(cuid())
   tenantId              String              @map("tenant_id")
   employeeId            String              @map("employee_id")
@@ -827,7 +852,10 @@ model Payroll {
   employee              Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bankTransactions      HrBankTransaction[]
+<<<<<<< HEAD
 >>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
+=======
+>>>>>>> update
 
   @@unique([employeeId, month, year])
   @@index([tenantId])
@@ -835,7 +863,10 @@ model Payroll {
 }
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> update
 model HrBankAccount {
   id            String              @id @default(cuid())
   tenantId      String              @map("tenant_id")
@@ -916,7 +947,10 @@ model PayrollSetting {
   defaultAbsentDeductionAmount      Decimal  @default(0) @map("default_absent_deduction_amount") @db.Decimal(15, 2)
   defaultHalfDayDeductionAmount     Decimal  @default(0) @map("default_half_day_deduction_amount") @db.Decimal(15, 2)
   defaultUnpaidLeaveDeductionAmount Decimal  @default(0) @map("default_unpaid_leave_deduction_amount") @db.Decimal(15, 2)
+<<<<<<< HEAD
   attendanceSettings                Json     @default("{}") @map("attendance_settings")
+=======
+>>>>>>> update
   createdAt                         DateTime @default(now()) @map("created_at")
   updatedAt                         DateTime @updatedAt @map("updated_at")
   tenant                            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -925,7 +959,10 @@ model PayrollSetting {
   @@map("payroll_settings")
 }
 
+<<<<<<< HEAD
 >>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
+=======
+>>>>>>> update
 model Account {
   id        String   @id @default(cuid())
   tenantId  String   @map("tenant_id")
