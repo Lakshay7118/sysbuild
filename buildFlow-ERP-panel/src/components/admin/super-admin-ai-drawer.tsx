@@ -21,6 +21,8 @@ export function SuperAdminAiDrawer({ isOpen, onClose }: SuperAdminAiDrawerProps)
   const [isProcessing, setIsProcessing] = useState(false);
   const [platformMetrics, setPlatformMetrics] = useState({ companies: 0, signups: 0, demos: 0 });
 
+
+    console.log('SuperAdminAiDrawer rendered. isOpen:',);
   useEffect(() => {
     if (!isOpen) return;
 
