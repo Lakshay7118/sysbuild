@@ -79,7 +79,13 @@ function ErpLoginContent() {
         throw new Error('Login succeeded, but the ERP session could not be saved');
       }
 
-      storeSession(session);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('buildflow_user', JSON.stringify(session.user));
+        const activeTenantId = session.activeTenant?.id || session.tenants?.[0]?.id || '';
+        if (activeTenantId) {
+          localStorage.setItem('active_tenant_id', activeTenantId);
+        }
+      }
 
       const requestedNext = searchParams.get('next');
       const activeTenantSlug = session.activeTenant?.slug || session.tenants?.[0]?.slug;

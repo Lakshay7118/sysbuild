@@ -464,7 +464,7 @@ IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='publi
         "subscription_id"       TEXT,
         "plan_id"               TEXT,
         "razorpay_order_id"     TEXT          NOT NULL,
-        "razorpay_payment_id"   TEXT,
+        "razorpay_payment_id"   TEXT UNIQUE,
         "razorpay_signature"    TEXT,
         "customer_name"         TEXT          NOT NULL,
         "customer_email"        TEXT          NOT NULL,

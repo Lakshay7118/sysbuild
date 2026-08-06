@@ -165,18 +165,8 @@ model Role {
   isSystem    Boolean      @default(false) @map("is_system")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
   archivedAt  DateTime?    @map("archived_at")
->>>>>>> 41581e8af9f35f653c6689e7dd79de52db6dd7f3
   employees   Employee[]
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
-=======
-  employees   Employee[]
->>>>>>> update
   tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantUsers TenantUser[]
 
@@ -593,21 +583,6 @@ model BoqItem {
 }
 
 model Department {
-<<<<<<< HEAD
-<<<<<<< HEAD
-  id           String        @id @default(cuid())
-  tenantId     String        @map("tenant_id")
-  name         String
-  code         String
-  createdAt    DateTime      @default(now()) @map("created_at")
-  updatedAt    DateTime      @updatedAt @map("updated_at")
-  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  designations Designation[]
-  employees    Employee[]
-  tenantUsers  TenantUser[]
-=======
-=======
->>>>>>> update
   id                  String        @id @default(cuid())
   tenantId            String        @map("tenant_id")
   name                String
@@ -623,10 +598,6 @@ model Department {
   designations        Designation[]
   employees           Employee[]
   tenantUsers         TenantUser[]
-<<<<<<< HEAD
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
-=======
->>>>>>> update
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -651,34 +622,6 @@ model Designation {
 }
 
 model Employee {
-<<<<<<< HEAD
-<<<<<<< HEAD
-  id            String         @id @default(cuid())
-  tenantId      String         @map("tenant_id")
-  userId        String?        @unique @map("user_id")
-  employeeCode  String         @map("employee_code")
-  name          String
-  email         String
-  phone         String?
-  departmentId  String         @map("department_id")
-  designationId String?        @map("designation_id")
-  salary        Decimal        @default(0) @db.Decimal(15, 2)
-  joiningDate   DateTime       @map("joining_date")
-  exitDate      DateTime?      @map("exit_date")
-  status        String         @default("ACTIVE")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
-  deletedAt     DateTime?      @map("deleted_at")
-  attendances   Attendance[]
-  department    Department     @relation(fields: [departmentId], references: [id])
-  designation   Designation?   @relation(fields: [designationId], references: [id])
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user          User?          @relation(fields: [userId], references: [id])
-  leaves        LeaveRequest[]
-  payrolls      Payroll[]
-=======
-=======
->>>>>>> update
   id               String              @id @default(cuid())
   tenantId         String              @map("tenant_id")
   userId           String?             @unique @map("user_id")
@@ -718,10 +661,6 @@ model Employee {
   loans            HrLoan[]
   payrolls         Payroll[]
   bankTransactions HrBankTransaction[]
-<<<<<<< HEAD
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
-=======
->>>>>>> update
 
   @@unique([tenantId, employeeCode])
   @@index([tenantId])
@@ -730,24 +669,6 @@ model Employee {
 }
 
 model Attendance {
-<<<<<<< HEAD
-<<<<<<< HEAD
-  id          String    @id @default(cuid())
-  tenantId    String    @map("tenant_id")
-  employeeId  String    @map("employee_id")
-  date        DateTime  @db.Date
-  checkIn     DateTime? @map("check_in")
-  checkOut    DateTime? @map("check_out")
-  status      String    @default("PRESENT")
-  hoursWorked Decimal?  @map("hours_worked") @db.Decimal(5, 2)
-  notes       String?
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
-  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-=======
-=======
->>>>>>> update
   id             String    @id @default(cuid())
   tenantId       String    @map("tenant_id")
   employeeId     String    @map("employee_id")
@@ -764,10 +685,6 @@ model Attendance {
   fineAmount     Decimal   @default(0) @map("fine_amount") @db.Decimal(15, 2)
   employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-<<<<<<< HEAD
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
-=======
->>>>>>> update
 
   @@unique([employeeId, date])
   @@index([tenantId])
@@ -799,26 +716,6 @@ model LeaveRequest {
 }
 
 model Payroll {
-<<<<<<< HEAD
-<<<<<<< HEAD
-  id          String    @id @default(cuid())
-  tenantId    String    @map("tenant_id")
-  employeeId  String    @map("employee_id")
-  month       Int
-  year        Int
-  basicSalary Decimal   @map("basic_salary") @db.Decimal(15, 2)
-  allowances  Decimal   @default(0) @db.Decimal(15, 2)
-  deductions  Decimal   @default(0) @db.Decimal(15, 2)
-  netSalary   Decimal   @map("net_salary") @db.Decimal(15, 2)
-  status      String    @default("PENDING")
-  paidAt      DateTime? @map("paid_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
-  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-=======
-=======
->>>>>>> update
   id                    String              @id @default(cuid())
   tenantId              String              @map("tenant_id")
   employeeId            String              @map("employee_id")
@@ -852,21 +749,12 @@ model Payroll {
   employee              Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bankTransactions      HrBankTransaction[]
-<<<<<<< HEAD
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
-=======
->>>>>>> update
 
   @@unique([employeeId, month, year])
   @@index([tenantId])
   @@map("payrolls")
 }
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
->>>>>>> update
 model HrBankAccount {
   id            String              @id @default(cuid())
   tenantId      String              @map("tenant_id")
@@ -947,10 +835,7 @@ model PayrollSetting {
   defaultAbsentDeductionAmount      Decimal  @default(0) @map("default_absent_deduction_amount") @db.Decimal(15, 2)
   defaultHalfDayDeductionAmount     Decimal  @default(0) @map("default_half_day_deduction_amount") @db.Decimal(15, 2)
   defaultUnpaidLeaveDeductionAmount Decimal  @default(0) @map("default_unpaid_leave_deduction_amount") @db.Decimal(15, 2)
-<<<<<<< HEAD
   attendanceSettings                Json     @default("{}") @map("attendance_settings")
-=======
->>>>>>> update
   createdAt                         DateTime @default(now()) @map("created_at")
   updatedAt                         DateTime @updatedAt @map("updated_at")
   tenant                            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -959,10 +844,6 @@ model PayrollSetting {
   @@map("payroll_settings")
 }
 
-<<<<<<< HEAD
->>>>>>> 60e1b86899189939df099b04c11b39e0c4f75012
-=======
->>>>>>> update
 model Account {
   id        String   @id @default(cuid())
   tenantId  String   @map("tenant_id")
