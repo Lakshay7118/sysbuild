@@ -1,15 +1,26 @@
 import { z } from 'zod';
 
+const requiredText = (label: string, min = 2) =>
+  z.string().trim().min(min, `${label} must be at least ${min} characters`);
+
+const phoneSchema = z
+  .string()
+  .trim()
+  .refine((value) => {
+    const digits = value.replace(/\D/g, '');
+    return digits.length >= 10 && digits.length <= 15;
+  }, 'Mobile number must contain 10 to 15 digits');
+
 export const submitEnquirySchema = z.object({
-  companyName: z.string().min(1, 'Company Name is required'),
-  contactPerson: z.string().min(1, 'Contact Person is required'),
-  email: z.string().email('Invalid email address'),
-  phone: z.string().optional(),
-  city: z.string().optional(),
-  state: z.string().optional(),
-  country: z.string().optional().default('India'),
-  industry: z.string().optional(),
-  companySize: z.string().optional(),
+  companyName: requiredText('Company name'),
+  contactPerson: requiredText('Contact person'),
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
+  phone: phoneSchema,
+  city: requiredText('City'),
+  state: requiredText('State'),
+  country: requiredText('Country').default('India'),
+  industry: requiredText('Industry'),
+  companySize: requiredText('Company size'),
   message: z.string().optional(),
   interestedModules: z.array(z.string()).optional().default([]),
   source: z.string().optional().default('Website'),

@@ -10,6 +10,8 @@ import {
 
 import { API_BASE_URL, getErpRedirectUrl } from '@/config/api';
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,13 +26,24 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setError('Enter a valid work email address.');
+      return;
+    }
+    if (!password.trim()) {
+      setError('Enter your password.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: normalizedEmail, password }),
       });
 
       const json = await res.json();
@@ -40,10 +53,10 @@ export default function LoginPage() {
 
       const session = json.data;
       if (typeof window !== 'undefined') {
-        const fullName = [session.user?.firstName, session.user?.lastName].filter(Boolean).join(' ') || email.split('@')[0];
+        const fullName = [session.user?.firstName, session.user?.lastName].filter(Boolean).join(' ') || normalizedEmail.split('@')[0];
         window.localStorage.setItem('buildflow_user', JSON.stringify({
           fullName,
-          email: session.user?.email || email,
+          email: session.user?.email || normalizedEmail,
           signedInAt: new Date().toISOString(),
         }));
 
@@ -84,6 +97,13 @@ export default function LoginPage() {
       setDetectedCompany(null);
     }
   }, [email]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const loginEmail = params.get('email');
+    if (loginEmail) setEmail(loginEmail.trim().toLowerCase());
+  }, []);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row relative overflow-hidden font-sans">
@@ -219,7 +239,7 @@ export default function LoginPage() {
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => setEmail(e.target.value.trimStart())}
                   placeholder="name@company.com"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
                   required

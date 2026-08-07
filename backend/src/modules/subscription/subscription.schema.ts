@@ -1,12 +1,23 @@
 import { z } from 'zod';
 
+const requiredText = (label: string, min = 2) =>
+  z.string().trim().min(min, `${label} must be at least ${min} characters`);
+
+const phoneSchema = z
+  .string()
+  .trim()
+  .refine((value) => {
+    const digits = value.replace(/\D/g, '');
+    return digits.length >= 10 && digits.length <= 15;
+  }, 'Mobile number must contain 10 to 15 digits');
+
 export const createSubscriptionOrderSchema = z.object({
-  fullName: z.string().min(2, 'Full name is required'),
-  companyName: z.string().min(2, 'Company name is required'),
-  email: z.string().email('Invalid email address'),
-  phone: z.string().optional(),
+  fullName: requiredText('Full name'),
+  companyName: requiredText('Company name'),
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
+  phone: phoneSchema,
   planId: z.string().min(1, 'Plan is required'),
-  planName: z.string(),
+  planName: requiredText('Plan name'),
   amount: z.number().positive('Amount must be positive'), // Amount in INR
 });
 

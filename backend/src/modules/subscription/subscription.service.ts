@@ -6,6 +6,11 @@ import { hashPassword, AppError, generateRandomToken } from '../../shared/utils'
 import { env } from '../../shared/config/env';
 import { CreateSubscriptionOrderInput, VerifySubscriptionPaymentInput } from './subscription.schema';
 import { PdfInvoiceService } from './pdf-invoice.service';
+import {
+  assertPublicRegistrationUnique,
+  normalizeRegistrationCompany,
+  normalizeRegistrationEmail,
+} from '../public-registration/registration-duplicates';
 
 import { BillingService } from '../billing/billing.service';
 
@@ -31,6 +36,15 @@ export class SubscriptionService {
    */
   async createSubscriptionOrder(data: CreateSubscriptionOrderInput) {
     const { fullName, companyName, email, phone, planId, amount } = data;
+    const normalizedEmail = normalizeRegistrationEmail(email);
+    const normalizedCompanyName = normalizeRegistrationCompany(companyName);
+
+    await assertPublicRegistrationUnique({
+      email: normalizedEmail,
+      phone,
+      companyName: normalizedCompanyName,
+    });
+
     await BillingService.ensureDefaultPlans();
 
     const plan = await prisma.subscriptionPlan.findFirst({
@@ -54,7 +68,7 @@ export class SubscriptionService {
     }
 
     // Idempotency Key generated per email & plan & timestamp window
-    const idempotencyKey = `idemp_${crypto.createHash('md5').update(`${email}_${plan.slug}_${planAmount}`).digest('hex')}`;
+    const idempotencyKey = `idemp_${crypto.createHash('md5').update(`${normalizedEmail}_${plan.slug}_${planAmount}`).digest('hex')}`;
 
     // Check if an active pending or provisioned order exists for this idempotency key
     const existingOrder = await prisma.subscriptionPayment.findUnique({
@@ -87,8 +101,8 @@ export class SubscriptionService {
       notes: {
         planId: plan.slug,
         planName: plan.name,
-        companyName,
-        email,
+        companyName: normalizedCompanyName,
+        email: normalizedEmail,
       },
     });
     const razorpayOrderId = razorpayOrder.id;
@@ -96,9 +110,9 @@ export class SubscriptionService {
     const payment = await prisma.subscriptionPayment.create({
       data: {
         razorpayOrderId,
-        email,
+        email: normalizedEmail,
         fullName,
-        companyName,
+        companyName: normalizedCompanyName,
         phone: phone || null,
         planId: plan.slug,
         planName: plan.name,
@@ -118,7 +132,7 @@ export class SubscriptionService {
         planId: plan.id,
         razorpayOrderId,
         customerName: fullName,
-        customerEmail: email,
+        customerEmail: normalizedEmail,
         customerPhone: phone || null,
         billingCycle: 'MONTHLY',
         amount: planAmount,
@@ -164,6 +178,15 @@ export class SubscriptionService {
         workspaceUrl: tenant ? `${env.FRONTEND_URL}/${tenant.slug}` : `${env.FRONTEND_URL}/admin`,
       };
     }
+
+    await assertPublicRegistrationUnique(
+      {
+        email: payment.email,
+        phone: payment.phone,
+        companyName: payment.companyName,
+      },
+      { allowSubscriptionPaymentId: payment.id }
+    );
 
     // 3. HMAC-SHA256 Payment Signature Verification
     // Always verify signature — this is the secure Razorpay standard

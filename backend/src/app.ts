@@ -180,6 +180,7 @@ app.patch('/api/v1/super-admin/tenant-settings/:id/approve', authenticate, requi
 app.patch('/api/v1/super-admin/tenant-settings/:id/reject', authenticate, requireSuperAdmin, AdminController.rejectCompanyProfileChange);
 
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/settings', settingsRoutes);
 const protectModule = (moduleSlug: string) => [
   authenticate,
   resolveTenant,

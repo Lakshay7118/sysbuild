@@ -31,6 +31,13 @@ function getRazorpayFailureMessage(description?: string) {
   return message;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phoneDigits = (value: string) => value.replace(/\D/g, '');
+const isValidPhone = (value: string) => {
+  const digits = phoneDigits(value);
+  return digits.length >= 10 && digits.length <= 15;
+};
+
 export default function PricingTable() {
   const [dbPlans, setDbPlans] = useState<any[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<{ id: string; name: string; amount: number } | null>(null);
@@ -74,6 +81,29 @@ export default function PricingTable() {
     e.preventDefault();
     if (!selectedPlan) return;
     setError(null);
+
+    const normalizedFullName = fullName.trim().replace(/\s+/g, ' ');
+    const normalizedCompanyName = companyName.trim().replace(/\s+/g, ' ');
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedPhone = phone.trim();
+
+    if (normalizedFullName.length < 2) {
+      setError('Enter a valid full name.');
+      return;
+    }
+    if (normalizedCompanyName.length < 2) {
+      setError('Enter your registered company name.');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setError('Enter a valid work email address.');
+      return;
+    }
+    if (!isValidPhone(normalizedPhone)) {
+      setError('Enter a valid mobile number with 10 to 15 digits.');
+      return;
+    }
+
     setIsProcessing(true);
 
     try {
@@ -82,10 +112,10 @@ export default function PricingTable() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fullName,
-          companyName,
-          email,
-          phone,
+          fullName: normalizedFullName,
+          companyName: normalizedCompanyName,
+          email: normalizedEmail,
+          phone: normalizedPhone,
           planId: selectedPlan.id,
           planName: selectedPlan.name,
           amount: selectedPlan.amount,
@@ -94,6 +124,16 @@ export default function PricingTable() {
 
       const orderData = await orderRes.json();
       if (!orderRes.ok || !orderData.success) {
+        const duplicateDetails = orderData.error?.details;
+        if (orderRes.status === 409 && duplicateDetails?.redirectTo) {
+          const loginUrl = `${duplicateDetails.redirectTo}?email=${encodeURIComponent(duplicateDetails.loginEmail || normalizedEmail)}`;
+          setError(`${orderData.error?.message || 'This account already exists.'} Redirecting to login...`);
+          setIsProcessing(false);
+          setTimeout(() => {
+            window.location.href = loginUrl;
+          }, 1800);
+          return;
+        }
         throw new Error(orderData.error?.message || 'Failed to initialize payment order');
       }
 
@@ -115,12 +155,12 @@ export default function PricingTable() {
           description: selectedPlan.name,
           order_id: orderId,
           prefill: {
-            name: fullName,
-            email: email,
-            contact: phone,
+            name: normalizedFullName,
+            email: normalizedEmail,
+            contact: normalizedPhone,
           },
           notes: {
-            companyName,
+            companyName: normalizedCompanyName,
             planId: selectedPlan.id,
           },
           theme: { color: '#2563eb' },
@@ -534,8 +574,8 @@ export default function PricingTable() {
                         <input
                           type="email"
                           required
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value.trimStart())}
                           placeholder="name@company.com"
                           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-xs bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
                         />
@@ -546,8 +586,10 @@ export default function PricingTable() {
                           type="text"
                           required
                           value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
+                          onChange={(e) => setPhone(e.target.value.replace(/[^\d\s()+-]/g, ''))}
                           placeholder="+91 9876543210"
+                          minLength={10}
+                          maxLength={20}
                           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-xs bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
                         />
                       </div>

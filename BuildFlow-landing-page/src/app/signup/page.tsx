@@ -18,6 +18,15 @@ const COUNTRIES = [
   { name: 'Singapore', code: 'SG', phoneCode: '+65' }
 ];
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phoneDigits = (value: string) => value.replace(/\D/g, '');
+const isValidPhone = (value: string) => {
+  const digits = phoneDigits(value);
+  return digits.length >= 10 && digits.length <= 15;
+};
+const isStrongPassword = (value: string) =>
+  value.length >= 8 && /[A-Z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value);
+
 export default function SignupPage() {
   const [step, setStep] = useState<'form' | 'otp' | 'success'>('form');
 
@@ -71,24 +80,50 @@ export default function SignupPage() {
 
   const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const fullName = `${firstName} ${lastName}`.trim().replace(/\s+/g, ' ');
+    const normalizedEmail = workEmail.trim().toLowerCase();
+    const normalizedCompany = companyName.trim().replace(/\s+/g, ' ');
+    const phone = `${phoneCode} ${mobileNumber}`.trim();
+
+    if (fullName.length < 2 || firstName.trim().length < 2 || lastName.trim().length < 2) {
+      setError('Enter a valid first and last name.');
+      return;
+    }
+    if (normalizedCompany.length < 2) {
+      setError('Enter your registered company name.');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setError('Enter a valid work email address.');
+      return;
+    }
+    if (!isValidPhone(phone)) {
+      setError('Enter a valid mobile number with 10 to 15 digits.');
+      return;
+    }
+    if (!isStrongPassword(password)) {
+      setError('Password must be 8+ characters with uppercase, number, and special character.');
+      return;
+    }
     if (password !== confirmPassword) {
       setError("Passwords do not match!");
+      return;
+    }
+    if (!agreeTerms) {
+      setError('Please accept the Terms of Service and Privacy Policy.');
       return;
     }
     setError('');
     setIsSubmitting(true);
 
     try {
-      const fullName = `${firstName} ${lastName}`.trim();
-      const phone = `${phoneCode} ${mobileNumber}`.trim();
-
       const res = await fetch(`${API_BASE_URL}/public/signups`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName,
-          companyName: companyName || null,
-          email: workEmail,
+          companyName: normalizedCompany,
+          email: normalizedEmail,
           phone,
           password,
           demoDate: demoDate || undefined,
@@ -98,6 +133,16 @@ export default function SignupPage() {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
+        const duplicateDetails = data.error?.details;
+        if (res.status === 409 && duplicateDetails?.redirectTo) {
+          const loginUrl = `${duplicateDetails.redirectTo}?email=${encodeURIComponent(duplicateDetails.loginEmail || normalizedEmail)}`;
+          setError(`${data.error?.message || 'This account already exists.'} Redirecting to login...`);
+          setIsSubmitting(false);
+          setTimeout(() => {
+            window.location.href = loginUrl;
+          }, 1800);
+          return;
+        }
         throw new Error(data.error?.message || 'Failed to submit registration');
       }
 
@@ -112,8 +157,8 @@ export default function SignupPage() {
       if (typeof window !== 'undefined') {
         const userProfile = {
           fullName,
-          companyName: companyName || '',
-          email: workEmail,
+          companyName: normalizedCompany,
+          email: normalizedEmail,
           phone,
           signedInAt: new Date().toISOString(),
         };
@@ -291,7 +336,7 @@ export default function SignupPage() {
 
                   {/* Company Name */}
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Company Name (Optional)</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Registered Company Name</label>
                     <div className="relative">
                       <input
                         type="text"
@@ -299,6 +344,7 @@ export default function SignupPage() {
                         onChange={(e) => setCompanyName(e.target.value)}
                         placeholder="e.g. Apex Enterprise Builders"
                         className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                        required
                       />
                       <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                     </div>
@@ -312,7 +358,7 @@ export default function SignupPage() {
                         <input
                           type="email"
                           value={workEmail}
-                          onChange={(e) => setWorkEmail(e.target.value)}
+                          onChange={(e) => setWorkEmail(e.target.value.trimStart())}
                           placeholder="name@company.com"
                           className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
                           required
@@ -336,8 +382,10 @@ export default function SignupPage() {
                           <input
                             type="tel"
                             value={mobileNumber}
-                            onChange={(e) => setMobileNumber(e.target.value)}
+                            onChange={(e) => setMobileNumber(e.target.value.replace(/[^\d\s-]/g, ''))}
                             placeholder="98765 43210"
+                            minLength={10}
+                            maxLength={18}
                             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
                             required
                           />
@@ -359,6 +407,7 @@ export default function SignupPage() {
                           placeholder="••••••••••••"
                           className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
                           required
+                          minLength={8}
                         />
                         <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                       </div>

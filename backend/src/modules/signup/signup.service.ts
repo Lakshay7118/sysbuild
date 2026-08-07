@@ -1,7 +1,12 @@
 import { prisma } from '../../shared/database/prisma';
-import { hashPassword, AppError } from '../../shared/utils';
+import { hashPassword } from '../../shared/utils';
 import { Prisma } from '@prisma/client';
 import { DemoScheduleService } from '../demo-schedule/demo-schedule.service';
+import {
+  assertPublicRegistrationUnique,
+  normalizeRegistrationCompany,
+  normalizeRegistrationEmail,
+} from '../public-registration/registration-duplicates';
 
 const demoScheduleService = new DemoScheduleService();
 
@@ -11,13 +16,21 @@ export class SignupService {
     meta?: { ipAddress?: string; userAgent?: string }
   ) {
     const { fullName, companyName, email, phone, password, demoDate, demoTime } = data;
+    const normalizedEmail = normalizeRegistrationEmail(email);
+    const normalizedCompanyName = normalizeRegistrationCompany(companyName);
+
+    await assertPublicRegistrationUnique({
+      email: normalizedEmail,
+      phone,
+      companyName: normalizedCompanyName,
+    });
 
     // If demoDate and demoTime are provided, persist a DemoSchedule entry using reschedule rules
     if (demoDate && demoTime) {
       await demoScheduleService.createDemoSchedule({
         fullName,
-        companyName: companyName || null,
-        email,
+        companyName: normalizedCompanyName,
+        email: normalizedEmail,
         phone: phone || null,
         scheduledDate: demoDate,
         scheduledTime: demoTime,
@@ -25,41 +38,13 @@ export class SignupService {
       });
     }
 
-    const existing = await prisma.visitorSignup.findUnique({ where: { email } });
-    if (existing) {
-      const passwordHash = password ? await hashPassword(password) : existing.passwordHash;
-      const updated = await prisma.visitorSignup.update({
-        where: { email },
-        data: {
-          fullName,
-          companyName: companyName || existing.companyName,
-          phone: phone || existing.phone,
-          passwordHash,
-          ipAddress: meta?.ipAddress,
-          userAgent: meta?.userAgent,
-        },
-        select: {
-          id: true,
-          fullName: true,
-          companyName: true,
-          email: true,
-          phone: true,
-          status: true,
-          source: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-      });
-      return updated;
-    }
-
     const passwordHash = password ? await hashPassword(password) : await hashPassword('VisitorPassword@123');
 
     const signup = await prisma.visitorSignup.create({
       data: {
         fullName,
-        companyName: companyName || null,
-        email,
+        companyName: normalizedCompanyName,
+        email: normalizedEmail,
         phone: phone || null,
         passwordHash,
         status: 'REGISTERED',

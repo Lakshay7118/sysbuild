@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Building2, Lock, ShieldCheck, Mail, ArrowRight, ArrowLeft, 
-  Terminal, Globe, Sparkles, Phone, User, Check, UploadCloud, 
+import { Country, State, City } from 'country-state-city';
+import {
+  Building2, ShieldCheck, Mail, ArrowRight, ArrowLeft,
+  Terminal, Globe, Sparkles, Phone, User, Check, UploadCloud,
   Briefcase, Calendar, CheckCircle2, LayoutDashboard, Database, Clock
 } from 'lucide-react';
 
 import { API_BASE_URL, getErpRedirectUrl } from '@/config/api';
+import { COUNTRY_CALLING_CODES } from '@/config/country-calling-codes';
 
 const ERP_MODULE_OPTIONS = [
   'CRM & Leads',
@@ -29,6 +31,47 @@ const ERP_MODULE_OPTIONS = [
   'AI Copilot',
 ];
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phoneDigits = (value: string) => value.replace(/\D/g, '');
+const isValidPhone = (value: string) => {
+  const digits = phoneDigits(value);
+  return digits.length >= 10 && digits.length <= 15;
+};
+const hasInvalidInviteEmail = (value: string) =>
+  value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .some((item) => !EMAIL_PATTERN.test(item));
+const getFullPhone = (phoneCode: string, mobileNumber: string) => `${phoneCode} ${mobileNumber}`.trim();
+const OTHER_STATE_CODE = '__OTHER_STATE__';
+const OTHER_CITY_VALUE = '__OTHER_CITY__';
+
+const getTimeZoneOffset = (timeZone: string) => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      timeZoneName: 'shortOffset',
+      hour: '2-digit',
+    }).formatToParts(new Date());
+    return parts.find((part) => part.type === 'timeZoneName')?.value || 'GMT';
+  } catch {
+    return 'GMT';
+  }
+};
+
+const getTimeZoneOptions = () => {
+  const supportedValuesOf = (Intl as any).supportedValuesOf;
+  const zones: string[] = typeof supportedValuesOf === 'function'
+    ? supportedValuesOf.call(Intl, 'timeZone')
+    : ['Asia/Kolkata', 'Australia/Sydney', 'America/New_York', 'Europe/London', 'Asia/Singapore'];
+
+  return zones.map((zone) => ({
+    value: zone,
+    label: `(${getTimeZoneOffset(zone)}) ${zone.replace(/_/g, ' ')}`,
+  }));
+};
+
 export default function OnboardingTrialPage() {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -47,7 +90,15 @@ export default function OnboardingTrialPage() {
             setLastName(nameParts.slice(1).join(' ') || '');
           }
           if (user.email) setWorkEmail(user.email);
-          if (user.phone) setPhone(user.phone);
+          if (user.phone) {
+            const matchedCountry = COUNTRY_CALLING_CODES.find((item) => user.phone.trim().startsWith(item.phoneCode));
+            if (matchedCountry) {
+              setPhoneCode(matchedCountry.phoneCode);
+              setMobileNumber(user.phone.replace(matchedCountry.phoneCode, '').trim());
+            } else {
+              setMobileNumber(user.phone.replace(/[^\d\s-]/g, '').trim());
+            }
+          }
           if (user.companyName) setCompanyName(user.companyName);
         } catch (e) {
           // ignore
@@ -66,21 +117,24 @@ export default function OnboardingTrialPage() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [workEmail, setWorkEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
+  const [phoneCode, setPhoneCode] = useState('+91');
+  const [mobileNumber, setMobileNumber] = useState('');
 
   // STEP 2: Company Info states
   const [companyName, setCompanyName] = useState('');
   const [industry, setIndustry] = useState('Commercial Contracting');
   const [constructionType, setConstructionType] = useState('Commercial');
   const [companySize, setCompanySize] = useState('11-50 employees');
+  const [countryCode, setCountryCode] = useState('IN');
+  const [stateCode, setStateCode] = useState('');
   const [country, setCountry] = useState('India');
   const [state, setState] = useState('');
   const [city, setCity] = useState('');
+  const [manualCity, setManualCity] = useState(false);
   const [address, setAddress] = useState('');
   const [gstNumber, setGstNumber] = useState('');
   const [website, setWebsite] = useState('');
-  const [timezone, setTimezone] = useState('(GMT+05:30) Mumbai, Kolkata');
+  const [timezone, setTimezone] = useState('Asia/Kolkata');
   const [currency, setCurrency] = useState('INR (₹)');
 
   // STEP 3: Business Setup states
@@ -90,6 +144,15 @@ export default function OnboardingTrialPage() {
   const [language, setLanguage] = useState('English');
   const [workingDays, setWorkingDays] = useState('6 Days (Mon-Sat)');
   const [financialYear, setFinancialYear] = useState('April - March');
+
+  const countryOptions = useMemo(() => Country.getAllCountries(), []);
+  const stateOptions = useMemo(() => State.getStatesOfCountry(countryCode), [countryCode]);
+  const cityOptions = useMemo(() => {
+    if (!countryCode) return [];
+    if (stateCode) return City.getCitiesOfState(countryCode, stateCode);
+    return City.getCitiesOfCountry(countryCode) || [];
+  }, [countryCode, stateCode]);
+  const timeZoneOptions = useMemo(() => getTimeZoneOptions(), []);
 
   const toggleDepartment = (dept: string) => {
     if (departments.includes(dept)) {
@@ -101,6 +164,45 @@ export default function OnboardingTrialPage() {
 
   const handleNextStep = (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
+
+    if (currentStep === 1) {
+      if (firstName.trim().length < 2 || lastName.trim().length < 2) {
+        setSubmitError('Enter a valid first and last name.');
+        return;
+      }
+      if (!EMAIL_PATTERN.test(workEmail.trim().toLowerCase())) {
+        setSubmitError('Enter a valid work email address.');
+        return;
+      }
+      if (!isValidPhone(getFullPhone(phoneCode, mobileNumber))) {
+        setSubmitError('Enter a valid mobile number with 10 to 15 digits.');
+        return;
+      }
+    }
+
+    if (currentStep === 2) {
+      if (companyName.trim().length < 2) {
+        setSubmitError('Enter your registered company name.');
+        return;
+      }
+      if (country.trim().length < 2 || state.trim().length < 2 || city.trim().length < 2) {
+        setSubmitError('Enter a valid country, state, and city.');
+        return;
+      }
+    }
+
+    if (currentStep === 3) {
+      if (departments.length === 0) {
+        setSubmitError('Select at least one ERP department.');
+        return;
+      }
+      if (hasInvalidInviteEmail(inviteEmails)) {
+        setSubmitError('Enter valid comma separated invite email addresses.');
+        return;
+      }
+    }
+
     if (currentStep < 4) {
       setCurrentStep((currentStep + 1) as any);
     }
@@ -117,19 +219,29 @@ export default function OnboardingTrialPage() {
 
   const handleLaunchWorkspace = async () => {
     setSubmitError(null);
+    const normalizedEmail = workEmail.trim().toLowerCase();
+    const normalizedCompany = companyName.trim().replace(/\s+/g, ' ');
+    const contactPerson = `${firstName} ${lastName}`.trim().replace(/\s+/g, ' ');
+    const phone = getFullPhone(phoneCode, mobileNumber);
+
+    if (!EMAIL_PATTERN.test(normalizedEmail) || !isValidPhone(phone) || normalizedCompany.length < 2 || contactPerson.length < 2) {
+      setSubmitError('Complete all account, company, email, and mobile details before launching.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const payload = {
-        companyName: companyName || 'Apex Developers',
-        contactPerson: `${firstName} ${lastName}`.trim() || 'John Doe',
-        email: workEmail || 'trial@company.com',
-        phone: phone || null,
-        city: city || null,
-        state: state || null,
-        country: country || 'India',
-        industry: industry || 'Commercial Contracting',
-        companySize: companySize || '11-50 employees',
-        message: `Construction type: ${constructionType}, Active projects: ${activeProjects}, Financial year: ${financialYear}, Working days: ${workingDays}`,
+        companyName: normalizedCompany,
+        contactPerson,
+        email: normalizedEmail,
+        phone,
+        city: city.trim(),
+        state: state.trim(),
+        country: country.trim(),
+        industry: industry.trim(),
+        companySize: companySize.trim(),
+        message: `Construction type: ${constructionType}, Active projects: ${activeProjects}, Financial year: ${financialYear}, Working days: ${workingDays}, Timezone: ${timezone}, Currency: ${currency}`,
         interestedModules: departments,
         source: 'Landing Page Onboarding Wizard',
       };
@@ -142,6 +254,15 @@ export default function OnboardingTrialPage() {
 
       const json = await res.json();
       if (!res.ok || json.success === false) {
+        const duplicateDetails = json.error?.details;
+        if (res.status === 409 && duplicateDetails?.redirectTo) {
+          const loginUrl = `${duplicateDetails.redirectTo}?email=${encodeURIComponent(duplicateDetails.loginEmail || normalizedEmail)}`;
+          setSubmitError(`${json.error?.message || 'This account already exists.'} Redirecting to login...`);
+          setTimeout(() => {
+            window.location.href = loginUrl;
+          }, 1800);
+          return;
+        }
         throw new Error(json.error?.message || 'Failed to persist enquiry in database');
       }
 
@@ -277,6 +398,11 @@ export default function OnboardingTrialPage() {
             {/* Step Content */}
             <AnimatePresence mode="wait">
               <form onSubmit={handleNextStep} className="space-y-5 text-left">
+                {submitError && currentStep < 4 && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
+                    {submitError}
+                  </div>
+                )}
                 
                 {/* STEP 1: Account Details */}
                 {currentStep === 1 && (
@@ -322,37 +448,42 @@ export default function OnboardingTrialPage() {
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Work Email Address</label>
                       <input
-                        type="email"
-                        value={workEmail}
-                        onChange={(e) => setWorkEmail(e.target.value)}
+                          type="email"
+                          value={workEmail}
+                          onChange={(e) => setWorkEmail(e.target.value.trimStart())}
                         placeholder="name@company.com"
                         className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
                         required
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Phone Number</label>
-                        <input
-                          type="tel"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+91 98765 43210"
-                          className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
-                          required
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Password</label>
-                        <input
-                          type="password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="••••••••••••"
-                          className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
-                          required
-                        />
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Phone Number</label>
+                      <div className="flex gap-2">
+                        <select
+                          value={phoneCode}
+                          onChange={(e) => setPhoneCode(e.target.value)}
+                          className="w-[132px] shrink-0 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none font-mono focus:bg-white focus:border-blue-500"
+                        >
+                          {COUNTRY_CALLING_CODES.map((countryOption) => (
+                            <option key={countryOption.code} value={countryOption.phoneCode}>
+                              {countryOption.name} ({countryOption.phoneCode})
+                            </option>
+                          ))}
+                        </select>
+                        <div className="relative flex-1">
+                          <input
+                            type="tel"
+                            value={mobileNumber}
+                            onChange={(e) => setMobileNumber(e.target.value.replace(/[^\d\s-]/g, ''))}
+                            placeholder="98765 43210"
+                            minLength={10}
+                            maxLength={18}
+                            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                            required
+                          />
+                          <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                        </div>
                       </div>
                     </div>
                   </motion.div>
@@ -426,35 +557,123 @@ export default function OnboardingTrialPage() {
                     <div className="grid grid-cols-3 gap-4">
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Country</label>
-                        <input
-                          type="text"
-                          value={country}
-                          onChange={(e) => setCountry(e.target.value)}
-                          className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                        <select
+                          value={countryCode}
+                          onChange={(e) => {
+                            const nextCountryCode = e.target.value;
+                            const selectedCountry = countryOptions.find((item) => item.isoCode === nextCountryCode);
+                            const selectedCallingCode = COUNTRY_CALLING_CODES.find((item) => item.code === nextCountryCode);
+                            setCountryCode(nextCountryCode);
+                            setCountry(selectedCountry?.name || '');
+                            if (selectedCallingCode) setPhoneCode(selectedCallingCode.phoneCode);
+                            setStateCode('');
+                            setState('');
+                            setCity('');
+                            setManualCity(false);
+                          }}
+                          className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:bg-white focus:border-blue-500 transition-all font-mono"
                           required
-                        />
+                        >
+                          {countryOptions.map((countryOption) => (
+                            <option key={countryOption.isoCode} value={countryOption.isoCode}>
+                              {countryOption.name}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">State / Region</label>
-                        <input
-                          type="text"
-                          value={state}
-                          onChange={(e) => setState(e.target.value)}
-                          placeholder="NSW"
-                          className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
-                          required
-                        />
+                        {stateOptions.length > 0 ? (
+                          <select
+                            value={stateCode}
+                            onChange={(e) => {
+                              const nextStateCode = e.target.value;
+                              if (nextStateCode === OTHER_STATE_CODE) {
+                                setStateCode(OTHER_STATE_CODE);
+                                setState('');
+                                setCity('');
+                                setManualCity(false);
+                                return;
+                              }
+                              const selectedState = stateOptions.find((item) => item.isoCode === nextStateCode);
+                              setStateCode(nextStateCode);
+                              setState(selectedState?.name || '');
+                              setCity('');
+                              setManualCity(false);
+                            }}
+                            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:bg-white focus:border-blue-500 transition-all font-mono"
+                            required
+                          >
+                            <option value="">Select state</option>
+                            {stateOptions.map((stateOption) => (
+                              <option key={stateOption.isoCode} value={stateOption.isoCode}>
+                                {stateOption.name}
+                              </option>
+                            ))}
+                            <option value={OTHER_STATE_CODE}>Other / Not listed</option>
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={state}
+                            onChange={(e) => setState(e.target.value)}
+                            placeholder="State / Region"
+                            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                            required
+                          />
+                        )}
+                        {stateCode === OTHER_STATE_CODE && (
+                          <input
+                            type="text"
+                            value={state}
+                            onChange={(e) => setState(e.target.value)}
+                            placeholder="Enter state / region"
+                            className="w-full mt-2 px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                            required
+                          />
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">City</label>
-                        <input
-                          type="text"
-                          value={city}
-                          onChange={(e) => setCity(e.target.value)}
-                          placeholder="Sydney"
-                          className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
-                          required
-                        />
+                        {cityOptions.length > 0 && !manualCity ? (
+                          <select
+                            value={city}
+                            onChange={(e) => {
+                              const selectedCityName = e.target.value;
+                              if (selectedCityName === OTHER_CITY_VALUE) {
+                                setManualCity(true);
+                                setCity('');
+                                return;
+                              }
+                              const selectedCity = cityOptions.find((item) => item.name === selectedCityName);
+                              setCity(selectedCityName);
+                              if (selectedCity?.stateCode && !stateCode) {
+                                const selectedState = stateOptions.find((item) => item.isoCode === selectedCity.stateCode);
+                                setStateCode(selectedCity.stateCode);
+                                setState(selectedState?.name || selectedCity.stateCode);
+                              }
+                            }}
+                            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:bg-white focus:border-blue-500 transition-all font-mono"
+                            required
+                          >
+                            <option value="">Select city</option>
+                            {cityOptions.map((cityOption) => (
+                              <option key={`${cityOption.name}-${cityOption.latitude}-${cityOption.longitude}`} value={cityOption.name}>
+                                {cityOption.name}
+                              </option>
+                            ))}
+                            <option value={OTHER_CITY_VALUE}>Other / Not listed</option>
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={city}
+                            onChange={(e) => setCity(e.target.value)}
+                            placeholder="City"
+                            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 text-xs outline-none bg-slate-50 focus:bg-white text-slate-800 transition-all font-mono"
+                            required
+                          />
+                        )}
                       </div>
                     </div>
 
@@ -490,9 +709,11 @@ export default function OnboardingTrialPage() {
                           onChange={(e) => setTimezone(e.target.value)}
                           className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:bg-white focus:border-blue-500 transition-all font-mono"
                         >
-                          <option>(GMT+05:30) Mumbai, New Delhi</option>
-                          <option>(GMT+10:00) Sydney, Melbourne</option>
-                          <option>(GMT-05:00) New York, Boston</option>
+                          {timeZoneOptions.map((timeZoneOption) => (
+                            <option key={timeZoneOption.value} value={timeZoneOption.value}>
+                              {timeZoneOption.label}
+                            </option>
+                          ))}
                         </select>
                       </div>
                       <div className="space-y-1.5">
@@ -778,9 +999,15 @@ export default function OnboardingTrialPage() {
                   setFirstName('');
                   setLastName('');
                   setWorkEmail('');
-                  setPhone('');
-                  setCity('');
+                  setPhoneCode('+91');
+                  setMobileNumber('');
+                  setCountryCode('IN');
+                  setStateCode('');
+                  setCountry('India');
                   setState('');
+                  setCity('');
+                  setManualCity(false);
+                  setTimezone('Asia/Kolkata');
                   setSubmitError(null);
                 }}
                 className="w-full sm:w-1/2 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md shadow-blue-500/20"

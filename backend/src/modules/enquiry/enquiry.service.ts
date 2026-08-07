@@ -3,15 +3,29 @@ import { AppError } from '../../shared/utils/errors';
 import { hashPassword } from '../../shared/utils/hashing';
 import { emailQueueService } from '../../shared/queue/email.queue';
 import { normalizeModuleList } from '../../shared/utils/module-access';
+import {
+  assertPublicRegistrationUnique,
+  normalizeRegistrationCompany,
+  normalizeRegistrationEmail,
+} from '../public-registration/registration-duplicates';
 
 export class EnquiryService {
   // Public submission
   static async submitEnquiry(data: any, ipAddress?: string, userAgent?: string) {
+    const email = normalizeRegistrationEmail(data.email);
+    const companyName = normalizeRegistrationCompany(data.companyName);
+
+    await assertPublicRegistrationUnique({
+      email,
+      phone: data.phone,
+      companyName,
+    });
+
     const enquiry = await prisma.enquiry.create({
       data: {
-        companyName: data.companyName,
+        companyName,
         contactPerson: data.contactPerson,
-        email: data.email,
+        email,
         phone: data.phone || null,
         city: data.city || null,
         state: data.state || null,
@@ -155,6 +169,15 @@ export class EnquiryService {
     if (enquiry.status === 'APPROVED' || enquiry.status === 'CONVERTED') {
       throw AppError.badRequest('Enquiry has already been approved and converted');
     }
+
+    await assertPublicRegistrationUnique(
+      {
+        email: enquiry.email,
+        phone: enquiry.phone,
+        companyName: enquiry.companyName,
+      },
+      { allowEnquiryId: enquiry.id }
+    );
 
     let baseSlug = enquiry.companyName
       .toLowerCase()
