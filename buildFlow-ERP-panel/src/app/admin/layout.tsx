@@ -67,6 +67,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: 'Website Builder', href: '/admin/cms', icon: PencilRuler },
     { name: 'Enquiries (BillBook)', href: '/admin/enquiries', icon: Inbox },
     { name: 'Tenant Companies', href: '/admin/companies', icon: Building2 },
+    { name: 'Tenant Settings', href: '/admin/settings', icon: Settings2 },
     { name: 'New User Data', href: '/admin/signups', icon: UserPlus },
     { name: 'Demo Schedules', href: '/admin/demos', icon: Calendar },
   ];

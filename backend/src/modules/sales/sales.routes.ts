@@ -5,6 +5,7 @@ import {
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
+  requireEnabledModule,
   PERMISSIONS,
   validate,
   auditLog,
@@ -21,6 +22,7 @@ import {
 const router = Router();
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(requireEnabledModule('crm'));
 
 // Quotations
 router.get('/quotations', requirePermission(PERMISSIONS.SALES_READ), SalesController.getQuotations);

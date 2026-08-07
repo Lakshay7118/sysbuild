@@ -8,6 +8,7 @@ import {
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
+  requireEnabledModule,
   PERMISSIONS,
 } from '../../shared/middlewares';
 
@@ -43,6 +44,7 @@ const uploadDocumentFile = (req: Request, res: Response, next: NextFunction) => 
 };
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(requireEnabledModule('documents'));
 
 router.get('/', requirePermission(PERMISSIONS.DOCUMENTS_READ), DocumentsController.list);
 router.post('/', requirePermission(PERMISSIONS.DOCUMENTS_WRITE), uploadDocumentFile, DocumentsController.create);

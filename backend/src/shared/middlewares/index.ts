@@ -4,3 +4,4 @@ export { requirePermission, requireRole, requireSuperAdmin, PERMISSIONS, ROLE_PE
 export { validate, validateRequest } from './validate.middleware';
 export { errorHandler, notFoundHandler } from './error.middleware';
 export { auditLog } from './audit.middleware';
+export { requireEnabledModule } from './feature.middleware';

@@ -31,6 +31,7 @@ import { publicSubscriptionRouter } from './modules/subscription/subscription.ro
 import { publicWebsiteRouter, adminWebsiteRouter } from './modules/website-builder/website-builder.routes';
 import { billingRouter } from './modules/billing/billing.routes';
 import { webhookRouter } from './modules/billing/webhook.routes';
+import { settingsRoutes } from './modules/settings/settings.routes';
 
 const app = express();
 
@@ -167,8 +168,12 @@ app.use('/api/v1/webhooks', webhookRouter);
 // Super Admin Tenant Management Routes
 app.get('/api/v1/super-admin/tenants', authenticate, requireSuperAdmin, AdminController.getTenants);
 app.patch('/api/v1/super-admin/tenants', authenticate, requireSuperAdmin, AdminController.toggleTenantStatus);
+app.get('/api/v1/super-admin/tenant-settings/requests', authenticate, requireSuperAdmin, AdminController.getCompanyProfileChangeRequests);
+app.patch('/api/v1/super-admin/tenant-settings/:id/approve', authenticate, requireSuperAdmin, AdminController.approveCompanyProfileChange);
+app.patch('/api/v1/super-admin/tenant-settings/:id/reject', authenticate, requireSuperAdmin, AdminController.rejectCompanyProfileChange);
 
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/settings', settingsRoutes);
 app.use('/api/v1/crm', crmRoutes);
 app.use('/api/v1/sales', salesRoutes);
 app.use('/api/v1/projects', projectsRoutes);

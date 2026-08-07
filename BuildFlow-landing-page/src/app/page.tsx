@@ -12,6 +12,7 @@ import gsap from 'gsap';
 import LifecycleCarousel from '@/components/shared/LifecycleCarousel';
 import WorkflowShowcase from '@/components/shared/WorkflowShowcase';
 import PricingTable from '@/components/shared/PricingTable';
+import { API_BASE_URL } from '@/config/api';
 
 export default function LandingPage() {
   const [activeModuleTab, setActiveModuleTab] = useState<'boq' | 'procure' | 'site' | 'finance' | 'workforce'>('boq');
@@ -67,9 +68,13 @@ export default function LandingPage() {
 
   useEffect(() => {
     async function loadPublishedCms() {
+      if (typeof window !== 'undefined') {
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('cms_draft_mode') === 'true') return;
+      }
+
       try {
-        const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
-        const res = await fetch(`${BACKEND_URL}/api/v1/public/website-pages/home/content`);
+        const res = await fetch(`${API_BASE_URL}/public/website-pages/home/content`, { cache: 'no-store' });
         const json = await res.json();
         if (json.success && json.data) {
           setCmsData(json.data);
@@ -249,6 +254,10 @@ export default function LandingPage() {
 
   const heroTextRef = useRef<HTMLHeadingElement>(null);
   const heroSubtextRef = useRef<HTMLParagraphElement>(null);
+  const heroHeadlineText = heroSection?.headline || "Build Smarter. Deliver Faster.";
+  const heroHeadlineColorStart = heroSection?.headlineColorStart || "#111827";
+  const heroHeadlineColorEnd = heroSection?.headlineColorEnd || "#2563eb";
+  const heroHeadlineSizeVw = Math.max(1.6, Math.min(4.2, 122 / Math.max(heroHeadlineText.length, 24)));
 
   // GSAP Animation on Mount
   useEffect(() => {
@@ -392,10 +401,9 @@ export default function LandingPage() {
           muted
           loop
           playsInline
+          src={heroSection?.videoUrl || "/homepage1.mp4"}
           className="absolute inset-0 w-full h-full object-cover"
-      >
-          <source src="/homepage1.mp4" type="video/mp4" />
-        </video>
+        />
           <div className="absolute inset-0 bg-gradient-to-b from-white/95 via-slate-50/80 to-slate-50" />
         </div>
 
@@ -415,13 +423,16 @@ export default function LandingPage() {
           {/* Headline */}
           <h1 
             ref={heroTextRef}
-            className="mx-auto max-w-5xl text-4xl font-black leading-[1.1] tracking-tight text-slate-900 transition-colors sm:text-6xl lg:text-7xl"
+            style={{
+              fontSize: `clamp(1rem, ${heroHeadlineSizeVw}vw, 4rem)`,
+              backgroundImage: `linear-gradient(90deg, ${heroHeadlineColorStart}, ${heroHeadlineColorEnd})`,
+              WebkitBackgroundClip: 'text',
+              backgroundClip: 'text',
+              color: 'transparent',
+            }}
+            className="mx-auto max-w-full overflow-hidden whitespace-nowrap px-1 font-black leading-[1.08] tracking-normal transition-colors"
           >
-            {heroSection?.headline ? (
-              <span>{heroSection.headline}</span>
-            ) : (
-              <>Build Smarter. <span className="text-blue-600">Deliver Faster.</span></>
-            )}
+            {heroHeadlineText}
           </h1>
 
           {/* Subtitle */}
@@ -462,7 +473,7 @@ export default function LandingPage() {
                 <span className="h-3 w-3 rounded-full bg-emerald-500" />
               </div>
               <div className="min-w-0 max-w-[68%] truncate rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[9px] text-slate-450 sm:px-10 sm:text-[10px]">
-                app.buildflow.erp/dashboard/sydney-harbour-tower
+                {heroSection?.dashboardAppUrl || "app.buildflow.erp/dashboard/sydney-harbour-tower"}
               </div>
               <div className="w-3 shrink-0 sm:w-10" />
             </div>
@@ -473,17 +484,17 @@ export default function LandingPage() {
               {/* Widget 1: Project Progress */}
               <div className="border border-slate-200 bg-white p-4 rounded-xl space-y-3 shadow-sm">
                 <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                  <span>Project Status</span>
-                  <span className="text-blue-600 font-bold">Active</span>
+                  <span>{heroSection?.widgetStatusLabel || "Project Status"}</span>
+                  <span className="text-blue-600 font-bold">{heroSection?.widgetStatusValue || "Active"}</span>
                 </div>
-                <h4 className="text-sm font-bold text-slate-900">Sydney Harbour Tower</h4>
+                <h4 className="text-sm font-bold text-slate-900">{heroSection?.widgetProjectName || "Sydney Harbour Tower"}</h4>
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] text-slate-500">
-                    <span>Baseline Timeline</span>
-                    <span>42% Complete</span>
+                    <span>{heroSection?.widgetTimelineLabel || "Baseline Timeline"}</span>
+                    <span>{heroSection?.widgetTimelineValue || "42% Complete"}</span>
                   </div>
                   <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-blue-600" style={{ width: '42%' }} />
+                    <div className="h-full bg-blue-600" style={{ width: heroSection?.widgetTimelineProgress || '42%' }} />
                   </div>
                 </div>
               </div>
@@ -491,17 +502,17 @@ export default function LandingPage() {
               {/* Widget 2: Budget Control */}
               <div className="border border-slate-200 bg-white p-4 rounded-xl space-y-3 shadow-sm">
                 <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                  <span>BOQ Financial Lock</span>
-                  <span className="text-emerald-605 text-emerald-600 font-bold">Secured</span>
+                  <span>{heroSection?.widgetFinanceLabel || "BOQ Financial Lock"}</span>
+                  <span className="text-emerald-605 text-emerald-600 font-bold">{heroSection?.widgetFinanceStatus || "Secured"}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <span className="text-slate-400 block text-[9px] uppercase font-bold">BOQ Baseline</span>
-                    <span className="font-bold text-slate-900">$18.5M</span>
+                    <span className="text-slate-400 block text-[9px] uppercase font-bold">{heroSection?.widgetBaselineLabel || "BOQ Baseline"}</span>
+                    <span className="font-bold text-slate-900">{heroSection?.widgetBaselineValue || "$18.5M"}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[9px] uppercase font-bold">Committed POs</span>
-                    <span className="font-bold text-blue-600">$7.82M</span>
+                    <span className="text-slate-400 block text-[9px] uppercase font-bold">{heroSection?.widgetCommittedLabel || "Committed POs"}</span>
+                    <span className="font-bold text-blue-600">{heroSection?.widgetCommittedPos || "$7.82M"}</span>
                   </div>
                 </div>
               </div>
@@ -509,14 +520,14 @@ export default function LandingPage() {
               {/* Widget 3: Live Site Weather Alert */}
               <div className="border border-slate-200 bg-white p-4 rounded-xl space-y-3 shadow-sm relative overflow-hidden">
                 <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                  <span>Site Safety Watch</span>
+                  <span>{heroSection?.widgetSafetyLabel || "Site Safety Watch"}</span>
                   <span className="text-rose-600 font-bold flex items-center gap-1 animate-pulse">
-                    <AlertTriangle className="h-3 w-3" /> Alert
+                    <AlertTriangle className="h-3 w-3" /> {heroSection?.widgetSafetyStatus || "Alert"}
                   </span>
                 </div>
                 <div className="text-xs space-y-1">
-                  <div className="font-bold text-slate-900">Rain & Wind gust 48km/h</div>
-                  <p className="text-[10px] text-slate-500">Tower Crane operations suspended temporarily as per safety protocol.</p>
+                  <div className="font-bold text-slate-900">{heroSection?.widgetSafetyTitle || "Rain & Wind gust 48km/h"}</div>
+                  <p className="text-[10px] text-slate-500">{heroSection?.widgetSafetyAlert || "Tower Crane operations suspended temporarily as per safety protocol."}</p>
                 </div>
               </div>
 
@@ -553,13 +564,32 @@ export default function LandingPage() {
               { label: "Geolocated crews active", value: "24,500+" },
               { label: "Concrete pours verified", value: "180K+" }
             ]).map((st: any, i: number) => (
-              <div key={i} className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
-                <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">{st.label}</span>
-                <h3 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 font-mono">{st.value}</h3>
+              <div key={i} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+                <span className="block break-words text-[10px] font-bold uppercase leading-snug tracking-wider text-slate-400">{st.label}</span>
+                <h3 className="mt-1 break-words font-mono text-2xl font-black leading-tight text-slate-900 sm:text-3xl">{st.value}</h3>
+                {st.description && (
+                  <p className="mt-1 break-words text-[10px] font-medium leading-snug text-slate-400">{st.description}</p>
+                )}
               </div>
             ))}
           </div>
 
+        </div>
+      </section>
+
+      <section id="section-impact-stats" onClick={() => notifySectionClick('impact-stats')} className={`border-b border-slate-200 bg-white/60 px-4 py-14 sm:px-6 lg:px-8 ${isCmsDraftMode ? 'cursor-pointer hover:outline hover:outline-2 hover:outline-blue-500' : ''}`}>
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-4 border-t border-slate-100 pt-10 text-center md:grid-cols-4">
+          {[
+            { value: impactStatsSection?.stat1Val || '0+', label: impactStatsSection?.stat1Label || 'Construction Companies' },
+            { value: impactStatsSection?.stat2Val || '0+', label: impactStatsSection?.stat2Label || 'Project Tasks Managed' },
+            { value: impactStatsSection?.stat3Val || '0+', label: impactStatsSection?.stat3Label || 'Documents Processed' },
+            { value: impactStatsSection?.stat4Val || '99.9%', label: impactStatsSection?.stat4Label || 'Platform Availability' },
+          ].map((stat, index) => (
+            <div key={index} className="min-w-0 px-2">
+              <div className="break-words font-mono text-2xl font-black leading-tight text-blue-600 sm:text-3xl">{stat.value}</div>
+              <p className="mt-2 break-words text-[10px] font-semibold leading-snug text-slate-500 sm:text-xs">{stat.label}</p>
+            </div>
+          ))}
         </div>
       </section>
 

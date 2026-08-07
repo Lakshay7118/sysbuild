@@ -5,6 +5,7 @@ import {
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
+  requireEnabledModule,
   PERMISSIONS,
   validate,
   auditLog,
@@ -24,6 +25,7 @@ import {
 const router = Router();
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(requireEnabledModule('crm'));
 
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.CRM_READ), CrmController.getDashboard);

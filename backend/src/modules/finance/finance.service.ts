@@ -1,5 +1,6 @@
 import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
+import { SettingsService } from '../settings/settings.service';
 
 export class FinanceService {
   private static async ensureProject(tenantId: string, projectId?: string | null) {
@@ -115,7 +116,10 @@ export class FinanceService {
 
     const invoiceNumber = await FinanceService.generateInvoiceNumber(tenantId);
     const amount = Number(data.amount || 0);
-    const tax = Number(data.tax || 0);
+    const { settings } = await SettingsService.getEffectiveSettings(tenantId);
+    const tax = data.tax !== undefined
+      ? Number(data.tax || 0)
+      : Number(((amount * settings.finance.defaultTaxRate) / 100).toFixed(settings.finance.decimalPrecision));
     const discount = Number(data.discount || 0);
     const totalAmount = amount + tax - discount;
 

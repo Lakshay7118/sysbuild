@@ -5,6 +5,7 @@ import {
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
+  requireEnabledModule,
   PERMISSIONS,
   validate,
   auditLog,
@@ -22,6 +23,7 @@ import {
 const router = Router();
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(requireEnabledModule('finance'));
 
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.FINANCE_READ), FinanceController.getDashboardStats);

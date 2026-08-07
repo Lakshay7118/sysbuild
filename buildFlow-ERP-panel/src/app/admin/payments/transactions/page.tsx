@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, Download, RefreshCw, ChevronLeft, ChevronRight, Receipt, AlertTriangle, Copy, Eye, CheckCircle } from 'lucide-react';
+import { Search, Download, RefreshCw, ChevronLeft, ChevronRight, Receipt, AlertTriangle, Copy, Eye, CheckCircle, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 async function fetchBilling(path: string) {
@@ -28,6 +28,93 @@ function formatCurrency(amount: number) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount);
 }
 
+function formatDateTime(value?: string) {
+  return value ? new Date(value).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+}
+
+function TransactionDrawer({ txn, onClose }: { txn: any; onClose: () => void }) {
+  const line = 'flex items-center justify-between gap-4 border-b border-border py-2 text-xs';
+  return (
+    <div className="fixed inset-0 z-50 flex">
+      <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="w-[560px] max-w-full overflow-y-auto border-l border-border bg-card shadow-2xl">
+        <div className="sticky top-0 flex items-center justify-between border-b border-border bg-card px-5 py-4">
+          <div>
+            <h2 className="text-sm font-black text-foreground">Transaction Details</h2>
+            <p className="text-[11px] text-muted-foreground">{txn.razorpayPaymentId || txn.razorpayOrderId || txn.id}</p>
+          </div>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-5 p-5">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-border bg-secondary/20 p-4">
+              <p className="text-[10px] font-bold uppercase text-muted-foreground">Amount</p>
+              <p className="mt-1 text-lg font-black text-foreground">{formatCurrency(Number(txn.amount))}</p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/20 p-4">
+              <p className="text-[10px] font-bold uppercase text-muted-foreground">Status</p>
+              <div className="mt-1"><StatusBadge status={txn.status} /></div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border bg-secondary/10 p-4">
+            {[
+              ['Company', txn.tenant?.name || '-'],
+              ['Customer', txn.customerName],
+              ['Email', txn.customerEmail],
+              ['Phone', txn.customerPhone || '-'],
+              ['Plan', txn.plan?.name || '-'],
+              ['Billing Cycle', txn.billingCycle],
+              ['Razorpay Order ID', txn.razorpayOrderId],
+              ['Razorpay Payment ID', txn.razorpayPaymentId || '-'],
+              ['Payment Method', txn.paymentMethod || '-'],
+              ['Invoice', txn.invoice?.invoiceNumber || '-'],
+              ['GST', formatCurrency(Number(txn.gstAmount || 0))],
+              ['Transaction Date', formatDateTime(txn.transactionDate)],
+            ].map(([label, value]) => (
+              <div key={label} className={line}>
+                <span className="text-muted-foreground">{label}</span>
+                <span className="text-right font-bold text-foreground">{value}</span>
+              </div>
+            ))}
+          </div>
+
+          {txn.refunds?.length > 0 && (
+            <div className="rounded-xl border border-border bg-secondary/10 p-4">
+              <p className="mb-2 text-[10px] font-bold uppercase text-muted-foreground">Refunds</p>
+              {txn.refunds.map((refund: any) => (
+                <div key={refund.id} className={line}>
+                  <span className="text-muted-foreground">{refund.refundId}</span>
+                  <span className="font-bold text-foreground">{formatCurrency(Number(refund.refundAmount))}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {txn.logs?.length > 0 && (
+            <div className="rounded-xl border border-border bg-secondary/10 p-4">
+              <p className="mb-2 text-[10px] font-bold uppercase text-muted-foreground">Payment Logs</p>
+              <div className="space-y-2">
+                {txn.logs.map((log: any) => (
+                  <div key={log.id} className="rounded-lg border border-border bg-background p-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-foreground">{log.event}</span>
+                      <span className="text-muted-foreground">{formatDateTime(log.createdAt)}</span>
+                    </div>
+                    <p className="mt-1 text-muted-foreground">{log.result}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TransactionsPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -35,6 +122,8 @@ export default function TransactionsPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectedTxn, setSelectedTxn] = useState<any | null>(null);
+  const [actionError, setActionError] = useState('');
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['transactions', page, search, status, startDate, endDate],
@@ -72,6 +161,16 @@ export default function TransactionsPage() {
     a.download = `transactions-${Date.now()}.csv`; a.click();
   }
 
+  async function handleView(txn: any) {
+    try {
+      setActionError('');
+      const response = await fetchBilling(`/transactions/${txn.id}`);
+      setSelectedTxn(response.data);
+    } catch (error: any) {
+      setActionError(error.message || 'Failed to load transaction details');
+    }
+  }
+
   return (
     <div className="space-y-6 text-left">
       <div className="flex items-start justify-between gap-4">
@@ -103,6 +202,12 @@ export default function TransactionsPage() {
         <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="px-3 py-2 text-xs border border-border rounded-lg bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
         <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="px-3 py-2 text-xs border border-border rounded-lg bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
       </div>
+
+      {actionError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs font-semibold text-red-500">
+          {actionError}
+        </div>
+      )}
 
       {/* Table */}
       <div className="overflow-hidden border border-border rounded-xl bg-card shadow-md">
@@ -158,7 +263,7 @@ export default function TransactionsPage() {
                     <td className="px-4 py-3"><StatusBadge status={txn.status} /></td>
                     <td className="px-4 py-3 text-muted-foreground">{new Date(txn.transactionDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
                     <td className="px-4 py-3">
-                      <button className="flex items-center gap-1 px-2 py-1.5 text-[10px] font-semibold rounded border border-border bg-background hover:bg-secondary transition-all">
+                      <button onClick={() => handleView(txn)} className="flex items-center gap-1 px-2 py-1.5 text-[10px] font-semibold rounded border border-border bg-background hover:bg-secondary transition-all">
                         <Eye className="h-3 w-3" /><span>View</span>
                       </button>
                     </td>
@@ -179,6 +284,7 @@ export default function TransactionsPage() {
           </div>
         )}
       </div>
+      {selectedTxn && <TransactionDrawer txn={selectedTxn} onClose={() => setSelectedTxn(null)} />}
     </div>
   );
 }

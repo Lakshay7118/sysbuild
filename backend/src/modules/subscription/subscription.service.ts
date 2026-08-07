@@ -30,10 +30,31 @@ export class SubscriptionService {
    * Create Razorpay Subscription Order & Save Pending Payment Record
    */
   async createSubscriptionOrder(data: CreateSubscriptionOrderInput) {
-    const { fullName, companyName, email, phone, planId, planName, amount } = data;
+    const { fullName, companyName, email, phone, planId, amount } = data;
+    await BillingService.ensureDefaultPlans();
+
+    const plan = await prisma.subscriptionPlan.findFirst({
+      where: {
+        status: 'ACTIVE',
+        OR: [{ id: planId }, { slug: planId }],
+      },
+    });
+
+    if (!plan) {
+      throw AppError.badRequest('Selected subscription plan is not available.');
+    }
+
+    const planAmount = Number(plan.monthlyPrice);
+    if (!Number.isFinite(planAmount) || planAmount <= 0) {
+      throw AppError.badRequest('Selected subscription plan cannot be purchased directly.');
+    }
+
+    if (Math.abs(Number(amount) - planAmount) > 0.01) {
+      throw AppError.badRequest('Plan price changed. Refresh the pricing page and try again.');
+    }
 
     // Idempotency Key generated per email & plan & timestamp window
-    const idempotencyKey = `idemp_${crypto.createHash('md5').update(`${email}_${planId}_${amount}`).digest('hex')}`;
+    const idempotencyKey = `idemp_${crypto.createHash('md5').update(`${email}_${plan.slug}_${planAmount}`).digest('hex')}`;
 
     // Check if an active pending or provisioned order exists for this idempotency key
     const existingOrder = await prisma.subscriptionPayment.findUnique({
@@ -60,12 +81,12 @@ export class SubscriptionService {
 
     // Create real Razorpay order via Razorpay API
     const razorpayOrder = await razorpay.orders.create({
-      amount: amount * 100, // Razorpay expects paise (₹1 = 100 paise)
+      amount: planAmount * 100, // Razorpay expects paise (₹1 = 100 paise)
       currency: 'INR',
       receipt: `receipt_${Date.now()}`,
       notes: {
-        planId,
-        planName,
+        planId: plan.slug,
+        planName: plan.name,
         companyName,
         email,
       },
@@ -79,9 +100,9 @@ export class SubscriptionService {
         fullName,
         companyName,
         phone: phone || null,
-        planId,
-        planName,
-        amount,
+        planId: plan.slug,
+        planName: plan.name,
+        amount: planAmount,
         currency: 'INR',
         status: 'PENDING',
         idempotencyKey,
@@ -91,15 +112,16 @@ export class SubscriptionService {
     // Also record in unified PaymentTransaction for super-admin monitoring
     await prisma.paymentTransaction.upsert({
       where: { idempotencyKey },
-      update: { razorpayOrderId, amount, status: 'PENDING' },
+      update: { razorpayOrderId, planId: plan.id, amount: planAmount, status: 'PENDING' },
       create: {
         tenantId: 'buildflow-infra',
+        planId: plan.id,
         razorpayOrderId,
         customerName: fullName,
         customerEmail: email,
         customerPhone: phone || null,
         billingCycle: 'MONTHLY',
-        amount,
+        amount: planAmount,
         currency: 'INR',
         status: 'PENDING',
         idempotencyKey,

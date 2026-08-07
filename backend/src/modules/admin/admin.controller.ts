@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { AdminService } from './admin.service';
+import { SettingsService } from '../settings/settings.service';
 import { sendSuccess, sendCreated, sendPaginated } from '../../shared/utils/response';
 import { AppError } from '../../shared/utils/errors';
 import {
@@ -215,6 +216,42 @@ export class AdminController {
       const { id, status } = req.body;
       const tenant = await AdminService.toggleTenantStatus(id || (req.params.id as string), status);
       return sendSuccess(res, tenant);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getCompanyProfileChangeRequests(_req: Request, res: Response, next: NextFunction) {
+    try {
+      return sendSuccess(res, await SettingsService.listCompanyProfileChangeRequests());
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async approveCompanyProfileChange(req: Request, res: Response, next: NextFunction) {
+    try {
+      const tenantId = req.params.id as string;
+      return sendSuccess(res, await SettingsService.approveCompanyProfileChange(tenantId, {
+        userId: req.user?.userId,
+        ipAddress: req.ip || req.socket.remoteAddress || null,
+        userAgent: req.headers['user-agent'] as string | undefined,
+        reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined,
+      }));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async rejectCompanyProfileChange(req: Request, res: Response, next: NextFunction) {
+    try {
+      const tenantId = req.params.id as string;
+      return sendSuccess(res, await SettingsService.rejectCompanyProfileChange(tenantId, {
+        userId: req.user?.userId,
+        ipAddress: req.ip || req.socket.remoteAddress || null,
+        userAgent: req.headers['user-agent'] as string | undefined,
+        reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined,
+      }));
     } catch (error) {
       next(error);
     }

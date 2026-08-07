@@ -12,6 +12,21 @@ function generateInvoiceNumber(prefix: string): string {
   return `${prefix}-${ts.slice(-6)}-${random}`;
 }
 
+function toNumber(value: any) {
+  if (value == null) return 0;
+  if (typeof value === 'number') return value;
+  if (typeof value.toNumber === 'function') return value.toNumber();
+  return Number(value) || 0;
+}
+
+function monthKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function monthLabel(date: Date) {
+  return date.toLocaleString('en-US', { month: 'short' });
+}
+
 async function logPaymentEvent(data: {
   tenantId?: string;
   event: string;
@@ -804,26 +819,52 @@ export class BillingService {
 
   static async getPendingPayments(filters: { page: number; limit: number; search?: string; status?: string }) {
     const skip = (filters.page - 1) * filters.limit;
-    const where: Prisma.PaymentTransactionWhereInput = {
-      status: { in: filters.status ? [filters.status] : ['PENDING'] },
+    const status = filters.status || 'PENDING';
+    const where: Prisma.SubscriptionPaymentWhereInput = {
+      status,
       ...(filters.search ? {
         OR: [
-          { customerEmail: { contains: filters.search, mode: 'insensitive' } },
-          { customerName: { contains: filters.search, mode: 'insensitive' } },
+          { email: { contains: filters.search, mode: 'insensitive' } },
+          { fullName: { contains: filters.search, mode: 'insensitive' } },
+          { companyName: { contains: filters.search, mode: 'insensitive' } },
           { razorpayOrderId: { contains: filters.search, mode: 'insensitive' } },
         ]
       } : {}),
     };
 
     const [data, total] = await Promise.all([
-      prisma.paymentTransaction.findMany({
+      prisma.subscriptionPayment.findMany({
         where, skip, take: filters.limit, orderBy: { createdAt: 'desc' },
-        include: { plan: { select: { name: true } }, tenant: { select: { name: true, slug: true } } },
       }),
-      prisma.paymentTransaction.count({ where }),
+      prisma.subscriptionPayment.count({ where }),
     ]);
 
-    return { data, total, page: filters.page, limit: filters.limit };
+    const planSlugs = Array.from(new Set(data.map((payment) => payment.planId).filter(Boolean)));
+    const plans = await prisma.subscriptionPlan.findMany({
+      where: { slug: { in: planSlugs } },
+      select: { slug: true, name: true },
+    });
+    const planBySlug = new Map(plans.map((plan) => [plan.slug, plan]));
+
+    return {
+      data: data.map((payment) => ({
+        id: payment.id,
+        razorpayOrderId: payment.razorpayOrderId,
+        customerName: payment.fullName,
+        customerEmail: payment.email,
+        customerPhone: payment.phone,
+        billingCycle: 'MONTHLY',
+        amount: payment.amount,
+        currency: payment.currency,
+        status: payment.status,
+        createdAt: payment.createdAt,
+        plan: planBySlug.get(payment.planId) || { name: payment.planName },
+        tenant: { name: payment.companyName, slug: payment.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-') },
+      })),
+      total,
+      page: filters.page,
+      limit: filters.limit,
+    };
   }
 
   // ── Dashboard Stats ────────────────────────────────────────────────────────
@@ -831,17 +872,35 @@ export class BillingService {
   static async getDashboardStats() {
     const now = new Date();
     const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const trendStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
 
     const [
+      tenantCounts,
       activeSubscriptions,
+      activeSubscriptionRows,
       trialCompanies,
       expiredTrials,
       totalRevenue,
       monthlyRevenue,
       failedPayments,
       pendingPayments,
+      pendingActivations,
+      paidInvoices,
+      successfulPayments,
+      subscriptionPaymentsTotal,
+      subscriptionPaymentsProvisioned,
+      recentRevenueTransactions,
     ] = await Promise.all([
+      prisma.tenant.groupBy({
+        by: ['isActive'],
+        where: { deletedAt: null },
+        _count: { _all: true },
+      }),
       prisma.tenantSubscription.count({ where: { status: 'ACTIVE' } }),
+      prisma.tenantSubscription.findMany({
+        where: { status: 'ACTIVE', tenant: { deletedAt: null } },
+        include: { plan: { select: { id: true, name: true, slug: true, monthlyPrice: true, yearlyPrice: true } } },
+      }),
       prisma.tenant.count({
         where: {
           trialConverted: false,
@@ -864,17 +923,76 @@ export class BillingService {
       prisma.paymentTransaction.aggregate({ where: { status: 'SUCCESS' }, _sum: { amount: true } }),
       prisma.paymentTransaction.aggregate({ where: { status: 'SUCCESS', transactionDate: { gte: firstOfMonth } }, _sum: { amount: true } }),
       prisma.failedPayment.count({ where: { status: 'FAILED' } }),
-      prisma.paymentTransaction.count({ where: { status: 'PENDING' } }),
+      prisma.subscriptionPayment.count({ where: { status: 'PENDING' } }),
+      prisma.subscriptionPayment.count({ where: { status: 'PENDING' } }),
+      prisma.subscriptionInvoice.count({ where: { status: 'PAID' } }),
+      prisma.paymentTransaction.count({ where: { status: 'SUCCESS' } }),
+      prisma.subscriptionPayment.count(),
+      prisma.subscriptionPayment.count({ where: { status: 'PROVISIONED' } }),
+      prisma.paymentTransaction.findMany({
+        where: { status: 'SUCCESS', transactionDate: { gte: trendStart } },
+        select: { amount: true, transactionDate: true },
+        orderBy: { transactionDate: 'asc' },
+      }),
     ]);
+
+    const activeCompanies = tenantCounts.find((item) => item.isActive)?._count._all ?? 0;
+    const suspendedCompanies = tenantCounts.find((item) => !item.isActive)?._count._all ?? 0;
+    const totalCompanies = activeCompanies + suspendedCompanies;
+
+    const mrr = activeSubscriptionRows.reduce((sum, subscription) => {
+      const monthlyPrice = toNumber(subscription.plan.monthlyPrice);
+      const yearlyPrice = toNumber(subscription.plan.yearlyPrice);
+      const normalized = subscription.billingCycle === 'YEARLY' ? yearlyPrice / 12 : monthlyPrice;
+      return sum + normalized;
+    }, 0);
+
+    const distributionMap = new Map<string, { name: string; slug: string; value: number }>();
+    for (const subscription of activeSubscriptionRows) {
+      const key = subscription.plan.slug || subscription.plan.id;
+      const existing = distributionMap.get(key) || { name: subscription.plan.name, slug: subscription.plan.slug, value: 0 };
+      existing.value += 1;
+      distributionMap.set(key, existing);
+    }
+
+    const revenueByMonth = new Map<string, number>();
+    for (let i = 5; i >= 0; i--) {
+      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      revenueByMonth.set(monthKey(date), 0);
+    }
+    for (const txn of recentRevenueTransactions) {
+      const key = monthKey(txn.transactionDate);
+      revenueByMonth.set(key, (revenueByMonth.get(key) || 0) + toNumber(txn.amount));
+    }
+    const revenueTrends = Array.from(revenueByMonth.entries()).map(([key, revenue]) => {
+      const [year, month] = key.split('-').map(Number);
+      return {
+        month: monthLabel(new Date(year, month - 1, 1)),
+        revenue,
+      };
+    });
 
     return {
       activeSubscriptions,
+      activeCompanies,
+      suspendedCompanies,
+      totalCompanies,
       trialCompanies,
       expiredTrials,
-      totalRevenue: totalRevenue._sum.amount ?? 0,
-      monthlyRevenue: monthlyRevenue._sum.amount ?? 0,
+      totalRevenue: toNumber(totalRevenue._sum.amount),
+      monthlyRevenue: toNumber(monthlyRevenue._sum.amount),
+      mrr,
+      arr: mrr * 12,
       failedPayments,
       pendingPayments,
+      pendingActivations,
+      paidInvoices,
+      successfulPayments,
+      subscriptionPaymentsTotal,
+      subscriptionPaymentsProvisioned,
+      checkoutConversionRate: subscriptionPaymentsTotal > 0 ? Math.round((subscriptionPaymentsProvisioned / subscriptionPaymentsTotal) * 100) : 0,
+      revenueTrends,
+      subscriptionDistribution: Array.from(distributionMap.values()),
     };
   }
 }

@@ -5,6 +5,7 @@ import {
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
+  requireEnabledModule,
   PERMISSIONS,
   validate,
   auditLog,
@@ -29,6 +30,7 @@ import {
 const router = Router();
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(requireEnabledModule('procurement'));
 
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.PROCUREMENT_READ), ProcurementController.getDashboardStats);

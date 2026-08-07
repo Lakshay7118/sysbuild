@@ -83,3 +83,29 @@ export async function uploadDocumentToCloudinary(file: Express.Multer.File, tena
     stream.end(file.buffer);
   });
 }
+
+export async function uploadCmsVideoToCloudinary(file: Express.Multer.File): Promise<UploadApiResponse> {
+  configureCloudinary();
+
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: `${env.CLOUDINARY_FOLDER}/website-builder/videos`,
+        public_id: `${Date.now()}-${sanitizeFileName(file.originalname)}`,
+        resource_type: 'video',
+        use_filename: true,
+        unique_filename: true,
+      },
+      (error, result) => {
+        if (error || !result) {
+          reject(AppError.badRequest(error?.message || 'Failed to upload video to Cloudinary'));
+          return;
+        }
+
+        resolve(result);
+      }
+    );
+
+    stream.end(file.buffer);
+  });
+}

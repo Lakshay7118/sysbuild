@@ -47,7 +47,8 @@ import {
   FileText,
   Calendar,
   Clock,
-  ExternalLink
+  ExternalLink,
+  UploadCloud
 } from 'lucide-react';
 
 interface Section {
@@ -95,11 +96,19 @@ export default function VisualWebsiteBuilderPage() {
   const [validationReport, setValidationReport] = useState<ValidationReport | null>(null);
   const [showValidationModal, setShowValidationModal] = useState(false);
   const [publishSuccessMsg, setPublishSuccessMsg] = useState<string | null>(null);
+  const [sectionJsonDraft, setSectionJsonDraft] = useState('{}');
+  const [sectionJsonError, setSectionJsonError] = useState<string | null>(null);
+  const [heroVideoMessage, setHeroVideoMessage] = useState<string | null>(null);
+  const [heroVideoError, setHeroVideoError] = useState<string | null>(null);
+  const [isUploadingHeroVideo, setIsUploadingHeroVideo] = useState(false);
 
   // Live Iframe Reference for Canvas Mode
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const heroVideoInputRef = useRef<HTMLInputElement | null>(null);
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
   const [containerDimensions, setContainerDimensions] = useState<{ w: number; h: number }>({ w: 900, h: 580 });
+  const selectedSection = sections.find((s) => s.id === selectedSectionId) || sections[0];
+  const selectedSectionIsDatabaseBacked = selectedSection?.id === 'stats' || selectedSection?.id === 'impact-stats';
 
   useEffect(() => {
     const updateDimensions = () => {
@@ -116,15 +125,20 @@ export default function VisualWebsiteBuilderPage() {
   }, []);
 
   const targetWidth = deviceViewport === 'desktop' ? 1280 : deviceViewport === 'tablet' ? 768 : 375;
-  const currentContainerWidth = Math.max(300, containerDimensions.w - 16);
+  const currentContainerWidth = Math.max(300, containerDimensions.w - 32);
   const currentContainerHeight = Math.max(300, containerDimensions.h - 16);
-  const scaleFactor = deviceViewport === 'desktop'
-    ? Math.min(1, currentContainerWidth / targetWidth)
-    : 1;
+  const scaleFactor = Math.min(1, currentContainerWidth / targetWidth);
 
   useEffect(() => {
     fetchDraftPage();
   }, []);
+
+  useEffect(() => {
+    if (selectedSection) {
+      setSectionJsonDraft(JSON.stringify(selectedSection.data || {}, null, 2));
+      setSectionJsonError(null);
+    }
+  }, [selectedSectionId, selectedSection?.id]);
 
   // Listen to postMessages from live iframe canvas
   useEffect(() => {
@@ -172,11 +186,143 @@ export default function VisualWebsiteBuilderPage() {
 
   const autoSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const handleUpdateSectionData = (sectionId: string, updatedData: any) => {
+    if (sectionId === selectedSectionId) {
+      const nextSelectedData = { ...(selectedSection?.data || {}), ...updatedData };
+      setSectionJsonDraft(JSON.stringify(nextSelectedData, null, 2));
+      setSectionJsonError(null);
+    }
+
     setSections((prev) => {
       const next = prev.map((sec) => (sec.id === sectionId ? { ...sec, data: { ...sec.data, ...updatedData } } : sec));
       triggerAutoSave(next);
       return next;
     });
+  };
+
+  const handleReplaceSectionData = (sectionId: string, nextData: Record<string, any>) => {
+    setSections((prev) => {
+      const next = prev.map((sec) => (sec.id === sectionId ? { ...sec, data: nextData } : sec));
+      triggerAutoSave(next);
+      return next;
+    });
+  };
+
+  const handleApplySectionJson = () => {
+    if (!selectedSection) return;
+    if (selectedSectionIsDatabaseBacked) {
+      setSectionJsonError('This section is database-backed. Metric values refresh from ERP records and cannot be manually overwritten.');
+      return;
+    }
+
+    try {
+      const parsed = JSON.parse(sectionJsonDraft);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setSectionJsonError('Section data must be a JSON object.');
+        return;
+      }
+
+      setSectionJsonError(null);
+      handleReplaceSectionData(selectedSection.id, parsed);
+    } catch (error: any) {
+      setSectionJsonError(error?.message || 'Invalid JSON.');
+    }
+  };
+
+  const validateHeroVideoFile = (file: File) => {
+    const allowedTypes = ['video/mp4', 'video/webm', 'video/quicktime'];
+    const maxSizeMb = 100;
+
+    if (!allowedTypes.includes(file.type)) {
+      return Promise.reject(new Error('Choose an MP4, WebM, or MOV video file.'));
+    }
+
+    if (file.size > maxSizeMb * 1024 * 1024) {
+      return Promise.reject(new Error(`Hero video must be ${maxSizeMb}MB or less.`));
+    }
+
+    return new Promise<{ width: number; height: number; duration: number; aspectRatio: number }>((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const video = document.createElement('video');
+
+      video.preload = 'metadata';
+      video.onloadedmetadata = () => {
+        URL.revokeObjectURL(objectUrl);
+        const width = video.videoWidth;
+        const height = video.videoHeight;
+        const duration = video.duration;
+        const aspectRatio = width / height;
+
+        if (!width || !height || !Number.isFinite(duration)) {
+          reject(new Error('Could not read video metadata. Try another file.'));
+          return;
+        }
+
+        if (duration > 60) {
+          reject(new Error('Hero background videos should be 60 seconds or shorter.'));
+          return;
+        }
+
+        if (width < 1280 || height < 540) {
+          reject(new Error('Use at least 1280px wide and 540px tall so the video fits desktop previews cleanly.'));
+          return;
+        }
+
+        if (aspectRatio < 1.3 || aspectRatio > 2.4) {
+          reject(new Error('Use a landscape video close to 16:9 so it fits the hero without awkward cropping.'));
+          return;
+        }
+
+        resolve({ width, height, duration, aspectRatio });
+      };
+
+      video.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('This video cannot be loaded for validation.'));
+      };
+
+      video.src = objectUrl;
+    });
+  };
+
+  const handleHeroVideoUpload = async (file: File | null) => {
+    if (!file) return;
+
+    setHeroVideoError(null);
+    setHeroVideoMessage('Checking video fit, duration, and format...');
+
+    try {
+      const metadata = await validateHeroVideoFile(file);
+      setHeroVideoMessage(`Validated ${metadata.width}x${metadata.height}, ${Math.round(metadata.duration)}s. Uploading to Cloudinary...`);
+      setIsUploadingHeroVideo(true);
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch('/api/admin/cms/hero-video/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json();
+
+      if (!json.success) {
+        throw new Error(json.error?.message || 'Video upload failed.');
+      }
+
+      handleUpdateSectionData('hero', {
+        videoUrl: json.data.url,
+        videoPublicId: json.data.publicId,
+        videoWidth: json.data.width || metadata.width,
+        videoHeight: json.data.height || metadata.height,
+        videoDuration: json.data.duration || metadata.duration,
+      });
+      setHeroVideoMessage('Video uploaded and applied to the draft preview. Validate, then Apply Changes to publish it live.');
+    } catch (error: any) {
+      setHeroVideoError(error?.message || 'Video upload failed.');
+      setHeroVideoMessage(null);
+    } finally {
+      setIsUploadingHeroVideo(false);
+      if (heroVideoInputRef.current) heroVideoInputRef.current.value = '';
+    }
   };
 
   const handleToggleSectionEnabled = (sectionId: string) => {
@@ -223,10 +369,10 @@ export default function VisualWebsiteBuilderPage() {
     }
   };
 
-  const handleRunValidation = async () => {
+  const validateSections = async (currentSections: Section[], showModal = true) => {
     try {
       const payload = {
-        draftData: { sections },
+        draftData: { version: 1, pageTitle, sections: currentSections },
       };
       const res = await fetch('/api/admin/cms/home/validate', {
         method: 'POST',
@@ -236,11 +382,37 @@ export default function VisualWebsiteBuilderPage() {
       const json = await res.json();
       if (json.success) {
         setValidationReport(json.data);
-        setShowValidationModal(true);
+        if (showModal) setShowValidationModal(true);
+        return json.data as ValidationReport;
       }
     } catch (e) {
       console.error('Validation failed:', e);
     }
+    return null;
+  };
+
+  const handleRunValidation = async () => {
+    await validateSections(sections, true);
+  };
+
+  const publishLive = async () => {
+    const res = await fetch('/api/admin/cms/home/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    const json = await res.json();
+
+    if (json.success) {
+      setStatus('PUBLISHED');
+      setPublishedAt(new Date().toLocaleString());
+      setShowValidationModal(false);
+      setPublishSuccessMsg('Website updated and published live to public landing page!');
+      return true;
+    }
+
+    alert(json.error?.message || 'Publishing failed');
+    return false;
   };
 
   const handlePublishLive = async () => {
@@ -248,23 +420,31 @@ export default function VisualWebsiteBuilderPage() {
     setPublishSuccessMsg(null);
 
     try {
-      const res = await fetch('/api/admin/cms/home/publish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      const json = await res.json();
-
-      if (json.success) {
-        setStatus('PUBLISHED');
-        setPublishedAt(new Date().toLocaleString());
-        setShowValidationModal(false);
-        setPublishSuccessMsg('Website updated and published live to public landing page!');
-      } else {
-        alert(json.error?.message || 'Publishing failed');
-      }
+      await saveDraftToBackend(sections, true);
+      await publishLive();
     } catch (e: any) {
       alert('Publishing error: ' + e.message);
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handleApplyChanges = async () => {
+    setIsPublishing(true);
+    setPublishSuccessMsg(null);
+
+    try {
+      await saveDraftToBackend(sections, true);
+      const report = await validateSections(sections, false);
+      if (!report) return;
+
+      if (report.summary.canPublish) {
+        await publishLive();
+      } else {
+        setShowValidationModal(true);
+      }
+    } catch (e: any) {
+      alert('Apply changes failed: ' + e.message);
     } finally {
       setIsPublishing(false);
     }
@@ -280,7 +460,14 @@ export default function VisualWebsiteBuilderPage() {
     }
   };
 
-  const selectedSection = sections.find((s) => s.id === selectedSectionId) || sections[0];
+  const syncDraftToPreview = () => {
+    if (iframeRef.current && iframeRef.current.contentWindow) {
+      iframeRef.current.contentWindow.postMessage(
+        { type: 'BUILDFLOW_CMS_DRAFT_SYNC', sections },
+        '*'
+      );
+    }
+  };
 
   if (isLoading) {
     return (
@@ -397,7 +584,7 @@ export default function VisualWebsiteBuilderPage() {
           </button>
 
           <button
-            onClick={handleRunValidation}
+            onClick={handleApplyChanges}
             disabled={isPublishing}
             className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-primary/95 text-primary-foreground rounded-xl text-xs font-bold transition-all shadow-md shadow-primary/20 cursor-pointer disabled:opacity-50"
           >
@@ -421,39 +608,25 @@ export default function VisualWebsiteBuilderPage() {
           {/* Proportional Viewport Container embedding http://localhost:3000?cms_draft_mode=true */}
           <div
             ref={canvasContainerRef}
-            className="w-full flex-1 bg-secondary/20 rounded-xl border border-border overflow-hidden relative flex items-start justify-start p-2"
+            className="w-full flex-1 bg-secondary/20 rounded-xl border border-border overflow-hidden relative flex items-start justify-center p-2"
           >
-            {deviceViewport === 'desktop' ? (
-              <div
-                style={{
-                  width: `${targetWidth}px`,
-                  height: `${currentContainerHeight / scaleFactor}px`,
-                  transform: `scale(${scaleFactor})`,
-                  transformOrigin: 'top left',
-                }}
-                className="bg-white rounded-xl shadow-md overflow-hidden relative transition-all duration-300 shrink-0"
-              >
-                <iframe
-                  ref={iframeRef}
-                  src="http://localhost:3000?cms_draft_mode=true"
-                  className="w-full h-full border-0 rounded-xl"
-                  title="Live Landing Page Canvas"
-                />
-              </div>
-            ) : (
-              <div
-                className={`h-full bg-white rounded-xl shadow-md overflow-hidden transition-all duration-300 mx-auto ${
-                  deviceViewport === 'mobile' ? 'w-[375px]' : 'w-[768px]'
-                }`}
-              >
-                <iframe
-                  ref={iframeRef}
-                  src="http://localhost:3000?cms_draft_mode=true"
-                  className="w-full h-full border-0 rounded-xl"
-                  title="Live Landing Page Canvas"
-                />
-              </div>
-            )}
+            <div
+              style={{
+                width: `${targetWidth}px`,
+                height: `${currentContainerHeight / scaleFactor}px`,
+                transform: `scale(${scaleFactor})`,
+                transformOrigin: 'top center',
+              }}
+              className="bg-white rounded-xl shadow-md overflow-hidden relative transition-all duration-300 shrink-0"
+            >
+              <iframe
+                ref={iframeRef}
+                src="http://localhost:3000?cms_draft_mode=true"
+                onLoad={syncDraftToPreview}
+                className="w-full h-full border-0 rounded-xl"
+                title="Live Landing Page Canvas"
+              />
+            </div>
           </div>
         </div>
 
@@ -508,6 +681,45 @@ export default function VisualWebsiteBuilderPage() {
                   />
                 </div>
 
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1.5">
+                    <label className="font-bold text-muted-foreground text-[10px] uppercase">Headline Tone 1</label>
+                    <div className="flex items-center gap-2 rounded-xl border border-input bg-background px-3 py-2">
+                      <input
+                        type="color"
+                        value={selectedSection.data?.headlineColorStart || '#111827'}
+                        onChange={(e) => handleUpdateSectionData('hero', { headlineColorStart: e.target.value })}
+                        className="h-6 w-8 shrink-0 cursor-pointer border-0 bg-transparent p-0"
+                        aria-label="Hero headline first color"
+                      />
+                      <input
+                        type="text"
+                        value={selectedSection.data?.headlineColorStart || '#111827'}
+                        onChange={(e) => handleUpdateSectionData('hero', { headlineColorStart: e.target.value })}
+                        className="min-w-0 flex-1 bg-transparent text-[11px] font-bold text-foreground outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="font-bold text-muted-foreground text-[10px] uppercase">Headline Tone 2</label>
+                    <div className="flex items-center gap-2 rounded-xl border border-input bg-background px-3 py-2">
+                      <input
+                        type="color"
+                        value={selectedSection.data?.headlineColorEnd || '#2563eb'}
+                        onChange={(e) => handleUpdateSectionData('hero', { headlineColorEnd: e.target.value })}
+                        className="h-6 w-8 shrink-0 cursor-pointer border-0 bg-transparent p-0"
+                        aria-label="Hero headline second color"
+                      />
+                      <input
+                        type="text"
+                        value={selectedSection.data?.headlineColorEnd || '#2563eb'}
+                        onChange={(e) => handleUpdateSectionData('hero', { headlineColorEnd: e.target.value })}
+                        className="min-w-0 flex-1 bg-transparent text-[11px] font-bold text-foreground outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div className="space-y-1.5">
                   <label className="font-bold text-muted-foreground text-[10px] uppercase">Hero Subtitle</label>
                   <textarea
@@ -516,6 +728,52 @@ export default function VisualWebsiteBuilderPage() {
                     onChange={(e) => handleUpdateSectionData('hero', { subtext: e.target.value })}
                     className="w-full px-3 py-2 bg-background border border-input rounded-xl text-xs outline-none focus:ring-1 focus:ring-primary text-foreground"
                   />
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
+                  <label className="font-bold text-primary text-[10px] uppercase flex items-center justify-between">
+                    <span>Hero Background Video</span>
+                    <span className="text-[9px]">MP4 / WebM / MOV</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedSection.data?.videoUrl || ''}
+                    onChange={(e) => handleUpdateSectionData('hero', { videoUrl: e.target.value })}
+                    className="w-full px-3 py-2 bg-background border border-input rounded-xl text-xs outline-none focus:ring-1 focus:ring-primary text-foreground font-mono"
+                    placeholder="/homepage1.mp4 or Cloudinary video URL"
+                  />
+                  <input
+                    ref={heroVideoInputRef}
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    className="hidden"
+                    onChange={(e) => handleHeroVideoUpload(e.target.files?.[0] || null)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => heroVideoInputRef.current?.click()}
+                    disabled={isUploadingHeroVideo}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-secondary px-3 py-2 text-xs font-bold text-foreground transition-all hover:bg-secondary/80 disabled:opacity-50"
+                  >
+                    {isUploadingHeroVideo ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+                    <span>{isUploadingHeroVideo ? 'Uploading to Cloudinary...' : 'Choose Video From Folder'}</span>
+                  </button>
+                  {selectedSection.data?.videoUrl && (
+                    <video
+                      src={selectedSection.data.videoUrl}
+                      className="h-28 w-full rounded-xl border border-border bg-black object-cover"
+                      muted
+                      loop
+                      playsInline
+                      controls
+                    />
+                  )}
+                  {heroVideoMessage && (
+                    <p className="text-[11px] font-semibold text-emerald-500">{heroVideoMessage}</p>
+                  )}
+                  {heroVideoError && (
+                    <p className="text-[11px] font-semibold text-red-500">{heroVideoError}</p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -628,6 +886,68 @@ export default function VisualWebsiteBuilderPage() {
               </div>
             )}
 
+            {/* DATABASE-BACKED STATS */}
+            {selectedSection?.id === 'stats' && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-[11px] font-semibold text-emerald-600">
+                  These metric values are generated from the live ERP database in preview and on the published landing page.
+                </div>
+
+                {(selectedSection.data?.items || []).map((item: any, index: number) => (
+                  <div key={index} className="space-y-2 rounded-xl border border-border bg-secondary/20 p-3">
+                    <label className="font-bold text-muted-foreground text-[10px] uppercase">Database Metric {index + 1}</label>
+                    <input
+                      type="text"
+                      value={item.label || ''}
+                      readOnly
+                      className="w-full px-3 py-2 bg-background border border-input rounded-xl text-xs outline-none text-foreground"
+                    />
+                    <input
+                      type="text"
+                      value={item.value || ''}
+                      readOnly
+                      className="w-full px-3 py-2 bg-background border border-input rounded-xl text-xs font-black text-blue-600 outline-none"
+                    />
+                    {item.description && (
+                      <p className="text-[10px] font-semibold text-muted-foreground">{item.description}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* DATABASE-BACKED IMPACT STATS */}
+            {selectedSection?.id === 'impact-stats' && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-[11px] font-semibold text-emerald-600">
+                  Impact counters are calculated from tenants, projects, tasks, and documents in the database.
+                </div>
+
+                {[1, 2, 3, 4].map((num) => (
+                  <div key={num} className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-secondary/20 p-3">
+                    <div className="space-y-1.5">
+                      <label className="font-bold text-muted-foreground text-[10px] uppercase">Value</label>
+                      <input
+                        type="text"
+                        value={selectedSection.data?.[`stat${num}Val`] || ''}
+                        readOnly
+                        className="w-full px-3 py-2 bg-background border border-input rounded-xl text-xs font-black text-blue-600 outline-none"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="font-bold text-muted-foreground text-[10px] uppercase">Label</label>
+                      <input
+                        type="text"
+                        value={selectedSection.data?.[`stat${num}Label`] || ''}
+                        readOnly
+                        className="w-full px-3 py-2 bg-background border border-input rounded-xl text-xs outline-none text-foreground"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* PRICING */}
             {selectedSection?.id === 'pricing' && (
               <div className="space-y-4">
@@ -666,7 +986,7 @@ export default function VisualWebsiteBuilderPage() {
             )}
 
             {/* GENERIC FIELDS FOR OTHER SECTIONS */}
-            {selectedSection?.id !== 'hero' && selectedSection?.id !== 'legacy-ops' && selectedSection?.id !== 'client-logos' && selectedSection?.id !== 'pricing' && (
+            {selectedSection?.id !== 'hero' && selectedSection?.id !== 'legacy-ops' && selectedSection?.id !== 'client-logos' && selectedSection?.id !== 'stats' && selectedSection?.id !== 'impact-stats' && selectedSection?.id !== 'pricing' && (
               <div className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="font-bold text-muted-foreground text-[10px] uppercase">Section Title</label>
@@ -686,6 +1006,39 @@ export default function VisualWebsiteBuilderPage() {
                     className="w-full px-3 py-2 bg-background border border-input rounded-xl text-xs outline-none focus:ring-1 focus:ring-primary text-foreground"
                   />
                 </div>
+              </div>
+            )}
+
+            {selectedSection && (
+              <div className="space-y-3 rounded-xl border border-border bg-secondary/20 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="font-bold text-muted-foreground text-[10px] uppercase">Full Section Data JSON</label>
+                  <button
+                    type="button"
+                    onClick={handleApplySectionJson}
+                    disabled={selectedSectionIsDatabaseBacked}
+                    className="flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-[10px] font-bold text-primary-foreground transition-all hover:bg-primary/95 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Check className="h-3 w-3" />
+                    Apply JSON
+                  </button>
+                </div>
+                <textarea
+                  rows={14}
+                  value={sectionJsonDraft}
+                  onChange={(e) => {
+                    setSectionJsonDraft(e.target.value);
+                    setSectionJsonError(null);
+                  }}
+                  readOnly={selectedSectionIsDatabaseBacked}
+                  spellCheck={false}
+                  className={`w-full resize-y rounded-xl border bg-background px-3 py-2 font-mono text-[11px] leading-relaxed text-foreground outline-none focus:ring-1 read-only:opacity-70 ${
+                    sectionJsonError ? 'border-red-400 focus:ring-red-400' : 'border-input focus:ring-primary'
+                  }`}
+                />
+                {sectionJsonError && (
+                  <p className="text-[11px] font-semibold text-red-500">{sectionJsonError}</p>
+                )}
               </div>
             )}
           </div>

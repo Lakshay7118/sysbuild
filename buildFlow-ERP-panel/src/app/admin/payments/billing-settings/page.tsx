@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Settings2, Save, RefreshCw, AlertTriangle, Eye, EyeOff, Shield, Info } from 'lucide-react';
+import { BACKEND_BASE_URL } from '@/config/api';
 
 async function fetchBilling(path: string, opts?: RequestInit) {
   const res = await fetch(`/api/super-admin/billing${path}`, {
@@ -211,7 +212,7 @@ export default function BillingSettingsPage() {
             <p className="font-semibold text-foreground">Webhook Configuration</p>
             <p>Configure this URL in your Razorpay Dashboard → Webhooks:</p>
             <code className="block bg-background border border-border rounded px-2 py-1 text-primary break-all">
-              {typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.host.replace('3000', '4000')}/api/v1/webhooks/razorpay` : 'https://your-backend.com/api/v1/webhooks/razorpay'}
+              {`${BACKEND_BASE_URL.replace(/\/$/, '')}/api/v1/webhooks/razorpay`}
             </code>
           </div>
         </FormSection>

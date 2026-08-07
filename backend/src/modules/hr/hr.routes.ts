@@ -5,6 +5,7 @@ import {
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
+  requireEnabledModule,
   PERMISSIONS,
   validate,
   auditLog,
@@ -28,6 +29,7 @@ import {
 const router = Router();
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(requireEnabledModule('hr'));
 
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.HR_READ), HrController.getDashboardStats);

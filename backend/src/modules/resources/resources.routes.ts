@@ -4,6 +4,7 @@ import {
   authenticate,
   resolveTenant,
   verifyTenantMembership,
+  requireEnabledModule,
   validate,
   auditLog,
 } from '../../shared/middlewares';
@@ -24,6 +25,7 @@ import {
 const router = Router();
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(requireEnabledModule('resources'));
 
 // Asset Routes
 router.get('/assets', ResourcesController.listAssets);

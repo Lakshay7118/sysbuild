@@ -37,11 +37,23 @@ export function Topbar() {
 
   const [darkMode, setDarkMode] = useState(false);
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
+  const [aiCopilotEnabled, setAiCopilotEnabled] = useState(true);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setDarkMode(document.documentElement.classList.contains('dark'));
     }
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/settings/module-availability')
+      .then((response) => response.json())
+      .then((payload) => {
+        if (payload?.success !== false && payload?.data) {
+          setAiCopilotEnabled(payload.data['ai-copilot'] !== false);
+        }
+      })
+      .catch(() => undefined);
   }, []);
 
   const toggleDarkMode = () => {
@@ -221,14 +233,16 @@ export function Topbar() {
         </div>
 
         {/* AI Assistant Quick Launcher */}
-        <button
-          onClick={handleAiCopilotClick}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-full bg-[#0F4C81] text-white hover:bg-[#0C3B65] shadow-sm transition-all cursor-pointer"
-          title={canUseSuperAdminAiDrawer ? 'Open Super Admin AI Intelligence Copilot' : 'Open AI Copilot'}
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">AI Copilot</span>
-        </button>
+        {aiCopilotEnabled && (
+          <button
+            onClick={handleAiCopilotClick}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-full bg-[#0F4C81] text-white hover:bg-[#0C3B65] shadow-sm transition-all cursor-pointer"
+            title={canUseSuperAdminAiDrawer ? 'Open Super Admin AI Intelligence Copilot' : 'Open AI Copilot'}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">AI Copilot</span>
+          </button>
+        )}
 
 
 

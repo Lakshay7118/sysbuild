@@ -5,12 +5,14 @@ import {
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
+  requireEnabledModule,
   PERMISSIONS,
 } from '../../shared/middlewares';
 
 const router = Router();
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
+router.use(requireEnabledModule('site-operations'));
 
 // Logs
 router.get('/logs', requirePermission(PERMISSIONS.SITE_OPS_READ), SiteOperationsController.listLogs);

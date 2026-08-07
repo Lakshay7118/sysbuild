@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { WebsiteBuilderService } from './website-builder.service';
+import { uploadCmsVideoToCloudinary } from '../../shared/utils/cloudinary';
 
 const service = new WebsiteBuilderService();
 
@@ -36,6 +37,31 @@ export class WebsiteBuilderController {
       const { draftData } = req.body;
       const report = await service.validateDraftPage(draftData);
       return res.json({ success: true, data: report });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async uploadHeroVideo(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, error: { message: 'Choose a hero video file to upload.' } });
+      }
+
+      const upload = await uploadCmsVideoToCloudinary(req.file);
+      return res.json({
+        success: true,
+        data: {
+          url: upload.secure_url,
+          publicId: upload.public_id,
+          width: upload.width,
+          height: upload.height,
+          duration: upload.duration,
+          format: upload.format,
+          bytes: upload.bytes,
+        },
+        message: 'Hero video uploaded to Cloudinary successfully',
+      });
     } catch (err) {
       next(err);
     }

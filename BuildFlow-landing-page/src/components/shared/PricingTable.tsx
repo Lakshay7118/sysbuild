@@ -23,6 +23,14 @@ const DYNAMIC_COMPARISON_ROWS = [
   { key: '_supportLevel', name: 'Support Tier' },
 ];
 
+function getRazorpayFailureMessage(description?: string) {
+  const message = description || 'Unknown error';
+  if (message.toLowerCase().includes('international cards are not supported')) {
+    return `${message} Use Razorpay Indian test card 4100 2800 0000 1007, any future expiry, and any CVV.`;
+  }
+  return message;
+}
+
 export default function PricingTable() {
   const [dbPlans, setDbPlans] = useState<any[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<{ id: string; name: string; amount: number } | null>(null);
@@ -35,8 +43,7 @@ export default function PricingTable() {
   const [error, setError] = useState<string | null>(null);
 
   React.useEffect(() => {
-    const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000';
-    fetch(`${BACKEND_URL}/api/v1/public/subscriptions/plans`)
+    fetch(`${API_BASE_URL}/public/subscriptions/plans`)
       .then(res => res.json())
       .then(json => {
         if (json.success && Array.isArray(json.data) && json.data.length > 0) {
@@ -157,8 +164,9 @@ export default function PricingTable() {
 
         const rzp = new (window as any).Razorpay(options);
         rzp.on('payment.failed', (resp: any) => {
-          setError(`Payment failed: ${resp.error?.description || 'Unknown error'}. Please try again.`);
-          reject(new Error(resp.error?.description));
+          const failureMessage = getRazorpayFailureMessage(resp.error?.description);
+          setError(`Payment failed: ${failureMessage} Please try again.`);
+          reject(new Error(failureMessage));
         });
         rzp.open();
       });
@@ -568,6 +576,7 @@ export default function PricingTable() {
                     <div className="flex items-center justify-center gap-2 text-[10px] text-slate-400 font-medium">
                       <Shield className="h-3.5 w-3.5 text-emerald-600" />
                       <span>256-Bit SSL Encrypted Razorpay Checkout</span>
+                      <span className="sr-only">For Razorpay test mode Indian cards, use Razorpay documented domestic test cards such as 4100 2800 0000 1007.</span>
                     </div>
                   </div>
                 </form>

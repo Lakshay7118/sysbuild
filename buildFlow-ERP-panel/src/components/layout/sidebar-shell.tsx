@@ -61,11 +61,27 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
   const { sidebarCollapsed, toggleSidebar } = useLayoutStore();
 
   const [darkMode, setDarkMode] = useState(false);
+  const [moduleAvailability, setModuleAvailability] = useState<Record<string, boolean>>({});
 
   // Set dark mode initial state
   useEffect(() => {
     const isDark = document.documentElement.classList.contains('dark');
     setDarkMode(isDark);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/settings/module-availability')
+      .then((response) => response.json())
+      .then((payload) => {
+        if (!cancelled && payload?.success !== false && payload?.data) {
+          setModuleAvailability(payload.data);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Keep the parent module open when a submodule is loaded directly or refreshed.
@@ -272,6 +288,29 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
     }
   ];
 
+  const visibleModules = modules
+    .filter((mod) => moduleAvailability[mod.slug] !== false)
+    .map((mod) => {
+      if (mod.slug !== 'dashboard' || moduleAvailability['ai-copilot'] !== false) return mod;
+      return {
+        ...mod,
+        submodules: mod.submodules?.filter((sub) => sub.slug !== 'ai-copilot'),
+      };
+    });
+
+  useEffect(() => {
+    const pathParts = pathname.split('/').filter(Boolean);
+    const activeModule = pathParts[0] === slug ? pathParts[1] : undefined;
+    if (!activeModule || activeModule === 'settings') return;
+    if (activeModule === 'dashboard' && pathParts[2] === 'ai-copilot' && moduleAvailability['ai-copilot'] === false) {
+      router.replace(`/${slug}/settings?blocked=ai-copilot`);
+      return;
+    }
+    if (moduleAvailability[activeModule] === false) {
+      router.replace(`/${slug}/settings?blocked=${activeModule}`);
+    }
+  }, [moduleAvailability, pathname, router, slug]);
+
   return (
     <div className="flex h-screen overflow-hidden bg-background text-left">
       {/* Collapsible Sidebar Accordion - Manual Click Toggle for ERP */}
@@ -295,7 +334,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
         {/* Scrollable Navigation */}
         <nav className="flex-1 px-3 py-4 space-y-2 overflow-y-auto min-h-0">
           {/* Expanded modules lists */}
-          {modules.map((mod) => {
+          {visibleModules.map((mod) => {
             const Icon = mod.icon;
             const isOpen = expanded[mod.slug];
             const isGroupActive = pathname.startsWith(`/${slug}/${mod.slug}`);

@@ -270,6 +270,21 @@ export class AuthService {
   }
 
   static async getMe(userId: string) {
+    if (userId === 'dev-bypass-user') {
+      return {
+        id: 'dev-bypass-user',
+        email: 'dev-bypass@buildflow.local',
+        firstName: 'Demo',
+        lastName: 'Admin',
+        phone: null,
+        avatar: null,
+        isSuperAdmin: true,
+        status: 'active',
+        createdAt: new Date(),
+        memberships: [],
+      };
+    }
+
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -306,21 +321,6 @@ export class AuthService {
         },
       },
     });
-
-    if (!user && userId === 'dev-bypass-user') {
-      return {
-        id: 'dev-bypass-user',
-        email: 'dev-bypass@buildflow.local',
-        firstName: 'Demo',
-        lastName: 'Admin',
-        phone: null,
-        avatar: null,
-        isSuperAdmin: true,
-        status: 'active',
-        createdAt: new Date(),
-        memberships: [],
-      };
-    }
 
     if (!user) throw AppError.notFound('User');
     return user;

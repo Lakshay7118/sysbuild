@@ -87,6 +87,14 @@ export const PERMISSIONS = {
   ADMIN_VIEW_AUDIT: 'admin:view-audit',
   ADMIN_SETTINGS: 'admin:settings',
 
+  // Workspace Settings
+  SETTINGS_READ: 'settings:read',
+  SETTINGS_ORGANIZATION_MANAGE: 'settings:organization:manage',
+  SETTINGS_FINANCE_MANAGE: 'settings:finance:manage',
+  SETTINGS_WORKFLOWS_MANAGE: 'settings:workflows:manage',
+  SETTINGS_SECURITY_MANAGE: 'settings:security:manage',
+  SETTINGS_INTEGRATIONS_MANAGE: 'settings:integrations:manage',
+
   // Resources
   RESOURCES_READ: 'resources:read',
   RESOURCES_CREATE: 'resources:create',

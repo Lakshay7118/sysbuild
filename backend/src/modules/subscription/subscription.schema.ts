@@ -5,7 +5,7 @@ export const createSubscriptionOrderSchema = z.object({
   companyName: z.string().min(2, 'Company name is required'),
   email: z.string().email('Invalid email address'),
   phone: z.string().optional(),
-  planId: z.enum(['starter', 'professional', 'enterprise']),
+  planId: z.string().min(1, 'Plan is required'),
   planName: z.string(),
   amount: z.number().positive('Amount must be positive'), // Amount in INR
 });

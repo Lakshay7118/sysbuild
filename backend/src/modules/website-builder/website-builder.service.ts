@@ -11,6 +11,8 @@ export const DEFAULT_HOME_CMS_DATA = {
       data: {
         badgeText: "Sydney Head Office Active Database",
         headline: "Build Smarter. Deliver Faster.",
+        headlineColorStart: "#111827",
+        headlineColorEnd: "#2563eb",
         subtext: "A high-fidelity corporate ERP platform engineered for general builders and infrastructure contractors. Lock baseline BOQs, verify geofenced GPS check-ins, and approve double-signature procurement workflows.",
         primaryButtonText: "Book Live Demo",
         primaryButtonLink: "#demo",
@@ -19,10 +21,22 @@ export const DEFAULT_HOME_CMS_DATA = {
         videoUrl: "/homepage1.mp4",
         videoOverlayOpacity: 0.85,
         dashboardAppUrl: "app.buildflow.erp/dashboard/sydney-harbour-tower",
+        widgetStatusLabel: "Project Status",
+        widgetStatusValue: "Active",
         widgetProjectName: "Sydney Harbour Tower",
+        widgetTimelineLabel: "Baseline Timeline",
+        widgetTimelineValue: "42% Complete",
+        widgetTimelineProgress: "42%",
+        widgetFinanceLabel: "BOQ Financial Lock",
+        widgetFinanceStatus: "Secured",
+        widgetBaselineLabel: "BOQ Baseline",
         widgetBaselineValue: "$18.5M",
+        widgetCommittedLabel: "Committed POs",
         widgetCommittedPos: "$7.82M",
-        widgetSafetyAlert: "Rain & Wind gust 48km/h. Tower Crane operations suspended temporarily as per safety protocol."
+        widgetSafetyLabel: "Site Safety Watch",
+        widgetSafetyStatus: "Alert",
+        widgetSafetyTitle: "Rain & Wind gust 48km/h",
+        widgetSafetyAlert: "Tower Crane operations suspended temporarily as per safety protocol."
       }
     },
     {
@@ -230,7 +244,181 @@ export interface ValidationItem {
   component: string;
 }
 
+function asObject(value: unknown): Record<string, any> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {};
+}
+
+function mergeSectionData(defaultData: any, incomingData: any): any {
+  if (Array.isArray(defaultData)) {
+    return Array.isArray(incomingData) ? incomingData : defaultData;
+  }
+  if (!defaultData || typeof defaultData !== 'object') {
+    return incomingData === undefined ? defaultData : incomingData;
+  }
+
+  const incoming = asObject(incomingData);
+  return {
+    ...incoming,
+    ...Object.fromEntries(
+      Object.entries(defaultData)
+        .filter(([key]) => incoming[key] === undefined)
+        .map(([key, defaultValue]) => [key, defaultValue])
+    ),
+  };
+}
+
+function normalizePageData(pageData: any) {
+  const incomingSections = Array.isArray(pageData?.sections) ? pageData.sections : [];
+  const incomingById = new Map(incomingSections.map((section: any) => [section?.id, section]));
+
+  return {
+    version: pageData?.version || DEFAULT_HOME_CMS_DATA.version,
+    pageTitle: pageData?.pageTitle || DEFAULT_HOME_CMS_DATA.pageTitle,
+    sections: DEFAULT_HOME_CMS_DATA.sections.map((defaultSection) => {
+      const incoming = incomingById.get(defaultSection.id) as any;
+      return {
+        id: defaultSection.id,
+        name: incoming?.name || defaultSection.name,
+        enabled: typeof incoming?.enabled === 'boolean' ? incoming.enabled : defaultSection.enabled,
+        data: mergeSectionData(defaultSection.data, incoming?.data),
+      };
+    }),
+  };
+}
+
+function formatCount(value: number, suffix = '+') {
+  if (value >= 1_000_000) return `${Math.floor(value / 1_000_000)}M${suffix}`;
+  if (value >= 1_000) return `${Math.floor(value / 100) / 10}K${suffix}`;
+  return `${value}${suffix}`;
+}
+
+function formatCurrency(value: number) {
+  if (value >= 1_000_000_000) return `$${Math.floor(value / 100_000_000) / 10}B+`;
+  if (value >= 1_000_000) return `$${Math.floor(value / 100_000) / 10}M+`;
+  if (value >= 1_000) return `$${Math.floor(value / 100) / 10}K+`;
+  return `$${value}`;
+}
+
+function decimalToNumber(value: any) {
+  if (!value) return 0;
+  if (typeof value === 'number') return value;
+  if (typeof value.toNumber === 'function') return value.toNumber();
+  return Number(value) || 0;
+}
+
+function textValue(value: unknown) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function addTextLengthCheck(
+  items: ValidationItem[],
+  id: string,
+  component: string,
+  category: ValidationItem['category'],
+  label: string,
+  value: unknown,
+  maxLength: number,
+  type: 'error' | 'warning' = 'warning',
+) {
+  const text = textValue(value);
+  if (text.length > maxLength) {
+    items.push({
+      id,
+      type,
+      category,
+      message: `${label} is ${text.length} characters. Keep it under ${maxLength} characters so it stays inside the responsive landing-page layout.`,
+      component,
+    });
+  }
+}
+
 export class WebsiteBuilderService {
+  private async getLandingMetrics() {
+    try {
+      const [
+        activeTenants,
+        activeProjects,
+        projectTasks,
+        documents,
+        activeCrew,
+        procurementAggregate,
+        siteLogs,
+      ] = await Promise.all([
+        (prisma as any).tenant.count({ where: { isActive: true, deletedAt: null } }),
+        (prisma as any).project.count({ where: { deletedAt: null, status: { notIn: ['CANCELLED', 'ARCHIVED'] } } }),
+        (prisma as any).projectTask.count({}),
+        (prisma as any).document.count({ where: { deletedAt: null } }),
+        (prisma as any).attendance.count({ where: { status: 'PRESENT' } }),
+        (prisma as any).purchaseOrder.aggregate({
+          where: { deletedAt: null },
+          _sum: { totalAmount: true },
+          _count: { id: true },
+        }),
+        (prisma as any).siteLog.count({}),
+      ]);
+
+      const procurementTotal = decimalToNumber(procurementAggregate?._sum?.totalAmount);
+      const verifiedSiteActivity = siteLogs || procurementAggregate?._count?.id || 0;
+
+      return {
+        statsItems: [
+          { label: 'Active Projects Managed', value: formatCount(activeProjects), description: 'Live project records' },
+          { label: 'Total Procurement Tracked', value: formatCurrency(procurementTotal), description: 'Purchase order total' },
+          { label: 'Geolocated Crews Active', value: formatCount(activeCrew), description: 'Verified attendance records' },
+          { label: 'Site Logs Verified', value: formatCount(verifiedSiteActivity), description: 'Operational records' },
+        ],
+        impactStats: {
+          stat1Val: formatCount(activeTenants),
+          stat1Label: 'Construction Companies',
+          stat2Val: formatCount(projectTasks),
+          stat2Label: 'Project Tasks Managed',
+          stat3Val: formatCount(documents),
+          stat3Label: 'Documents Processed',
+          stat4Val: '99.9%',
+          stat4Label: 'Platform Availability',
+        },
+      };
+    } catch (err) {
+      console.warn('WebsiteBuilderService landing metrics fallback:', err);
+      return null;
+    }
+  }
+
+  private async applyDatabaseMetrics(pageData: any) {
+    const normalized = normalizePageData(pageData);
+    const metrics = await this.getLandingMetrics();
+    if (!metrics) return normalized;
+
+    return {
+      ...normalized,
+      sections: normalized.sections.map((section: any) => {
+        if (section.id === 'stats') {
+          return {
+            ...section,
+            data: {
+              ...section.data,
+              items: metrics.statsItems,
+              dataSource: 'database',
+            },
+          };
+        }
+
+        if (section.id === 'impact-stats') {
+          return {
+            ...section,
+            data: {
+              ...section.data,
+              ...metrics.impactStats,
+              dataSource: 'database',
+            },
+          };
+        }
+
+        return section;
+      }),
+    };
+  }
+
   /**
    * Get draft page configuration (or initialize default)
    */
@@ -245,20 +433,23 @@ export class WebsiteBuilderService {
           data: {
             slug,
             title: 'Home Page',
-            draftData: DEFAULT_HOME_CMS_DATA,
+            draftData: normalizePageData(DEFAULT_HOME_CMS_DATA),
             status: 'DRAFT',
           },
         });
       }
 
-      return page;
+      return {
+        ...page,
+        draftData: await this.applyDatabaseMetrics(page.draftData),
+      };
     } catch (err) {
       console.warn('WebsiteBuilderService getDraftPage fallback:', err);
       return {
         id: 'default-home',
         slug: slug || 'home',
         title: 'Home Page',
-        draftData: DEFAULT_HOME_CMS_DATA,
+        draftData: await this.applyDatabaseMetrics(DEFAULT_HOME_CMS_DATA),
         status: 'DRAFT',
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -270,6 +461,7 @@ export class WebsiteBuilderService {
    * Auto-save or manual save page draft
    */
   async saveDraftPage(slug: string = 'home', draftData: any, title?: string) {
+    const normalizedDraftData = normalizePageData(draftData);
     try {
       const existing = await (prisma as any).websitePage.findUnique({ where: { slug } });
 
@@ -278,7 +470,7 @@ export class WebsiteBuilderService {
           data: {
             slug,
             title: title || 'Home Page',
-            draftData,
+            draftData: normalizedDraftData,
             status: 'DRAFT',
           },
         });
@@ -287,7 +479,7 @@ export class WebsiteBuilderService {
       return await (prisma as any).websitePage.update({
         where: { slug },
         data: {
-          draftData,
+          draftData: normalizedDraftData,
           title: title || existing.title,
           status: 'DRAFT',
         },
@@ -298,7 +490,7 @@ export class WebsiteBuilderService {
         id: 'default-home',
         slug: slug || 'home',
         title: title || 'Home Page',
-        draftData,
+        draftData: normalizedDraftData,
         status: 'DRAFT',
         updatedAt: new Date(),
       };
@@ -310,7 +502,40 @@ export class WebsiteBuilderService {
    */
   async validateDraftPage(draftData: any) {
     const items: ValidationItem[] = [];
-    const sections = draftData?.sections || [];
+    const normalizedDraftData = normalizePageData(draftData);
+    const sections = normalizedDraftData.sections;
+    const incomingSections = Array.isArray(draftData?.sections) ? draftData.sections : [];
+    const defaultIds = DEFAULT_HOME_CMS_DATA.sections.map((section) => section.id);
+    const incomingIds = incomingSections.map((section: any) => section?.id);
+
+    if (!Array.isArray(draftData?.sections)) {
+      items.push({
+        id: 'sections-missing',
+        type: 'error',
+        category: 'Layout',
+        message: 'Draft data must include a sections array.',
+        component: 'Page Structure',
+      });
+    } else if (incomingIds.join('|') !== defaultIds.join('|')) {
+      items.push({
+        id: 'sections-order-locked',
+        type: 'error',
+        category: 'Layout',
+        message: 'Section IDs and ordering are locked. Update content only; do not add, remove, rename, or reorder sections.',
+        component: 'Page Structure',
+      });
+    }
+
+    const unknownSections = incomingSections.filter((section: any) => !defaultIds.includes(section?.id));
+    unknownSections.forEach((section: any) => {
+      items.push({
+        id: `unknown-section-${section?.id || 'blank'}`,
+        type: 'error',
+        category: 'Layout',
+        message: `Unknown section "${section?.id || 'blank'}" is not allowed.`,
+        component: 'Page Structure',
+      });
+    });
 
     sections.forEach((sec: any) => {
       if (!sec.enabled) return;
@@ -346,6 +571,12 @@ export class WebsiteBuilderService {
           });
         }
 
+        addTextLengthCheck(items, 'hero-subtext-len', 'Hero Banner', 'Typography', 'Hero subtitle', d.subtext, 220);
+        addTextLengthCheck(items, 'hero-badge-len', 'Hero Banner', 'Typography', 'Hero badge text', d.badgeText, 54);
+        addTextLengthCheck(items, 'hero-primary-button-len', 'Hero Banner', 'Button', 'Primary button text', d.primaryButtonText, 28);
+        addTextLengthCheck(items, 'hero-secondary-button-len', 'Hero Banner', 'Button', 'Secondary button text', d.secondaryButtonText, 28);
+        addTextLengthCheck(items, 'hero-widget-project-len', 'Hero Dashboard Widget', 'Typography', 'Widget project name', d.widgetProjectName, 42);
+
         if (!d.primaryButtonText || !d.primaryButtonText.trim()) {
           items.push({
             id: 'hero-btn-empty',
@@ -367,7 +598,9 @@ export class WebsiteBuilderService {
         }
 
         if (d.videoUrl) {
-          if (!d.videoUrl.endsWith('.mp4') && !d.videoUrl.endsWith('.webm') && !d.videoUrl.includes('youtube') && !d.videoUrl.includes('vimeo')) {
+          const cleanVideoUrl = String(d.videoUrl).split('?')[0].toLowerCase();
+          const isCloudinaryVideo = cleanVideoUrl.includes('res.cloudinary.com') && cleanVideoUrl.includes('/video/upload/');
+          if (!cleanVideoUrl.endsWith('.mp4') && !cleanVideoUrl.endsWith('.webm') && !cleanVideoUrl.includes('youtube') && !cleanVideoUrl.includes('vimeo') && !isCloudinaryVideo) {
             items.push({
               id: 'hero-video-format',
               type: 'warning',
@@ -414,6 +647,39 @@ export class WebsiteBuilderService {
         });
       }
 
+      if (sec.id === 'client-logos') {
+        addTextLengthCheck(items, 'client-logos-title-len', 'Client Logos', 'Typography', 'Client logo section title', sec.data?.title, 90);
+
+        const logos = Array.isArray(sec.data?.logos) ? sec.data.logos : [];
+        logos.forEach((logo: any, idx: number) => {
+          addTextLengthCheck(items, `client-logo-${idx}-name-len`, 'Client Logos', 'Typography', `Client logo #${idx + 1}`, logo?.name, 28);
+        });
+      }
+
+      if (sec.id === 'stats') {
+        const stats = Array.isArray(sec.data?.items) ? sec.data.items : [];
+        if (stats.length !== 4) {
+          items.push({
+            id: 'stats-count',
+            type: 'warning',
+            category: 'Layout',
+            message: 'The landing stats bar is designed for exactly 4 metrics. Database metrics will be injected on preview and publish.',
+            component: 'Platform Metrics',
+          });
+        }
+
+        stats.forEach((stat: any, idx: number) => {
+          addTextLengthCheck(items, `stats-${idx}-label-len`, 'Platform Metrics', 'Typography', `Metric #${idx + 1} label`, stat?.label, 34);
+          addTextLengthCheck(items, `stats-${idx}-value-len`, 'Platform Metrics', 'Typography', `Metric #${idx + 1} value`, stat?.value, 14);
+        });
+      }
+
+      if (sec.id === 'impact-stats') {
+        ['stat1Label', 'stat2Label', 'stat3Label', 'stat4Label'].forEach((key, idx) => {
+          addTextLengthCheck(items, `impact-${idx}-label-len`, 'High-Level Stats', 'Typography', `Impact stat #${idx + 1} label`, sec.data?.[key], 32);
+        });
+      }
+
       // 3. COLOR CONTRAST VALIDATION
       if (sec.data?.textColor && sec.data?.bgColor) {
         if (sec.data.textColor.toLowerCase() === sec.data.bgColor.toLowerCase()) {
@@ -448,7 +714,7 @@ export class WebsiteBuilderService {
    */
   async publishPage(slug: string = 'home') {
     const page = await this.getDraftPage(slug);
-    const draftData = page.draftData;
+    const draftData = normalizePageData(page.draftData);
 
     // Run validation checks
     const validation = await this.validateDraftPage(draftData);
@@ -459,6 +725,7 @@ export class WebsiteBuilderService {
     const updated = await (prisma as any).websitePage.update({
       where: { slug },
       data: {
+        draftData,
         publishedData: draftData,
         status: 'PUBLISHED',
         publishedAt: new Date(),
@@ -482,13 +749,13 @@ export class WebsiteBuilderService {
       });
 
       if (page && page.publishedData) {
-        return page.publishedData;
+        return await this.applyDatabaseMetrics(page.publishedData);
       }
 
-      return DEFAULT_HOME_CMS_DATA;
+      return await this.applyDatabaseMetrics(DEFAULT_HOME_CMS_DATA);
     } catch (err) {
       console.warn('WebsiteBuilderService getPublicPage fallback:', err);
-      return DEFAULT_HOME_CMS_DATA;
+      return normalizePageData(DEFAULT_HOME_CMS_DATA);
     }
   }
 }
