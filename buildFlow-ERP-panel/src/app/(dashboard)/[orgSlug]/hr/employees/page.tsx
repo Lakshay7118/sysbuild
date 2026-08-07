@@ -1,158 +1,156 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
-import { 
-  Plus, Search, Edit, Eye, X, ChevronRight, Building, User, Mail, Phone, Calendar, FileText, UserCheck, Users, Briefcase, CreditCard, Building2, MapPin
+import {
+  Search, Eye, X, Building, User, Mail, Phone, Calendar, UserCheck, Users,
+  Building2, MapPin, CreditCard, Briefcase, Loader2, AlertCircle, UserPlus, RefreshCw
 } from 'lucide-react';
-import { cn, formatCurrency } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+
+interface Department {
+  id: string;
+  name: string;
+}
+
+interface Designation {
+  title: string;
+}
 
 interface Employee {
   id: string;
-  empId: string;
+  employeeCode: string;
   name: string;
-  department: string;
-  designation: string;
   email: string;
-  phone: string;
-  joiningDate: string;
-  salary: number;
-  salaryBasis: 'monthly' | 'daily' | 'hourly';
-  status: 'Active' | 'On Leave' | 'Terminated';
-  address: string;
-  bankName: string;
-  accountNumber: string;
-  ifscCode: string;
-  upiId: string;
-  skills: string[];
-  documents: string[];
+  phone?: string | null;
+  status: string;
+  joiningDate?: string | null;
+  salary?: string | number | null;
+  salaryBasis?: string | null;
+  address?: string | null;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  bankName?: string | null;
+  accountNumber?: string | null;
+  ifscCode?: string | null;
+  upiId?: string | null;
+  advanceBalance?: string | number | null;
+  department?: Department | null;
+  designation?: Designation | null;
+  role?: { name: string } | null;
 }
 
-const DEMO_EMPLOYEES: Employee[] = [
-  { 
-    id: '1', empId: 'EMP-001', name: 'Sarah Connor', department: 'Operations', designation: 'Project Manager', 
-    email: 'sarah@buildintegrity.com.au', phone: '+61-2-9011-8572', joiningDate: '2024-03-15', salary: 12000, 
-    salaryBasis: 'monthly', status: 'Active', address: '42 Wallaby Way, Sydney NSW 2000', bankName: 'Commonwealth Bank',
-    accountNumber: '•••• •••• 8821', ifscCode: 'CBA000192', upiId: 'sarah@cba',
-    skills: ['Project Scheduling', 'Budget Audits', 'Safety Controls'], 
-    documents: ['Employment_Contract_Signed.pdf', 'NSW_Tax_Declaration.pdf'] 
-  },
-  { 
-    id: '2', empId: 'EMP-002', name: 'Dave Miller', department: 'Logistics', designation: 'Procurement Specialist', 
-    email: 'dave@buildintegrity.com.au', phone: '+61-2-9901-1029', joiningDate: '2024-06-01', salary: 9500, 
-    salaryBasis: 'monthly', status: 'Active', address: '18 George St, Sydney NSW 2000', bankName: 'ANZ Bank',
-    accountNumber: '•••• •••• 4402', ifscCode: 'ANZ000812', upiId: 'dave@anz',
-    skills: ['Vendor Sourcing', 'Material Audits', 'Contract Negotiation'], 
-    documents: ['Employment_Contract.pdf'] 
-  },
-  { 
-    id: '3', empId: 'EMP-003', name: 'Marcus Vance', department: 'Finance', designation: 'Cost Controller', 
-    email: 'marcus.v@buildflow.io', phone: '+61-499-231-400', joiningDate: '2025-01-10', salary: 10500, 
-    salaryBasis: 'monthly', status: 'Active', address: '75 Macquarie St, Sydney NSW 2000', bankName: 'Westpac',
-    accountNumber: '•••• •••• 9910', ifscCode: 'WBC000491', upiId: 'marcus@westpac',
-    skills: ['Cost Estimation', 'Budgeting', 'Financial Reporting'], 
-    documents: ['Employment_Contract.pdf', 'Tax_Filing_2025.pdf'] 
-  },
-  { 
-    id: '4', empId: 'EMP-004', name: 'Elena Rostova', department: 'Human Resources', designation: 'HR Manager', 
-    email: 'elena.r@buildflow.io', phone: '+61-477-881-229', joiningDate: '2025-02-20', salary: 11000, 
-    salaryBasis: 'monthly', status: 'On Leave', address: '12 Pitt St, Sydney NSW 2000', bankName: 'NAB',
-    accountNumber: '•••• •••• 3311', ifscCode: 'NAB000201', upiId: 'elena@nab',
-    skills: ['Talent Management', 'Compliance', 'Payroll'], 
-    documents: ['Employment_Contract.pdf'] 
-  },
-];
+function money(val: string | number | null | undefined) {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(Number(val || 0));
+}
 
-const DEPARTMENT_OPTIONS = ['All', 'Operations', 'Logistics', 'Finance', 'Human Resources', 'Engineering'];
+async function readJson(res: Response) {
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || payload?.success === false) {
+    throw new Error(payload?.error?.message ?? 'Request failed');
+  }
+  return payload?.data ?? payload;
+}
+
+function getStatusColors(status: string) {
+  switch (status?.toUpperCase()) {
+    case 'ACTIVE': return 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20';
+    case 'INACTIVE': return 'bg-slate-500/10 text-slate-500 border-slate-400/20';
+    case 'ON_LEAVE': return 'bg-amber-500/10 text-amber-600 border-amber-500/20';
+    case 'TERMINATED': return 'bg-rose-500/10 text-rose-600 border-rose-500/20';
+    default: return 'bg-muted text-muted-foreground border-border';
+  }
+}
+
+function getStatusLabel(status: string) {
+  switch (status?.toUpperCase()) {
+    case 'ACTIVE': return 'Active';
+    case 'INACTIVE': return 'Inactive';
+    case 'ON_LEAVE': return 'On Leave';
+    case 'TERMINATED': return 'Terminated';
+    default: return status ?? 'Unknown';
+  }
+}
+
+function getInitials(name: string) {
+  return name
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+}
 
 export default function EmployeesPage() {
-  const [employees, setEmployees] = useState<Employee[]>(DEMO_EMPLOYEES);
+  const params = useParams();
+  const slug = (params.orgSlug as string) || 'buildco';
+
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [deptFilter, setDeptFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
-
-  // Modals & Profile Drawer
-  const [onboardModalOpen, setOnboardModalOpen] = useState(false);
+  const [deptFilter, setDeptFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [viewEmployee, setViewEmployee] = useState<Employee | null>(null);
-  const [profileTab, setProfileTab] = useState<'overview' | 'personal' | 'employment' | 'documents'>('overview');
+  const [profileTab, setProfileTab] = useState<'overview' | 'employment' | 'banking'>('overview');
 
-  // Onboard form tabs & inputs
-  const [formTab, setFormTab] = useState<'contact' | 'job' | 'bank'>('contact');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [department, setDepartment] = useState('Operations');
-  const [designation, setDesignation] = useState('');
-  const [salaryBasis, setSalaryBasis] = useState<'monthly' | 'daily' | 'hourly'>('monthly');
-  const [salary, setSalary] = useState(8000);
-  const [address, setAddress] = useState('');
-  const [bankName, setBankName] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
-  const [ifscCode, setIfscCode] = useState('');
-  const [upiId, setUpiId] = useState('');
-
-  const resetForm = () => {
-    setName(''); setEmail(''); setPhone(''); setDepartment('Operations');
-    setDesignation(''); setSalaryBasis('monthly'); setSalary(8000);
-    setAddress(''); setBankName(''); setAccountNumber(''); setIfscCode(''); setUpiId('');
-    setFormTab('contact');
-  };
-
-  const handleCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    const newEmp: Employee = {
-      id: `emp_${Date.now()}`,
-      empId: `EMP-${String(employees.length + 1).padStart(3, '0')}`,
-      name,
-      department,
-      designation: designation || 'Staff Member',
-      email,
-      phone: phone || '+61-400-000-000',
-      joiningDate: new Date().toISOString().split('T')[0],
-      salary,
-      salaryBasis,
-      status: 'Active',
-      address: address || 'Sydney NSW 2000',
-      bankName: bankName || 'Standard Chartered',
-      accountNumber: accountNumber || '•••• •••• 1234',
-      ifscCode: ifscCode || 'SCB000100',
-      upiId: upiId || `${name.toLowerCase().replace(/\s+/g, '')}@upi`,
-      skills: ['General Ops'],
-      documents: ['Employment_Contract.pdf'],
-    };
-    setEmployees([newEmp, ...employees]);
-    setOnboardModalOpen(false);
-    resetForm();
-  };
-
-  const filteredEmployees = employees.filter(e => {
-    const matchesSearch = e.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.empId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.designation.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    const matchesDept = deptFilter === 'All' || e.department === deptFilter;
-    const matchesStatus = statusFilter === 'All' || e.status === statusFilter;
-    return matchesSearch && matchesDept && matchesStatus;
-  });
-
-  const getStatusBadge = (status: Employee['status']) => {
-    switch (status) {
-      case 'Active': return 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20';
-      case 'On Leave': return 'bg-amber-500/10 text-amber-600 border-amber-500/20';
-      case 'Terminated': return 'bg-red-500/10 text-red-600 border-red-500/20';
+  const loadData = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [empData, deptData] = await Promise.all([
+        fetch('/api/hr/employees', { cache: 'no-store' }).then(readJson),
+        fetch('/api/hr/departments', { cache: 'no-store' }).then(readJson),
+      ]);
+      setEmployees(Array.isArray(empData) ? empData : []);
+      setDepartments(Array.isArray(deptData) ? deptData : []);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load employees');
+    } finally {
+      setLoading(false);
     }
   };
 
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const filteredEmployees = useMemo(() => {
+    return employees.filter((emp) => {
+      const term = searchQuery.toLowerCase().trim();
+      const matchesSearch = !term || [
+        emp.name,
+        emp.employeeCode,
+        emp.email,
+        emp.phone ?? '',
+        emp.designation?.title ?? '',
+        emp.department?.name ?? '',
+      ].some((v) => v.toLowerCase().includes(term));
+
+      const matchesDept = deptFilter === 'ALL' || emp.department?.id === deptFilter;
+      const matchesStatus = statusFilter === 'ALL' || emp.status?.toUpperCase() === statusFilter;
+
+      return matchesSearch && matchesDept && matchesStatus;
+    });
+  }, [employees, searchQuery, deptFilter, statusFilter]);
+
   const totalCount = employees.length;
-  const activeCount = employees.filter(e => e.status === 'Active').length;
-  const leaveCount = employees.filter(e => e.status === 'On Leave').length;
-  const deptsCount = new Set(employees.map(e => e.department)).size;
+  const activeCount = employees.filter((e) => e.status?.toUpperCase() === 'ACTIVE').length;
+  const onLeaveCount = employees.filter((e) => e.status?.toUpperCase() === 'ON_LEAVE').length;
+  const deptsCount = new Set(employees.map((e) => e.department?.id).filter(Boolean)).size;
 
   const summaryCards = [
     { label: 'Total Employee Directory', value: totalCount, icon: Users, color: 'text-primary' },
     { label: 'Active Staff', value: activeCount, icon: UserCheck, color: 'text-emerald-500' },
-    { label: 'On Leave Today', value: leaveCount, icon: Calendar, color: 'text-amber-500' },
+    { label: 'On Leave', value: onLeaveCount, icon: Calendar, color: 'text-amber-500' },
     { label: 'Departments', value: deptsCount, icon: Building2, color: 'text-teal-500' },
   ];
 
@@ -160,17 +158,35 @@ export default function EmployeesPage() {
     <div className="space-y-6 text-left animate-in fade-in duration-300">
       <PageHeader
         title="Employee Directory"
-        description="Verify workforce profile structures, department roles, monthly base salaries, and contract documents."
+        description="Verify workforce profile structures, department roles, monthly base salaries, and employment details."
         actions={
-          <button
-            onClick={() => { resetForm(); setOnboardModalOpen(true); }}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add / Onboard Employee</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={loadData}
+              disabled={loading}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border border-border bg-card hover:bg-muted transition-all cursor-pointer"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+              Refresh
+            </button>
+            <Link
+              href={`/${slug}/hr/users-roles`}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] transition-all shadow-md"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>Onboard Employee</span>
+            </Link>
+          </div>
         }
       />
+
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center gap-2 p-3 rounded-xl border border-rose-500/20 bg-rose-500/10 text-rose-600 text-xs font-semibold">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          {error}
+        </div>
+      )}
 
       {/* Summary KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -178,25 +194,27 @@ export default function EmployeesPage() {
           const Icon = card.icon;
           return (
             <div key={card.label} className="p-5 rounded-xl border border-border bg-card shadow-sm flex items-center gap-4">
-              <div className={cn("h-10 w-10 rounded-lg bg-secondary/50 flex items-center justify-center", card.color)}>
+              <div className={cn('h-10 w-10 rounded-lg bg-secondary/50 flex items-center justify-center', card.color)}>
                 <Icon className="h-5 w-5" />
               </div>
               <div>
                 <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">{card.label}</span>
-                <span className="text-xl font-black text-foreground">{card.value}</span>
+                <span className="text-xl font-black text-foreground">
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : card.value}
+                </span>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Search & Toolbar */}
+      {/* Search & Filters */}
       <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-border bg-card shadow-sm flex-wrap">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Search name, ID, designation..."
+            placeholder="Search name, ID, email, designation..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
@@ -209,8 +227,9 @@ export default function EmployeesPage() {
             onChange={(e) => setDeptFilter(e.target.value)}
             className="px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-none"
           >
-            {DEPARTMENT_OPTIONS.map(d => (
-              <option key={d} value={d}>{d === 'All' ? 'All Departments' : d}</option>
+            <option value="ALL">All Departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
             ))}
           </select>
 
@@ -219,19 +238,20 @@ export default function EmployeesPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-none"
           >
-            <option value="All">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="On Leave">On Leave</option>
-            <option value="Terminated">Terminated</option>
+            <option value="ALL">All Statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="ON_LEAVE">On Leave</option>
+            <option value="INACTIVE">Inactive</option>
+            <option value="TERMINATED">Terminated</option>
           </select>
 
           <span className="text-xs font-semibold text-muted-foreground whitespace-nowrap">
-            Showing <strong>{filteredEmployees.length}</strong> employees
+            Showing <strong>{filteredEmployees.length}</strong> of <strong>{totalCount}</strong>
           </span>
         </div>
       </div>
 
-      {/* Employee Data Table */}
+      {/* Employee Table */}
       <div className="overflow-hidden border border-border rounded-xl bg-card shadow-md">
         <table className="w-full border-collapse text-left text-xs text-foreground">
           <thead>
@@ -248,10 +268,21 @@ export default function EmployeesPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {filteredEmployees.length === 0 ? (
+            {loading ? (
               <tr>
-                <td colSpan={9} className="p-8 text-center text-muted-foreground italic">
-                  No employees found for selected filters.
+                <td colSpan={9} className="p-12 text-center">
+                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                    <Loader2 className="h-6 w-6 animate-spin" />
+                    <span className="text-xs font-medium">Loading employees from database...</span>
+                  </div>
+                </td>
+              </tr>
+            ) : filteredEmployees.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="p-8 text-center text-muted-foreground italic text-xs">
+                  {employees.length === 0
+                    ? 'No employees found. Onboard your first employee from Users & Roles.'
+                    : 'No employees match the selected filters.'}
                 </td>
               </tr>
             ) : (
@@ -260,23 +291,22 @@ export default function EmployeesPage() {
                   <td className="p-4">
                     <div className="flex items-center gap-3">
                       <div className="h-8 w-8 rounded-full bg-[#0F4C81]/15 text-primary flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                        {emp.name.split(' ').map(n => n[0]).join('')}
+                        {getInitials(emp.name)}
                       </div>
                       <span className="font-extrabold text-foreground">{emp.name}</span>
                     </div>
                   </td>
-                  <td className="p-4 font-mono text-muted-foreground font-bold">{emp.empId}</td>
-                  <td className="p-4 font-medium text-foreground">{emp.department}</td>
-                  <td className="p-4 text-muted-foreground">{emp.designation}</td>
-                  <td className="p-4 text-muted-foreground">{emp.phone}</td>
-                  <td className="p-4 text-muted-foreground">{emp.joiningDate}</td>
-                  <td className="p-4 text-right font-black text-foreground">{formatCurrency(emp.salary)}</td>
+                  <td className="p-4 font-mono text-muted-foreground font-bold">{emp.employeeCode}</td>
+                  <td className="p-4 font-medium text-foreground">{emp.department?.name ?? '—'}</td>
+                  <td className="p-4 text-muted-foreground">{emp.designation?.title ?? '—'}</td>
+                  <td className="p-4 text-muted-foreground">{emp.phone ?? '—'}</td>
+                  <td className="p-4 text-muted-foreground">
+                    {emp.joiningDate ? new Date(emp.joiningDate).toLocaleDateString('en-IN') : '—'}
+                  </td>
+                  <td className="p-4 text-right font-black text-foreground">{money(emp.salary)}</td>
                   <td className="p-4">
-                    <span className={cn(
-                      "text-[9px] font-black px-2 py-0.5 rounded border uppercase",
-                      getStatusBadge(emp.status)
-                    )}>
-                      {emp.status}
+                    <span className={cn('text-[9px] font-black px-2 py-0.5 rounded border uppercase', getStatusColors(emp.status))}>
+                      {getStatusLabel(emp.status)}
                     </span>
                   </td>
                   <td className="p-4 text-right">
@@ -294,210 +324,99 @@ export default function EmployeesPage() {
         </table>
       </div>
 
-      {/* Onboard Employee Modal - Multi-Tab Form (Contact, Job & Salary, Bank) */}
-      {onboardModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-xl bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between p-5 border-b border-border bg-card shrink-0">
-              <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider flex items-center gap-2">
-                <Plus className="h-4 w-4 text-[#0F4C81]" />
-                Onboard New Staff & Employee
-              </h3>
-              <button onClick={() => setOnboardModalOpen(false)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
-            </div>
-
-            {/* Onboard Tabs */}
-            <div className="flex border-b border-border bg-secondary/20 px-5 text-xs font-bold gap-4 select-none shrink-0">
-              <button 
-                type="button"
-                onClick={() => setFormTab('contact')}
-                className={cn("py-3 border-b-2 transition-all flex items-center gap-1.5 cursor-pointer", formTab === 'contact' ? 'border-[#0F4C81] text-primary' : 'border-transparent text-muted-foreground')}
-              >
-                <User className="h-3.5 w-3.5" /> 1. Contact & Login
-              </button>
-              <button 
-                type="button"
-                onClick={() => setFormTab('job')}
-                className={cn("py-3 border-b-2 transition-all flex items-center gap-1.5 cursor-pointer", formTab === 'job' ? 'border-[#0F4C81] text-primary' : 'border-transparent text-muted-foreground')}
-              >
-                <Briefcase className="h-3.5 w-3.5" /> 2. Job & Salary
-              </button>
-              <button 
-                type="button"
-                onClick={() => setFormTab('bank')}
-                className={cn("py-3 border-b-2 transition-all flex items-center gap-1.5 cursor-pointer", formTab === 'bank' ? 'border-[#0F4C81] text-primary' : 'border-transparent text-muted-foreground')}
-              >
-                <CreditCard className="h-3.5 w-3.5" /> 3. Bank Details
-              </button>
-            </div>
-
-            <form onSubmit={handleCreate} className="p-5 space-y-4 text-left overflow-y-auto flex-1">
-              {formTab === 'contact' && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Full Name</label>
-                      <input type="text" value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Sarah Connor" className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Mobile Phone</label>
-                      <input type="text" value={phone} onChange={e => setPhone(e.target.value)} required placeholder="+61-400-000-000" className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">Work Email</label>
-                    <input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="sarah@buildflow.io" className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                  </div>
-                </div>
-              )}
-
-              {formTab === 'job' && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Department</label>
-                      <select value={department} onChange={e => setDepartment(e.target.value)} className="w-full px-2 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none">
-                        <option value="Operations">Operations</option>
-                        <option value="Logistics">Logistics</option>
-                        <option value="Finance">Finance</option>
-                        <option value="Human Resources">Human Resources</option>
-                        <option value="Engineering">Engineering</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Designation</label>
-                      <input type="text" value={designation} onChange={e => setDesignation(e.target.value)} required placeholder="e.g. Project Manager" className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Salary Basis</label>
-                      <select value={salaryBasis} onChange={e => setSalaryBasis(e.target.value as any)} className="w-full px-2 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none">
-                        <option value="monthly">Monthly</option>
-                        <option value="daily">Daily</option>
-                        <option value="hourly">Hourly</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Salary Amount ($)</label>
-                      <input type="number" value={salary} onChange={e => setSalary(Number(e.target.value))} required className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase">Residential House Address</label>
-                    <textarea value={address} onChange={e => setAddress(e.target.value)} rows={2} placeholder="Street address, City, State..." className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none resize-none" />
-                  </div>
-                </div>
-              )}
-
-              {formTab === 'bank' && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Bank Name</label>
-                      <input type="text" value={bankName} onChange={e => setBankName(e.target.value)} placeholder="e.g. Commonwealth Bank" className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Account Number</label>
-                      <input type="text" value={accountNumber} onChange={e => setAccountNumber(e.target.value)} placeholder="Account No." className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">IFSC / Branch Code</label>
-                      <input type="text" value={ifscCode} onChange={e => setIfscCode(e.target.value)} placeholder="CBA000123" className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">UPI ID</label>
-                      <input type="text" value={upiId} onChange={e => setUpiId(e.target.value)} placeholder="user@upi" className="w-full px-3 py-2 mt-1.5 text-xs rounded-md border border-border bg-background focus:outline-none" />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-between items-center pt-3 border-t border-border shrink-0">
-                {formTab !== 'contact' ? (
-                  <button type="button" onClick={() => setFormTab(formTab === 'bank' ? 'job' : 'contact')} className="px-3 py-1.5 text-xs rounded-lg border border-border hover:bg-secondary cursor-pointer">Previous</button>
-                ) : <div />}
-                
-                {formTab !== 'bank' ? (
-                  <button type="button" onClick={() => setFormTab(formTab === 'contact' ? 'job' : 'bank')} className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer">Next Step</button>
-                ) : (
-                  <button type="submit" className="px-4 py-2 text-xs rounded-lg bg-[#0F4C81] text-white hover:bg-[#0C3B65] font-bold cursor-pointer shadow-md">Complete Onboarding</button>
-                )}
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Employee Profile View Modal - 4 Tabs: Overview, Personal, Employment, Documents */}
+      {/* Employee Profile Modal */}
       {viewEmployee && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
-            <div className="flex items-center justify-between p-5 border-b border-border bg-card">
+          <div className="w-full max-w-lg bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
+            {/* Header */}
+            <div className="flex items-center justify-between p-5 border-b border-border bg-card shrink-0">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-lg bg-[#0F4C81]/15 text-primary flex items-center justify-center font-black text-sm">
-                  {viewEmployee.name.split(' ').map(n => n[0]).join('')}
+                  {getInitials(viewEmployee.name)}
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-foreground">{viewEmployee.name}</h3>
-                  <span className="text-[10px] text-muted-foreground">{viewEmployee.empId} · {viewEmployee.designation}</span>
+                  <span className="text-[10px] text-muted-foreground">
+                    {viewEmployee.employeeCode} · {viewEmployee.designation?.title ?? 'Staff'}
+                  </span>
                 </div>
               </div>
-              <button onClick={() => setViewEmployee(null)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer"><X className="h-4 w-4" /></button>
+              <div className="flex items-center gap-2">
+                <span className={cn('text-[9px] font-black px-2 py-0.5 rounded border uppercase', getStatusColors(viewEmployee.status))}>
+                  {getStatusLabel(viewEmployee.status)}
+                </span>
+                <button onClick={() => setViewEmployee(null)} className="p-1 rounded-md hover:bg-secondary text-muted-foreground cursor-pointer">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Profile Drawer Tabs */}
-            <div className="flex border-b border-border bg-secondary/20 px-5 text-xs font-bold gap-4 select-none">
-              <button onClick={() => setProfileTab('overview')} className={cn("py-2.5 border-b-2 transition-all cursor-pointer", profileTab === 'overview' ? 'border-[#0F4C81] text-primary' : 'border-transparent text-muted-foreground')}>Overview</button>
-              <button onClick={() => setProfileTab('personal')} className={cn("py-2.5 border-b-2 transition-all cursor-pointer", profileTab === 'personal' ? 'border-[#0F4C81] text-primary' : 'border-transparent text-muted-foreground')}>Personal</button>
-              <button onClick={() => setProfileTab('employment')} className={cn("py-2.5 border-b-2 transition-all cursor-pointer", profileTab === 'employment' ? 'border-[#0F4C81] text-primary' : 'border-transparent text-muted-foreground')}>Employment</button>
-              <button onClick={() => setProfileTab('documents')} className={cn("py-2.5 border-b-2 transition-all cursor-pointer", profileTab === 'documents' ? 'border-[#0F4C81] text-primary' : 'border-transparent text-muted-foreground')}>Documents ({viewEmployee.documents.length})</button>
+            {/* Tabs */}
+            <div className="flex border-b border-border bg-secondary/20 px-5 text-xs font-bold gap-4 select-none shrink-0">
+              {(['overview', 'employment', 'banking'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => setProfileTab(tab)}
+                  className={cn(
+                    'py-2.5 border-b-2 transition-all cursor-pointer capitalize',
+                    profileTab === tab ? 'border-[#0F4C81] text-primary' : 'border-transparent text-muted-foreground'
+                  )}
+                >
+                  {tab}
+                </button>
+              ))}
             </div>
 
-            <div className="p-5 space-y-4 text-xs">
+            {/* Tab Content */}
+            <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
               {profileTab === 'overview' && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><Building className="h-3 w-3" /> Department</span>
-                      <span className="font-semibold text-foreground block">{viewEmployee.department}</span>
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                        <Building className="h-3 w-3" /> Department
+                      </span>
+                      <span className="font-semibold text-foreground block">{viewEmployee.department?.name ?? '—'}</span>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><User className="h-3 w-3" /> Designation</span>
-                      <span className="font-semibold text-foreground block">{viewEmployee.designation}</span>
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                        <User className="h-3 w-3" /> Designation
+                      </span>
+                      <span className="font-semibold text-foreground block">{viewEmployee.designation?.title ?? '—'}</span>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-4 pt-3 border-t border-border/80">
                     <div className="space-y-1">
-                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><Mail className="h-3 w-3" /> Email</span>
-                      <span className="font-semibold text-foreground block">{viewEmployee.email}</span>
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                        <Mail className="h-3 w-3" /> Email
+                      </span>
+                      <span className="font-semibold text-foreground block break-all">{viewEmployee.email}</span>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><Phone className="h-3 w-3" /> Phone</span>
-                      <span className="font-semibold text-foreground block">{viewEmployee.phone}</span>
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                        <Phone className="h-3 w-3" /> Phone
+                      </span>
+                      <span className="font-semibold text-foreground block">{viewEmployee.phone ?? '—'}</span>
                     </div>
                   </div>
-                </div>
-              )}
-
-              {profileTab === 'personal' && (
-                <div className="space-y-3">
-                  <div className="space-y-1">
-                    <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><MapPin className="h-3 w-3" /> House & Street Address</span>
-                    <span className="font-semibold text-foreground block">{viewEmployee.address}</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4 pt-3 border-t border-border/80">
-                    <div className="space-y-1">
-                      <span className="text-[9px] font-bold text-muted-foreground uppercase">Bank Name</span>
-                      <span className="font-semibold text-foreground block">{viewEmployee.bankName}</span>
+                  {(viewEmployee.address || viewEmployee.city) && (
+                    <div className="pt-3 border-t border-border/80 space-y-1">
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                        <MapPin className="h-3 w-3" /> Address
+                      </span>
+                      <span className="font-semibold text-foreground block">
+                        {[viewEmployee.address, viewEmployee.city, viewEmployee.state, viewEmployee.country]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </span>
                     </div>
-                    <div className="space-y-1">
-                      <span className="text-[9px] font-bold text-muted-foreground uppercase">Account No</span>
-                      <span className="font-semibold text-foreground block">{viewEmployee.accountNumber}</span>
+                  )}
+                  {viewEmployee.role && (
+                    <div className="pt-3 border-t border-border/80 space-y-1">
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase">Role</span>
+                      <span className="font-semibold text-foreground block">{viewEmployee.role.name}</span>
                     </div>
-                  </div>
+                  )}
                 </div>
               )}
 
@@ -505,34 +424,79 @@ export default function EmployeesPage() {
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1"><Calendar className="h-3 w-3" /> Joining Date</span>
-                      <span className="font-semibold text-foreground block">{viewEmployee.joiningDate}</span>
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                        <Calendar className="h-3 w-3" /> Joining Date
+                      </span>
+                      <span className="font-semibold text-foreground block">
+                        {viewEmployee.joiningDate
+                          ? new Date(viewEmployee.joiningDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+                          : '—'}
+                      </span>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[9px] font-bold text-muted-foreground uppercase">Salary Basis</span>
-                      <span className="font-semibold text-foreground block uppercase">{viewEmployee.salaryBasis}</span>
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                        <Briefcase className="h-3 w-3" /> Salary Basis
+                      </span>
+                      <span className="font-semibold text-foreground block capitalize">
+                        {viewEmployee.salaryBasis?.toLowerCase() ?? '—'}
+                      </span>
                     </div>
                   </div>
                   <div className="pt-3 border-t border-border/80">
                     <span className="text-[9px] font-bold text-muted-foreground uppercase block mb-1">Base Salary</span>
-                    <span className="font-black text-primary text-sm">{formatCurrency(viewEmployee.salary)} / month</span>
+                    <span className="font-black text-primary text-sm">{money(viewEmployee.salary)} / month</span>
                   </div>
+                  {Number(viewEmployee.advanceBalance ?? 0) > 0 && (
+                    <div className="pt-3 border-t border-border/80">
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase block mb-1">Outstanding Advance</span>
+                      <span className="font-black text-amber-600 text-sm">{money(viewEmployee.advanceBalance)}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {profileTab === 'documents' && (
-                <div className="space-y-2">
-                  {viewEmployee.documents.map((doc, idx) => (
-                    <div key={idx} className="p-3 border border-border rounded-lg bg-secondary/15 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-primary" />
-                        <span className="font-bold text-foreground">{doc}</span>
-                      </div>
-                      <span className="text-[9px] text-muted-foreground font-bold uppercase">PDF</span>
+              {profileTab === 'banking' && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase">Bank Name</span>
+                      <span className="font-semibold text-foreground block">{viewEmployee.bankName ?? '—'}</span>
                     </div>
-                  ))}
+                    <div className="space-y-1">
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase">Account Number</span>
+                      <span className="font-semibold text-foreground block font-mono">{viewEmployee.accountNumber ?? '—'}</span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 pt-3 border-t border-border/80">
+                    <div className="space-y-1">
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase">IFSC Code</span>
+                      <span className="font-semibold text-foreground block font-mono">{viewEmployee.ifscCode ?? '—'}</span>
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-[9px] font-bold text-muted-foreground uppercase flex items-center gap-1">
+                        <CreditCard className="h-3 w-3" /> UPI ID
+                      </span>
+                      <span className="font-semibold text-foreground block">{viewEmployee.upiId ?? '—'}</span>
+                    </div>
+                  </div>
                 </div>
               )}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-border bg-secondary/10 shrink-0 flex justify-between items-center">
+              <Link
+                href={`/${slug}/hr/users-roles`}
+                className="text-xs font-bold text-primary hover:underline"
+              >
+                Edit Employee →
+              </Link>
+              <button
+                onClick={() => setViewEmployee(null)}
+                className="px-4 py-2 text-xs rounded-lg border border-border hover:bg-secondary font-bold cursor-pointer"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

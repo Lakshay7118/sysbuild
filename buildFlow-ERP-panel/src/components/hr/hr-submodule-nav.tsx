@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useParams } from 'next/navigation';
-import { LayoutDashboard, UserPlus, Users, Building2, Landmark, CalendarCheck } from 'lucide-react';
+import { LayoutDashboard, Users, Building2, Landmark, ShieldCheck, Calendar } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function HrSubmoduleNav() {
@@ -13,11 +13,11 @@ export function HrSubmoduleNav() {
 
   const tabs = [
     { name: 'Overview', href: `/${slug}/hr/overview`, icon: LayoutDashboard },
-    { name: 'Attendance', href: `/${slug}/hr/attendance`, icon: CalendarCheck },
-    { name: 'Users & Roles', href: `/${slug}/hr/users-roles`, icon: UserPlus },
-    { name: 'Payroll', href: `/${slug}/hr/staff-payroll`, icon: Users },
+    { name: 'Staff & Payroll', href: `/${slug}/hr/staff-payroll`, icon: Users },
     { name: 'Departments', href: `/${slug}/hr/departments`, icon: Building2 },
+    { name: 'Leave & Holidays', href: `/${slug}/hr/leave`, icon: Calendar },
     { name: 'Banks & Advances', href: `/${slug}/hr/banks-advances`, icon: Landmark },
+    { name: 'Roles', href: `/${slug}/hr/users-roles`, icon: ShieldCheck },
   ];
 
   return (
@@ -30,10 +30,10 @@ export function HrSubmoduleNav() {
             key={tab.name}
             href={tab.href}
             className={cn(
-              "flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all",
+              'flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-all',
               isActive
-                ? "bg-teal-700 text-white shadow-md font-extrabold"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                ? 'bg-teal-700 text-white shadow-md font-extrabold'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
             )}
           >
             <Icon className="w-4 h-4" />

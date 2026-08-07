@@ -309,6 +309,33 @@ export class CrmService {
     });
   }
 
+  static async getMyMeetings(tenantId: string, user: { userId?: string; email?: string } = {}) {
+    const email = (user.email || '').trim();
+    const userId = user.userId;
+
+    if (!email && !userId) {
+      throw AppError.unauthorized('A logged-in user is required to view invited meetings.');
+    }
+
+    const inviteFilters: any[] = [];
+    if (userId) inviteFilters.push({ userId });
+    if (email) inviteFilters.push({ description: { contains: email, mode: 'insensitive' } });
+
+    return prisma.crmActivity.findMany({
+      where: {
+        tenantId,
+        type: 'MEETING',
+        status: { not: 'CANCELLED' },
+        OR: inviteFilters,
+      },
+      orderBy: [
+        { dueDate: 'asc' },
+        { createdAt: 'desc' },
+      ],
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
+    });
+  }
+
   static async createActivity(tenantId: string, data: any, userId?: string) {
     let validUserId: string | undefined = undefined;
     if (userId) {

@@ -47,7 +47,7 @@ router.use(authenticate, resolveTenant, verifyTenantMembership);
 router.use(requireEnabledModule('documents'));
 
 router.get('/', requirePermission(PERMISSIONS.DOCUMENTS_READ), DocumentsController.list);
-router.post('/', requirePermission(PERMISSIONS.DOCUMENTS_WRITE), uploadDocumentFile, DocumentsController.create);
+router.post('/', requirePermission(PERMISSIONS.DOCUMENTS_CREATE, PERMISSIONS.DOCUMENTS_WRITE), uploadDocumentFile, DocumentsController.create);
 router.get('/stats', requirePermission(PERMISSIONS.DOCUMENTS_READ), DocumentsController.getStats);
 router.get('/:id', requirePermission(PERMISSIONS.DOCUMENTS_READ), DocumentsController.getById);
 router.patch('/:id', requirePermission(PERMISSIONS.DOCUMENTS_WRITE), DocumentsController.update);

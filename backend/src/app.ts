@@ -6,7 +6,13 @@ import rateLimit from 'express-rate-limit';
 import { env } from './shared/config/env';
 import { logger } from './shared/utils/logger';
 import { errorHandler, notFoundHandler } from './shared/middlewares/error.middleware';
-import { authenticate, requireSuperAdmin } from './shared/middlewares';
+import {
+  authenticate,
+  resolveTenant,
+  verifyTenantMembership,
+  requireModuleEntitlement,
+  requireSuperAdmin,
+} from './shared/middlewares';
 
 // Domain module routes
 import { authRoutes } from './modules/auth/auth.routes';
@@ -74,6 +80,7 @@ const corsOptions: cors.CorsOptions = {
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: [
     'Content-Type',
+    'Authorization',
     'x-tenant-id',
     'x-org-id',
     'x-request-id',
@@ -173,20 +180,26 @@ app.patch('/api/v1/super-admin/tenant-settings/:id/approve', authenticate, requi
 app.patch('/api/v1/super-admin/tenant-settings/:id/reject', authenticate, requireSuperAdmin, AdminController.rejectCompanyProfileChange);
 
 app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1/settings', settingsRoutes);
-app.use('/api/v1/crm', crmRoutes);
-app.use('/api/v1/sales', salesRoutes);
-app.use('/api/v1/projects', projectsRoutes);
-app.use('/api/v1/hr', hrRoutes);
-app.use('/api/v1/finance', financeRoutes);
-app.use('/api/v1/inventory', inventoryRoutes);
-app.use('/api/v1/procurement', procurementRoutes);
-app.use('/api/v1/site-operations', siteOperationsRoutes);
-app.use('/api/v1/planning', planningRoutes);
-app.use('/api/v1/resources', resourcesRoutes);
-app.use('/api/v1/documents', documentsRoutes);
-app.use('/api/v1/admin', adminRoutes);
-app.use('/api/v1/notifications', notificationsRoutes);
+const protectModule = (moduleSlug: string) => [
+  authenticate,
+  resolveTenant,
+  verifyTenantMembership,
+  requireModuleEntitlement(moduleSlug),
+];
+
+app.use('/api/v1/crm', ...protectModule('crm'), crmRoutes);
+app.use('/api/v1/sales', ...protectModule('crm'), salesRoutes);
+app.use('/api/v1/projects', ...protectModule('projects'), projectsRoutes);
+app.use('/api/v1/hr', ...protectModule('hr'), hrRoutes);
+app.use('/api/v1/finance', ...protectModule('finance'), financeRoutes);
+app.use('/api/v1/inventory', ...protectModule('inventory'), inventoryRoutes);
+app.use('/api/v1/procurement', ...protectModule('procurement'), procurementRoutes);
+app.use('/api/v1/site-operations', ...protectModule('site-operations'), siteOperationsRoutes);
+app.use('/api/v1/planning', ...protectModule('planning'), planningRoutes);
+app.use('/api/v1/resources', ...protectModule('resources'), resourcesRoutes);
+app.use('/api/v1/documents', ...protectModule('documents'), documentsRoutes);
+app.use('/api/v1/admin', ...protectModule('administration'), adminRoutes);
+app.use('/api/v1/notifications', ...protectModule('notifications'), notificationsRoutes);
 
 // ─── 404 & Error Handler ────────────────────────────────────────────────────
 app.use(notFoundHandler);

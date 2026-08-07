@@ -6,7 +6,6 @@ import {
   resolveTenant,
   verifyTenantMembership,
   requirePermission,
-  requireRole,
   PERMISSIONS,
   validate,
   auditLog,
@@ -22,8 +21,6 @@ const router = Router();
 
 router.use(authenticate, resolveTenant, verifyTenantMembership);
 
-const isCompanyAdmin = requireRole('company-owner', 'company-admin');
-
 // Dashboard
 router.get('/dashboard', requirePermission(PERMISSIONS.ADMIN_READ), AdminController.getDashboardStats);
 
@@ -32,39 +29,39 @@ router.get('/users', requirePermission(PERMISSIONS.ADMIN_READ, PERMISSIONS.ADMIN
 router.get('/users/:id', requirePermission(PERMISSIONS.ADMIN_READ, PERMISSIONS.ADMIN_MANAGE_USERS), AdminController.getUserById);
 router.patch(
   '/users/:id',
-  isCompanyAdmin,
+  requirePermission(PERMISSIONS.ADMIN_MANAGE_USERS),
   validate(updateUserSchema),
   auditLog('User'),
   AdminController.updateUser
 );
-router.patch('/users/:id/role', isCompanyAdmin, auditLog('TenantUser'), AdminController.changeUserRole);
-router.patch('/users/:id/suspend', isCompanyAdmin, auditLog('TenantUser'), AdminController.suspendUser);
-router.patch('/users/:id/activate', isCompanyAdmin, auditLog('TenantUser'), AdminController.activateUser);
-router.delete('/users/:id', isCompanyAdmin, auditLog('TenantUser'), AdminController.removeUser);
+router.patch('/users/:id/role', requirePermission(PERMISSIONS.ADMIN_MANAGE_USERS), auditLog('TenantUser'), AdminController.changeUserRole);
+router.patch('/users/:id/suspend', requirePermission(PERMISSIONS.ADMIN_MANAGE_USERS), auditLog('TenantUser'), AdminController.suspendUser);
+router.patch('/users/:id/activate', requirePermission(PERMISSIONS.ADMIN_MANAGE_USERS), auditLog('TenantUser'), AdminController.activateUser);
+router.delete('/users/:id', requirePermission(PERMISSIONS.ADMIN_MANAGE_USERS), auditLog('TenantUser'), AdminController.removeUser);
 
 // Roles
 router.get('/roles', requirePermission(PERMISSIONS.ADMIN_READ), AdminController.getRoles);
 router.post(
   '/roles',
-  isCompanyAdmin,
+  requirePermission(PERMISSIONS.ADMIN_MANAGE_ROLES),
   validate(createRoleSchema),
   auditLog('Role'),
   AdminController.createRole
 );
 router.patch(
   '/roles/:id',
-  isCompanyAdmin,
+  requirePermission(PERMISSIONS.ADMIN_MANAGE_ROLES),
   validate(updateRoleSchema),
   auditLog('Role'),
   AdminController.updateRole
 );
-router.delete('/roles/:id', isCompanyAdmin, auditLog('Role'), AdminController.deleteRole);
+router.delete('/roles/:id', requirePermission(PERMISSIONS.ADMIN_MANAGE_ROLES), auditLog('Role'), AdminController.deleteRole);
 
 // Tenant Settings
 router.get('/settings', requirePermission(PERMISSIONS.ADMIN_SETTINGS, PERMISSIONS.ADMIN_READ), AdminController.getTenantSettings);
 router.patch(
   '/settings',
-  isCompanyAdmin,
+  requirePermission(PERMISSIONS.ADMIN_SETTINGS),
   validate(updateTenantSettingsSchema),
   auditLog('Tenant'),
   AdminController.updateTenantSettings

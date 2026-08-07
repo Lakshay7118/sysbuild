@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname, useParams, useRouter } from 'next/navigation';
 import { useLayoutStore } from '@/store/layout.store';
 import { Topbar } from './topbar';
+import { useSaaS } from '@/lib/rbac/permissions';
+import { hasModuleAccess, hasRolePermissionForModule } from '@/lib/module-access';
 import {
   TrendingUp,
   CalendarDays,
@@ -40,6 +42,19 @@ interface AccordionModule {
   submodules?: SubmoduleItem[];
 }
 
+function normalizePermissions(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 const MODULE_SLUGS = [
   'dashboard',
   'crm',
@@ -59,6 +74,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
   const params = useParams();
   const slug = params.orgSlug as string;
   const { sidebarCollapsed, toggleSidebar } = useLayoutStore();
+  const { user } = useSaaS();
 
   const [darkMode, setDarkMode] = useState(false);
   const [moduleAvailability, setModuleAvailability] = useState<Record<string, boolean>>({});
@@ -154,6 +170,19 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       }
     }
   };
+
+  const activeMembership = user?.memberships?.find((membership) => (
+    membership.status === 'active' && membership.tenant?.slug === slug
+  ));
+  const enabledModules = activeMembership?.tenant?.enabledModules || [];
+  const rolePermissions = normalizePermissions(activeMembership?.role?.permissions);
+  const canOpenModule = (moduleSlug: string) => (
+    Boolean(user?.isSuperAdmin) ||
+    (
+      (enabledModules.length === 0 || hasModuleAccess(enabledModules, moduleSlug)) &&
+      (rolePermissions.length === 0 || hasRolePermissionForModule(rolePermissions, moduleSlug))
+    )
+  );
 
   // Re-designed 11 Modules conforming exactly to requested structure
   const modules: AccordionModule[] = [
@@ -286,7 +315,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
         { name: 'Roles & Permissions', slug: 'roles-permissions' }
       ]
     }
-  ];
+  ].filter((mod) => canOpenModule(mod.slug));
 
   const visibleModules = modules
     .filter((mod) => moduleAvailability[mod.slug] !== false)
@@ -384,6 +413,20 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
               </div>
             );
           })}
+
+          <Link
+            href={`/${slug}/my-meetings`}
+            className={cn(
+              "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-150",
+              pathname === `/${slug}/my-meetings`
+                ? "bg-primary text-primary-foreground shadow-md shadow-primary/10"
+                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+            )}
+            title={sidebarCollapsed ? 'My Meetings' : undefined}
+          >
+            <CalendarDays className="h-4.5 w-4.5 shrink-0" />
+            {!sidebarCollapsed && <span>My Meetings</span>}
+          </Link>
 
           {/* STANDALONE SETTINGS PAGE LINK (TOP LEVEL ON SIDEBAR) */}
           <Link

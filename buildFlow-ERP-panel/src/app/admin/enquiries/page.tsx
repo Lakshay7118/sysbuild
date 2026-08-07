@@ -59,6 +59,9 @@ export default function AdminEnquiries() {
   const [declineReason, setDeclineReason] = useState('');
   const [showAiTooltip, setShowAiTooltip] = useState(false);
   const [provisionedInfo, setProvisionedInfo] = useState<any | null>(null);
+  const provisionedWorkspaceUrl = provisionedInfo?.tenant?.slug
+    ? `${typeof window !== 'undefined' ? window.location.origin : ''}/${provisionedInfo.tenant.slug}`
+    : '';
 
   // Query enquiries from Express PostgreSQL via Next.js proxy
   const { data: enquiriesResult, isLoading, isRefetching, refetch } = useQuery<any>({
@@ -530,10 +533,14 @@ export default function AdminEnquiries() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-[11px] font-mono bg-black/40 p-3 rounded-lg border border-emerald-500/20">
                   <div><span className="text-muted-foreground">Workspace Slug:</span> <strong className="text-foreground">/{provisionedInfo.tenant?.slug}</strong></div>
-                  <div><span className="text-muted-foreground">Admin User ID:</span> <strong className="text-foreground">{provisionedInfo.user?.email}</strong></div>
+                  <div><span className="text-muted-foreground">Login Email:</span> <strong className="text-foreground">{provisionedInfo.user?.email}</strong></div>
+                  <div className="col-span-2">
+                    <span className="text-muted-foreground">Workspace URL:</span>{' '}
+                    <strong className="text-foreground break-all">{provisionedWorkspaceUrl}</strong>
+                  </div>
                   <div className="col-span-2 flex items-center gap-2">
                     <Key className="h-3.5 w-3.5 text-amber-400" />
-                    <span className="text-muted-foreground">Temp Password:</span>
+                    <span className="text-muted-foreground">Temporary Password:</span>
                     <span className="font-bold text-amber-300">{provisionedInfo.tempPassword}</span>
                   </div>
                 </div>

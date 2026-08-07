@@ -17,6 +17,8 @@ export async function POST() {
       if (session.activeTenantId) response.cookies.set('active_tenant_id', session.activeTenantId, options);
       if (session.activeTenant?.slug) response.cookies.set('active_tenant_slug', session.activeTenant.slug, options);
       response.cookies.set('is_super_admin', String(Boolean(session.user?.isSuperAdmin)), options);
+      response.cookies.set('enabled_modules', JSON.stringify(session.activeTenant?.enabledModules || session.tenants?.[0]?.enabledModules || []), options);
+      response.cookies.set('role_permissions', JSON.stringify(session.permissions || []), options);
       if (session.accessToken) response.cookies.set('access_token', session.accessToken, options);
       if (session.refreshToken) response.cookies.set('refresh_token', session.refreshToken, options);
     }

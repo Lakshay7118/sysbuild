@@ -5,15 +5,7 @@ const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const LOGIN_URL = `${BACKEND_URL}/auth/login`;
 
 function isConnectionFailure(error: any) {
-  return (
-    error?.name === 'AbortError' ||
-    error?.code === 'ECONNREFUSED' ||
-    error?.code === 'ECONNRESET' ||
-    error?.code === 'ETIMEDOUT' ||
-    error?.cause?.code === 'ECONNREFUSED' ||
-    error?.cause?.code === 'ECONNRESET' ||
-    error?.cause?.code === 'ETIMEDOUT'
-  );
+  return ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EACCES'].includes(error?.code);
 }
 
 function backendUnavailableResponse(error: any) {
@@ -25,7 +17,7 @@ function backendUnavailableResponse(error: any) {
         message: error?.message || 'ERP backend is unavailable.',
       },
     },
-    { status: 502 },
+    { status: 502 }
   );
 }
 
@@ -45,6 +37,10 @@ function setContextCookies(response: NextResponse, session: any) {
   }
 
   response.cookies.set('is_super_admin', String(Boolean(session.user?.isSuperAdmin)), options);
+
+  const enabledModules = session.activeTenant?.enabledModules || session.tenants?.[0]?.enabledModules || [];
+  response.cookies.set('enabled_modules', JSON.stringify(enabledModules), options);
+  response.cookies.set('role_permissions', JSON.stringify(session.permissions || []), options);
 
   if (session.accessToken) {
     response.cookies.set('access_token', session.accessToken, options);

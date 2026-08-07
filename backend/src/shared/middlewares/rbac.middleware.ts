@@ -107,7 +107,7 @@ export const PERMISSIONS = {
 export const ROLE_PERMISSIONS: Record<string, string[]> = {
   'super-admin': Object.values(PERMISSIONS),
   'company-owner': Object.values(PERMISSIONS),
-  'company-admin': Object.values(PERMISSIONS).filter(p => !p.startsWith('admin:manage-roles')),
+  'company-admin': Object.values(PERMISSIONS),
   'project-manager': [
     PERMISSIONS.CRM_READ, PERMISSIONS.CRM_CREATE, PERMISSIONS.CRM_UPDATE, PERMISSIONS.CRM_WRITE,
     PERMISSIONS.SALES_READ, PERMISSIONS.SALES_CREATE, PERMISSIONS.SALES_WRITE,
@@ -159,13 +159,35 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
 };
 
+function normalizePermission(permission: string) {
+  const value = permission.trim().toLowerCase();
+  if (value.endsWith('_*')) {
+    return `${value.slice(0, -2).replace(/_/g, '-')}:*`;
+  }
+  return value;
+}
+
+function permissionMatches(granted: string, required: string) {
+  const normalizedGranted = normalizePermission(granted);
+  const normalizedRequired = normalizePermission(required);
+  if (normalizedGranted === '*') return true;
+  if (normalizedGranted === normalizedRequired) return true;
+  if (normalizedGranted.endsWith(':*')) {
+    return normalizedRequired.startsWith(normalizedGranted.slice(0, -1));
+  }
+  if (normalizedGranted.endsWith('-*')) {
+    return normalizedRequired.startsWith(normalizedGranted.slice(0, -1));
+  }
+  return false;
+}
+
 /**
  * RBAC middleware factory - checks if the user has the required permission(s).
  * @param requiredPermissions - One or more permissions. User must have at least one (OR logic).
  */
 export function requirePermission(...requiredPermissions: string[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
-    if (isAuthDisabled()) {
+    if (isAuthDisabled() && (!req.user || req.user.userId === 'dev-bypass-user')) {
       return next();
     }
 
@@ -185,7 +207,9 @@ export function requirePermission(...requiredPermissions: string[]) {
 
     const dynamicPerms = Array.isArray(req.user.permissions) ? req.user.permissions : [];
     const rolePerms = dynamicPerms.length > 0 ? dynamicPerms : (ROLE_PERMISSIONS[userRole] || []);
-    const hasPermission = rolePerms.includes('*') || requiredPermissions.some(perm => rolePerms.includes(perm));
+    const hasPermission = requiredPermissions.some((requiredPermission) =>
+      rolePerms.some((grantedPermission) => permissionMatches(grantedPermission, requiredPermission))
+    );
 
     if (!hasPermission) {
       return next(
@@ -200,7 +224,7 @@ export function requirePermission(...requiredPermissions: string[]) {
 }
 
 export function requireSuperAdmin(req: Request, _res: Response, next: NextFunction) {
-  if (isAuthDisabled()) {
+  if (isAuthDisabled() && (!req.user || req.user.userId === 'dev-bypass-user')) {
     return next();
   }
 
@@ -220,7 +244,7 @@ export function requireSuperAdmin(req: Request, _res: Response, next: NextFuncti
  */
 export function requireRole(...allowedRoles: string[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
-    if (isAuthDisabled()) {
+    if (isAuthDisabled() && (!req.user || req.user.userId === 'dev-bypass-user')) {
       return next();
     }
 

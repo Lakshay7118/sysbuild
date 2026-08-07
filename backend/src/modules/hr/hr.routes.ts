@@ -24,6 +24,7 @@ import {
   depositBankSchema,
   employeePaymentSchema,
   createLoanSchema,
+  createHolidaySchema,
 } from './hr.schema';
 
 const router = Router();
@@ -35,42 +36,43 @@ router.use(requireEnabledModule('hr'));
 router.get('/dashboard', requirePermission(PERMISSIONS.HR_READ), HrController.getDashboardStats);
 
 // Roles
-router.get('/roles', requirePermission(PERMISSIONS.HR_READ), HrController.listRoles);
+router.get('/roles', requirePermission(PERMISSIONS.HR_READ, PERMISSIONS.ADMIN_READ, PERMISSIONS.ADMIN_MANAGE_ROLES), HrController.listRoles);
 router.post(
   '/roles',
-  requirePermission(PERMISSIONS.HR_WRITE),
+  requirePermission(PERMISSIONS.HR_WRITE, PERMISSIONS.ADMIN_MANAGE_ROLES),
   validate(createRoleSchema),
   auditLog('Role'),
   HrController.createRole
 );
 router.patch(
   '/roles/:id',
-  requirePermission(PERMISSIONS.HR_WRITE),
+  requirePermission(PERMISSIONS.HR_WRITE, PERMISSIONS.ADMIN_MANAGE_ROLES),
   validate(updateRoleSchema),
   auditLog('Role'),
   HrController.updateRole
 );
 router.patch(
   '/roles/:id/archive',
-  requirePermission(PERMISSIONS.HR_WRITE),
+  requirePermission(PERMISSIONS.HR_WRITE, PERMISSIONS.ADMIN_MANAGE_ROLES),
   auditLog('Role'),
   HrController.archiveRole
 );
 router.patch(
   '/roles/:id/restore',
-  requirePermission(PERMISSIONS.HR_WRITE),
+  requirePermission(PERMISSIONS.HR_WRITE, PERMISSIONS.ADMIN_MANAGE_ROLES),
   auditLog('Role'),
   HrController.restoreRole
 );
 router.delete(
   '/roles/:id',
-  requirePermission(PERMISSIONS.HR_DELETE),
+  requirePermission(PERMISSIONS.HR_DELETE, PERMISSIONS.ADMIN_MANAGE_ROLES),
   auditLog('Role'),
   HrController.permanentlyDeleteRole
 );
 
 // Departments
 router.get('/departments', requirePermission(PERMISSIONS.HR_READ), HrController.listDepartments);
+router.get('/departments/:id', requirePermission(PERMISSIONS.HR_READ), HrController.getDepartmentById);
 router.post(
   '/departments',
   requirePermission(PERMISSIONS.HR_WRITE),
@@ -134,6 +136,12 @@ router.post(
   HrController.createEmployee
 );
 router.get('/employees/:id', requirePermission(PERMISSIONS.HR_READ), HrController.getEmployeeById);
+router.post(
+  '/employees/:id/reset-credentials',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('EmployeeCredentials'),
+  HrController.resetEmployeeCredentials
+);
 router.patch(
   '/employees/:id',
   requirePermission(PERMISSIONS.HR_WRITE),
@@ -164,6 +172,12 @@ router.post(
   auditLog('Attendance'),
   HrController.markAttendance
 );
+router.delete(
+  '/attendance',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('Attendance'),
+  HrController.deleteAttendance
+);
 
 // Payroll
 router.get('/payroll', requirePermission(PERMISSIONS.HR_READ), HrController.listPayroll);
@@ -173,11 +187,47 @@ router.post(
   auditLog('Payroll'),
   HrController.generatePayroll
 );
+router.patch(
+  '/payroll/:id/status',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('Payroll'),
+  HrController.updatePayrollStatus
+);
 router.post(
   '/payroll/:id/pay',
   requirePermission(PERMISSIONS.HR_WRITE),
   auditLog('Payroll'),
   HrController.payPayroll
+);
+
+// Holidays
+router.get('/holidays', requirePermission(PERMISSIONS.HR_READ), HrController.listHolidays);
+router.post(
+  '/holidays',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  validate(createHolidaySchema),
+  auditLog('Holiday'),
+  HrController.createHoliday
+);
+router.delete(
+  '/holidays/:id',
+  requirePermission(PERMISSIONS.HR_DELETE),
+  auditLog('Holiday'),
+  HrController.deleteHoliday
+);
+
+// Leave Approval Workflow
+router.patch(
+  '/leaves/:id/approve',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('LeaveRequest'),
+  HrController.approveLeaveRequest
+);
+router.patch(
+  '/leaves/:id/reject',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('LeaveRequest'),
+  HrController.rejectLeaveRequest
 );
 
 // Banks & Advances
@@ -203,6 +253,12 @@ router.post(
   validate(depositBankSchema),
   auditLog('HrBankTransaction'),
   HrController.depositMoney
+);
+router.post(
+  '/banks/:id/payment',
+  requirePermission(PERMISSIONS.HR_WRITE),
+  auditLog('HrBankTransaction'),
+  HrController.makeBankPayment
 );
 router.post(
   '/payments',

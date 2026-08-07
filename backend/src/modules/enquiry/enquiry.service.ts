@@ -2,6 +2,7 @@ import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
 import { hashPassword } from '../../shared/utils/hashing';
 import { emailQueueService } from '../../shared/queue/email.queue';
+import { normalizeModuleList } from '../../shared/utils/module-access';
 
 export class EnquiryService {
   // Public submission
@@ -175,6 +176,7 @@ export class EnquiryService {
       const now = new Date();
       const trialEnd = new Date(now);
       trialEnd.setDate(trialEnd.getDate() + 14);
+      const enabledModules = normalizeModuleList(enquiry.interestedModules);
 
       const tenant = await tx.tenant.create({
         data: {
@@ -191,6 +193,7 @@ export class EnquiryService {
             state: enquiry.state,
             country: enquiry.country || 'India',
             interestedModules: enquiry.interestedModules,
+            enabledModules,
           },
           isActive: true,
         },

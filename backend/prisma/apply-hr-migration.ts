@@ -76,6 +76,18 @@ async function main() {
       "transaction_date" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
+
+    `CREATE TABLE IF NOT EXISTS "holidays" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "tenant_id" TEXT NOT NULL,
+      "name" TEXT NOT NULL,
+      "date" DATE NOT NULL,
+      "department_id" TEXT,
+      "is_paid" BOOLEAN NOT NULL DEFAULT true,
+      "description" TEXT,
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TIMESTAMP(3) NOT NULL
+    );`,
   ];
 
   for (const sql of ddlStatements) {

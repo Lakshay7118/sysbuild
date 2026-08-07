@@ -11,8 +11,15 @@ import {
   verifyRefreshToken,
   AppError,
 } from '../../shared/utils';
+import { ALL_MODULES, normalizeModuleList, normalizePermissionList } from '../../shared/utils/module-access';
+import { emailQueueService } from '../../shared/queue/email.queue';
+import { env } from '../../shared/config/env';
 
 function normalizePermissions(value: any): string[] {
+  return normalizePermissionList(value);
+}
+
+function normalizeJsonArray(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
   if (typeof value === 'string') {
     try {
@@ -23,6 +30,24 @@ function normalizePermissions(value: any): string[] {
     }
   }
   return [];
+}
+
+function resolveTenantEnabledModules(tenant: any): string[] {
+  const activeSubscription = Array.isArray(tenant?.subscriptions)
+    ? tenant.subscriptions.find((sub: any) => ['ACTIVE', 'TRIAL'].includes(String(sub.status || '').toUpperCase())) || tenant.subscriptions[0]
+    : null;
+  const planModules = activeSubscription?.plan?.includedModules;
+  const settings = tenant?.settings && typeof tenant.settings === 'object' && !Array.isArray(tenant.settings)
+    ? tenant.settings
+    : {};
+  const planModuleList = normalizeJsonArray(planModules);
+  const settingsModules = settings.enabledModules || settings.modules || settings.interestedModules || [];
+  const settingsModuleList = normalizeJsonArray(settingsModules);
+
+  if (planModuleList.length > 0) return normalizeModuleList(planModuleList);
+  if (settingsModuleList.length > 0) return normalizeModuleList(settingsModuleList);
+
+  return [...ALL_MODULES];
 }
 
 async function issueSession(user: any, activeMembership?: any) {
@@ -141,7 +166,10 @@ export class AuthService {
       },
       tenant: result.tenant,
       activeTenantId: result.tenant.id,
-      activeTenant: result.tenant,
+      activeTenant: {
+        ...result.tenant,
+        enabledModules: resolveTenantEnabledModules(result.tenant),
+      },
       role: session.role,
       permissions: session.permissions,
       accessToken: session.accessToken,
@@ -157,7 +185,16 @@ export class AuthService {
       include: {
         memberships: {
           include: {
-            tenant: true,
+            tenant: {
+              include: {
+                subscriptions: {
+                  where: { status: { in: ['ACTIVE', 'TRIAL'] } },
+                  orderBy: { createdAt: 'desc' },
+                  take: 1,
+                  include: { plan: true },
+                },
+              },
+            },
             role: true,
           },
         },
@@ -206,6 +243,7 @@ export class AuthService {
         name: m.tenant.name,
         slug: m.tenant.slug,
         role: m.role?.slug || 'unassigned',
+        enabledModules: resolveTenantEnabledModules(m.tenant),
       })),
       activeTenantId,
       activeTenant: activeMembership
@@ -214,6 +252,7 @@ export class AuthService {
             name: activeMembership.tenant.name,
             slug: activeMembership.tenant.slug,
             role: activeMembership.role?.slug,
+            enabledModules: resolveTenantEnabledModules(activeMembership.tenant),
           }
         : null,
       role: session.role || activeRole || (user.isSuperAdmin ? 'super-admin' : undefined),
@@ -243,7 +282,27 @@ export class AuthService {
         isRevoked: false,
         expiresAt: { gt: new Date() },
       },
-      include: { user: { include: { memberships: { include: { tenant: true, role: true } } } } },
+      include: {
+        user: {
+          include: {
+            memberships: {
+              include: {
+                tenant: {
+                  include: {
+                    subscriptions: {
+                      where: { status: { in: ['ACTIVE', 'TRIAL'] } },
+                      orderBy: { createdAt: 'desc' },
+                      take: 1,
+                      include: { plan: true },
+                    },
+                  },
+                },
+                role: true,
+              },
+            },
+          },
+        },
+      },
     });
 
     if (!storedToken || storedToken.user.status !== 'active') {
@@ -259,9 +318,21 @@ export class AuthService {
     const session = await issueSession(storedToken.user, activeMembership);
     return {
       user: { id: storedToken.user.id, email: storedToken.user.email, firstName: storedToken.user.firstName, lastName: storedToken.user.lastName, isSuperAdmin: storedToken.user.isSuperAdmin },
-      tenants: storedToken.user.memberships.map((membership) => ({ id: membership.tenant.id, name: membership.tenant.name, slug: membership.tenant.slug, role: membership.role?.slug || 'unassigned' })),
+      tenants: storedToken.user.memberships.map((membership) => ({
+        id: membership.tenant.id,
+        name: membership.tenant.name,
+        slug: membership.tenant.slug,
+        role: membership.role?.slug || 'unassigned',
+        enabledModules: resolveTenantEnabledModules(membership.tenant),
+      })),
       activeTenantId: activeMembership?.tenantId,
-      activeTenant: activeMembership ? { id: activeMembership.tenant.id, name: activeMembership.tenant.name, slug: activeMembership.tenant.slug, role: activeMembership.role?.slug } : null,
+      activeTenant: activeMembership ? {
+        id: activeMembership.tenant.id,
+        name: activeMembership.tenant.name,
+        slug: activeMembership.tenant.slug,
+        role: activeMembership.role?.slug,
+        enabledModules: resolveTenantEnabledModules(activeMembership.tenant),
+      } : null,
       role: session.role,
       permissions: session.permissions,
       accessToken: session.accessToken,
@@ -307,6 +378,13 @@ export class AuthService {
                 name: true,
                 slug: true,
                 logo: true,
+                settings: true,
+                subscriptions: {
+                  where: { status: { in: ['ACTIVE', 'TRIAL'] } },
+                  orderBy: { createdAt: 'desc' },
+                  take: 1,
+                  include: { plan: true },
+                },
               },
             },
             role: {
@@ -323,13 +401,40 @@ export class AuthService {
     });
 
     if (!user) throw AppError.notFound('User');
-    return user;
+    return {
+      ...user,
+      memberships: user.memberships.map((membership) => ({
+        ...membership,
+        tenant: membership.tenant
+          ? {
+              id: membership.tenant.id,
+              name: membership.tenant.name,
+              slug: membership.tenant.slug,
+              logo: membership.tenant.logo,
+              enabledModules: resolveTenantEnabledModules(membership.tenant),
+            }
+          : membership.tenant,
+      })),
+    };
   }
 
   static async selectTenant(userId: string, tenantId: string) {
     const membership = await prisma.tenantUser.findUnique({
       where: { tenantId_userId: { tenantId, userId } },
-      include: { tenant: true, role: true, user: true },
+      include: {
+        tenant: {
+          include: {
+            subscriptions: {
+              where: { status: { in: ['ACTIVE', 'TRIAL'] } },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              include: { plan: true },
+            },
+          },
+        },
+        role: true,
+        user: true,
+      },
     });
 
     if (!membership || !membership.tenant.isActive || membership.status !== 'active') {
@@ -340,7 +445,10 @@ export class AuthService {
 
     return {
       activeTenantId: membership.tenant.id,
-      tenant: membership.tenant,
+      tenant: {
+        ...membership.tenant,
+        enabledModules: resolveTenantEnabledModules(membership.tenant),
+      },
       role: membership.role,
       permissions: session.permissions,
       accessToken: session.accessToken,
@@ -350,18 +458,37 @@ export class AuthService {
 
   static async inviteUser(tenantId: string, data: any) {
     const { email, firstName, lastName, roleId } = data;
+    const randomPass = `BF-${generateRandomToken(5).toUpperCase()}`;
+    const hashedPassword = await hashPassword(randomPass);
 
     let user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
-      const randomPass = generateRandomToken(16);
-      const hashedPassword = await hashPassword(randomPass);
       user = await prisma.user.create({
         data: {
           email,
           passwordHash: hashedPassword,
           firstName,
           lastName,
-          status: 'invited',
+          status: 'active',
+          isEmailVerified: true,
+          emailVerified: true,
+          emailVerifiedAt: new Date(),
+        },
+      });
+    } else {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash: hashedPassword,
+          firstName: firstName || user.firstName,
+          lastName: lastName || user.lastName,
+          status: 'active',
+          isEmailVerified: true,
+          emailVerified: true,
+          emailVerifiedAt: user.emailVerifiedAt || new Date(),
+          passwordChangedAt: new Date(),
+          failedLoginAttempts: 0,
+          lockedUntil: null,
         },
       });
     }
@@ -379,12 +506,34 @@ export class AuthService {
         tenantId,
         userId: user.id,
         roleId,
-        status: 'invited',
+        status: 'active',
+        joinedAt: new Date(),
       },
       include: { user: true, role: true },
     });
 
-    return membership;
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, slug: true },
+    });
+
+    const emailJobId = tenant ? emailQueueService.publishJob('EMPLOYEE_CREDENTIALS_EMAIL', {
+      companyName: tenant.name,
+      employeeName: `${firstName || ''} ${lastName || ''}`.trim() || email,
+      email,
+      tempPassword: randomPass,
+      slug: tenant.slug,
+    }) : undefined;
+
+    return {
+      ...membership,
+      loginCredentials: {
+        email,
+        loginUrl: `${env.FRONTEND_URL.replace(/\/$/, '')}/login`,
+        temporaryPassword: randomPass,
+        emailSent: Boolean(emailJobId),
+      },
+    };
   }
 
   static async forgotPassword(email: string) {

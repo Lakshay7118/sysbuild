@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { HrService } from './hr.service';
 import { sendSuccess, sendCreated } from '../../shared/utils/response';
+import { AppError } from '../../shared/utils/errors';
 import {
   createDepartmentSchema,
   updateDepartmentSchema,
@@ -15,7 +16,9 @@ import {
   createBankSchema,
   depositBankSchema,
   employeePaymentSchema,
+  payPayrollSchema,
   createLoanSchema,
+  createHolidaySchema,
 } from './hr.schema';
 
 export class HrController {
@@ -23,6 +26,15 @@ export class HrController {
   static async listDepartments(req: Request, res: Response, next: NextFunction) {
     try {
       const data = await HrService.listDepartments(req.tenantId!);
+      return sendSuccess(res, data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getDepartmentById(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await HrService.getDepartmentById(req.tenantId!, req.params.id as string);
       return sendSuccess(res, data);
     } catch (error) {
       next(error);
@@ -185,6 +197,15 @@ export class HrController {
     }
   }
 
+  static async resetEmployeeCredentials(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await HrService.resetEmployeeCredentials(req.tenantId!, req.params.id as string);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async deleteEmployee(req: Request, res: Response, next: NextFunction) {
     try {
       await HrService.deleteEmployee(req.tenantId!, req.params.id as string);
@@ -239,6 +260,18 @@ export class HrController {
     }
   }
 
+  static async deleteAttendance(req: Request, res: Response, next: NextFunction) {
+    try {
+      const tenantId = req.tenantId!;
+      const { employeeId, date } = req.query as { employeeId: string; date: string };
+      if (!employeeId || !date) throw AppError.badRequest('employeeId and date are required');
+      const result = await HrService.deleteAttendance(tenantId, employeeId, date);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   // Payroll
   static async listPayroll(req: Request, res: Response, next: NextFunction) {
     try {
@@ -256,11 +289,12 @@ export class HrController {
 
   static async generatePayroll(req: Request, res: Response, next: NextFunction) {
     try {
-      const { employeeId, month, year } = req.body;
+      const { employeeId, month, year, periodEnd } = req.body;
       const result = await HrService.generatePayroll(req.tenantId!, {
         employeeId,
-        month: Number(month),
-        year: Number(year),
+        month: month ? Number(month) : undefined,
+        year: year ? Number(year) : undefined,
+        periodEnd,
       });
       return sendSuccess(res, result);
     } catch (error) {
@@ -270,8 +304,9 @@ export class HrController {
 
   static async payPayroll(req: Request, res: Response, next: NextFunction) {
     try {
-      const { bankAccountId, details } = req.body;
-      const result = await HrService.payPayroll(req.tenantId!, req.params.id as string, bankAccountId, details);
+      const { bankAccountId, details, amount } = payPayrollSchema.parse(req.body);
+      const paidBy = req.user?.email || req.user?.userId || 'Admin';
+      const result = await HrService.payPayroll(req.tenantId!, req.params.id as string, bankAccountId, details, paidBy, amount);
       return sendSuccess(res, result);
     } catch (error) {
       next(error);
@@ -292,8 +327,50 @@ export class HrController {
   static async issueLoan(req: Request, res: Response, next: NextFunction) {
     try {
       const data = createLoanSchema.parse(req.body);
-      const result = await HrService.issueLoan(req.tenantId!, data);
+      const paidBy = req.user?.email || req.user?.userId || 'Admin';
+      const result = await HrService.issueLoan(req.tenantId!, { ...data, paidBy });
       return sendCreated(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async makeBankPayment(req: Request, res: Response, next: NextFunction) {
+    try {
+      const bankAccountId = req.params.id as string;
+      const { purpose, staffId, employeeId, amount, monthlyEmi, details, notes } = req.body;
+      const targetEmpId = employeeId || staffId;
+      const paidBy = req.user?.email || req.user?.userId || 'Admin';
+
+      if (purpose === 'advance' || purpose === 'loan') {
+        const result = await HrService.issueLoan(req.tenantId!, {
+          employeeId: targetEmpId,
+          bankAccountId,
+          totalAmount: Number(amount),
+          monthlyEmi: monthlyEmi ? Number(monthlyEmi) : Number(amount),
+          notes: notes || details,
+          category: purpose,
+          paidBy,
+        });
+        return sendSuccess(res, result);
+      } else if (purpose === 'manual_in' || purpose === 'manual_out') {
+        const data = employeePaymentSchema.parse({
+          ...req.body,
+          bankAccountId,
+          employeeId: targetEmpId,
+          paymentType: purpose === 'manual_in' ? 'MANUAL_IN' : 'MANUAL_OUT',
+        });
+        const result = await HrService.makeEmployeeBankTransaction(req.tenantId!, {
+          ...data,
+          direction: data.paymentType === 'MANUAL_IN' ? 'IN' : 'OUT',
+          paidBy,
+        });
+        return sendSuccess(res, result);
+      } else {
+        const data = employeePaymentSchema.parse({ ...req.body, bankAccountId, employeeId: targetEmpId });
+        const result = await HrService.payEmployeeSalary(req.tenantId!, { ...data, paidBy });
+        return sendSuccess(res, result);
+      }
     } catch (error) {
       next(error);
     }
@@ -331,8 +408,29 @@ export class HrController {
   static async makeEmployeePayment(req: Request, res: Response, next: NextFunction) {
     try {
       const data = employeePaymentSchema.parse(req.body);
-      const result = await HrService.makeEmployeePayment(req.tenantId!, data);
-      return sendSuccess(res, result);
+      const paidBy = req.user?.email || req.user?.userId || 'Admin';
+      if (data.paymentType === 'ADVANCE') {
+        const result = await HrService.issueLoan(req.tenantId!, {
+          employeeId: data.employeeId,
+          bankAccountId: data.bankAccountId,
+          totalAmount: data.amount,
+          monthlyEmi: data.amount,
+          notes: data.details,
+          category: 'advance',
+          paidBy,
+        });
+        return sendSuccess(res, result);
+      } else if (data.paymentType === 'MANUAL_IN' || data.paymentType === 'MANUAL_OUT') {
+        const result = await HrService.makeEmployeeBankTransaction(req.tenantId!, {
+          ...data,
+          direction: data.paymentType === 'MANUAL_IN' ? 'IN' : 'OUT',
+          paidBy,
+        });
+        return sendSuccess(res, result);
+      } else {
+        const result = await HrService.payEmployeeSalary(req.tenantId!, { ...data, paidBy });
+        return sendSuccess(res, result);
+      }
     } catch (error) {
       next(error);
     }
@@ -340,8 +438,8 @@ export class HrController {
 
   static async listBankTransactions(req: Request, res: Response, next: NextFunction) {
     try {
-      const { bankAccountId } = req.query as any;
-      const data = await HrService.listBankTransactions(req.tenantId!, bankAccountId as string);
+      const { bankAccountId, employeeId } = req.query as any;
+      const data = await HrService.listBankTransactions(req.tenantId!, bankAccountId as string, employeeId as string);
       return sendSuccess(res, data);
     } catch (error) {
       next(error);
@@ -352,6 +450,66 @@ export class HrController {
     try {
       const data = await HrService.getDashboardStats(req.tenantId!);
       return sendSuccess(res, data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Holidays
+  static async listHolidays(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { departmentId, year } = req.query as any;
+      const data = await HrService.listHolidays(req.tenantId!, departmentId as string, year ? Number(year) : undefined);
+      return sendSuccess(res, data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async createHoliday(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = createHolidaySchema.parse(req.body);
+      const result = await HrService.createHoliday(req.tenantId!, data);
+      return sendCreated(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async deleteHoliday(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await HrService.deleteHoliday(req.tenantId!, req.params.id as string);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Leave Approval
+  static async approveLeaveRequest(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await HrService.approveLeaveRequest(req.tenantId!, req.params.id as string, req.user?.userId || 'HR Admin');
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async rejectLeaveRequest(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await HrService.rejectLeaveRequest(req.tenantId!, req.params.id as string);
+      return sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Payroll Status
+  static async updatePayrollStatus(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { status } = req.body as { status: string };
+      const result = await HrService.updatePayrollStatus(req.tenantId!, req.params.id as string, status);
+      return sendSuccess(res, result);
     } catch (error) {
       next(error);
     }

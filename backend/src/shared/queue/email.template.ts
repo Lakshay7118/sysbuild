@@ -15,6 +15,14 @@ export interface DeclinedEmailPayload {
   declineReason: string;
 }
 
+export interface EmployeeCredentialsEmailPayload {
+  companyName: string;
+  employeeName: string;
+  email: string;
+  tempPassword: string;
+  slug: string;
+}
+
 const BASE_STYLES = `
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: #1e293b;
@@ -164,6 +172,65 @@ export function generateDeclinedEmailHtml(data: DeclinedEmailPayload): string {
       BuildFlow ERP &copy; ${new Date().getFullYear()} — Enterprise Construction SaaS System. All rights reserved.
     </div>
 
+  </div>
+</body>
+</html>
+  `;
+}
+
+export function generateEmployeeCredentialsEmailHtml(data: EmployeeCredentialsEmailPayload): string {
+  const loginUrl = `${env.FRONTEND_URL.replace(/\/$/, '')}/login?next=/${data.slug}`;
+
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your BuildFlow ERP Login</title>
+</head>
+<body style="${BASE_STYLES}">
+  <div style="max-width: 600px; margin: 40px auto; background: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0;">
+    <div style="background: #0f766e; padding: 28px; text-align: center;">
+      <h1 style="color: #ffffff; font-size: 22px; font-weight: 800; margin: 0;">BuildFlow ERP Login Access</h1>
+      <p style="color: #ccfbf1; font-size: 13px; margin: 8px 0 0 0;">${data.companyName}</p>
+    </div>
+
+    <div style="padding: 30px;">
+      <p style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 0;">Hello ${data.employeeName},</p>
+      <p style="font-size: 14px; line-height: 1.6; color: #334155;">
+        Your employee account has been created for <strong>${data.companyName}</strong>. Use the credentials below to log in to your BuildFlow ERP panel.
+      </p>
+
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 20px; margin: 22px 0;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <tr>
+            <td style="padding: 7px 0; color: #64748b; font-weight: 700; width: 130px;">Login Email:</td>
+            <td style="padding: 7px 0; font-weight: 800; color: #0f172a;">${data.email}</td>
+          </tr>
+          <tr>
+            <td style="padding: 7px 0; color: #64748b; font-weight: 700;">Temp Password:</td>
+            <td style="padding: 7px 0; font-family: monospace; font-weight: 900; color: #0f766e; font-size: 15px;">${data.tempPassword}</td>
+          </tr>
+          <tr>
+            <td style="padding: 7px 0; color: #64748b; font-weight: 700;">Workspace:</td>
+            <td style="padding: 7px 0; font-weight: 800; color: #0f172a;">/${data.slug}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="text-align: center; margin: 28px 0;">
+        <a href="${loginUrl}" style="background: #0f766e; color: #ffffff; text-decoration: none; padding: 13px 28px; border-radius: 9px; font-weight: 800; font-size: 14px; display: inline-block;">
+          Login to Panel
+        </a>
+      </div>
+
+      <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 12px 14px;">
+        <p style="margin: 0; font-size: 12px; color: #92400e; font-weight: 700;">
+          Security note: please change this temporary password after your first login.
+        </p>
+      </div>
+    </div>
   </div>
 </body>
 </html>

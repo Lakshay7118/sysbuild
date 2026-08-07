@@ -7,6 +7,8 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Too
 import { Activity, AlertCircle, Briefcase, CheckCircle2, CircleDollarSign, FolderPlus, PackageCheck, RefreshCw, Target, TrendingUp } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { authFetch } from '@/lib/auth-fetch';
+import { hasModuleAccess } from '@/lib/module-access';
+import { useSaaS } from '@/lib/rbac/permissions';
 import { cn, formatCurrency } from '@/lib/utils';
 
 type Project = {
@@ -44,6 +46,7 @@ function monthKey(date: string | undefined) {
 export default function DashboardOverviewPage() {
   const params = useParams();
   const slug = params.orgSlug as string;
+  const { user, isLoading: isSessionLoading } = useSaaS();
   const [projects, setProjects] = useState<Project[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [opportunities, setOpportunities] = useState<any[]>([]);
@@ -51,24 +54,38 @@ export default function DashboardOverviewPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const activeMembership = useMemo(() => user?.memberships?.find((membership) => (
+    membership.status === 'active' && membership.tenant?.slug === slug
+  )), [slug, user?.memberships]);
+  const enabledModules = useMemo(() => activeMembership?.tenant?.enabledModules || [], [activeMembership?.tenant?.enabledModules]);
+  const canUseModule = useCallback((moduleSlug: string) => (
+    Boolean(user?.isSuperAdmin) || enabledModules.length === 0 || hasModuleAccess(enabledModules, moduleSlug)
+  ), [enabledModules, user?.isSuperAdmin]);
+
+  const loadOptionalList = useCallback(async (url: string) => {
+    const response = await authFetch(url, { cache: 'no-store' });
+    const payload = await response.json().catch(() => null);
+    if (response.status === 403 || payload?.error?.code === 'FORBIDDEN') return [];
+    if (!response.ok || payload?.success === false) {
+      throw new Error(payload?.error?.message || 'Dashboard data could not be loaded from the backend');
+    }
+    return listFrom(payload);
+  }, []);
+
   const loadDashboard = useCallback(async () => {
     setIsLoading(true);
     setError('');
     try {
-      const responses = await Promise.all([
-        authFetch('/api/projects?limit=1000', { cache: 'no-store' }),
-        authFetch('/api/procurement/orders?limit=1000', { cache: 'no-store' }),
-        authFetch('/api/crm/opportunities?limit=1000', { cache: 'no-store' }),
-        authFetch('/api/finance/invoices?limit=1000', { cache: 'no-store' }),
+      const [nextProjects, nextOrders, nextOpportunities, nextInvoices] = await Promise.all([
+        canUseModule('projects') ? loadOptionalList('/api/projects?limit=1000') : Promise.resolve([]),
+        canUseModule('procurement') ? loadOptionalList('/api/procurement/orders?limit=1000') : Promise.resolve([]),
+        canUseModule('crm') ? loadOptionalList('/api/crm/opportunities?limit=1000') : Promise.resolve([]),
+        canUseModule('finance') ? loadOptionalList('/api/finance/invoices?limit=1000') : Promise.resolve([]),
       ]);
-      const payloads = await Promise.all(responses.map((response) => response.json().catch(() => null)));
-      if (responses.some((response) => !response.ok) || payloads.some((payload) => payload?.success === false)) {
-        throw new Error('Dashboard data could not be loaded from the backend');
-      }
-      setProjects(listFrom(payloads[0]));
-      setOrders(listFrom(payloads[1]));
-      setOpportunities(listFrom(payloads[2]));
-      setInvoices(listFrom(payloads[3]));
+      setProjects(nextProjects);
+      setOrders(nextOrders);
+      setOpportunities(nextOpportunities);
+      setInvoices(nextInvoices);
     } catch (err: any) {
       setError(err.message || 'Dashboard data could not be loaded');
       setProjects([]);
@@ -78,9 +95,11 @@ export default function DashboardOverviewPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [canUseModule, loadOptionalList]);
 
-  useEffect(() => { loadDashboard(); }, [loadDashboard]);
+  useEffect(() => {
+    if (!isSessionLoading) loadDashboard();
+  }, [isSessionLoading, loadDashboard]);
 
   const activeProjects = projects.filter((project) => !['COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(String(project.status || '').toUpperCase()));
   const projectBudget = projects.reduce((sum, project) => sum + numericValue(project, ['budget', 'contractValue', 'totalAmount']), 0);
@@ -103,11 +122,11 @@ export default function DashboardOverviewPage() {
   }, [invoices, orders, projects]);
 
   const metrics = [
-    { label: 'Total Projects', value: projects.length, note: `${activeProjects.length} active`, icon: Briefcase, tone: 'blue' },
-    { label: 'Project Budget', value: formatCurrency(projectBudget), note: `${projects.length} backend records`, icon: CircleDollarSign, tone: 'violet' },
-    { label: 'Active Pipeline', value: formatCurrency(pipelineValue), note: `${opportunities.length} opportunities`, icon: Target, tone: 'emerald' },
-    { label: 'Purchase Orders', value: orders.length, note: formatCurrency(orderValue), icon: PackageCheck, tone: 'amber' },
-  ];
+    canUseModule('projects') && { label: 'Total Projects', value: projects.length, note: `${activeProjects.length} active`, icon: Briefcase, tone: 'blue' },
+    canUseModule('projects') && { label: 'Project Budget', value: formatCurrency(projectBudget), note: `${projects.length} backend records`, icon: CircleDollarSign, tone: 'violet' },
+    canUseModule('crm') && { label: 'Active Pipeline', value: formatCurrency(pipelineValue), note: `${opportunities.length} opportunities`, icon: Target, tone: 'emerald' },
+    canUseModule('procurement') && { label: 'Purchase Orders', value: orders.length, note: formatCurrency(orderValue), icon: PackageCheck, tone: 'amber' },
+  ].filter(Boolean) as Array<{ label: string; value: React.ReactNode; note: string; icon: typeof Briefcase; tone: string }>;
 
   return (
     <div className="space-y-6 text-left">
@@ -119,9 +138,11 @@ export default function DashboardOverviewPage() {
             <button onClick={loadDashboard} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-secondary" title="Refresh dashboard">
               <RefreshCw className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')} /> Sync Data
             </button>
-            <Link href={`/${slug}/projects/creation`} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90">
-              <FolderPlus className="h-3.5 w-3.5" /> Create Project
-            </Link>
+            {canUseModule('projects') && (
+              <Link href={`/${slug}/projects/creation`} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90">
+                <FolderPlus className="h-3.5 w-3.5" /> Create Project
+              </Link>
+            )}
           </div>
         }
       />
@@ -150,7 +171,7 @@ export default function DashboardOverviewPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm lg:col-span-2"><div className="mb-4 flex items-center justify-between"><div><h3 className="text-sm font-extrabold">Projects Register</h3><p className="mt-1 text-[10px] text-muted-foreground">No local or demo records are used here.</p></div><Link href={`/${slug}/projects/all-projects`} className="text-[10px] font-bold text-primary hover:underline">Open Projects</Link></div>{projects.length ? <div className="space-y-2">{projects.slice(0, 5).map((project) => <div key={project.id} className="flex items-center justify-between gap-3 rounded border border-border p-3 text-xs"><div className="min-w-0"><div className="truncate font-bold">{project.name || project.code || project.id}</div><div className="text-[10px] text-muted-foreground">{project.status || 'No status'}</div></div><span className="font-bold text-primary">{numericValue(project, ['progress'])}%</span></div>)}</div> : <div className="flex flex-col items-center justify-center rounded border border-dashed border-border py-10 text-center"><CircleDollarSign className="mb-2 h-7 w-7 text-muted-foreground/50" /><div className="text-xs font-bold">0 projects</div><div className="mt-1 text-[10px] text-muted-foreground">Create your first project to populate this dashboard.</div><Link href={`/${slug}/projects/creation`} className="mt-4 flex items-center gap-1 text-xs font-bold text-primary hover:underline"><FolderPlus className="h-3.5 w-3.5" /> Create Project</Link></div>}</div>
+        <div className="rounded-xl border border-border bg-card p-5 shadow-sm lg:col-span-2"><div className="mb-4 flex items-center justify-between"><div><h3 className="text-sm font-extrabold">Projects Register</h3><p className="mt-1 text-[10px] text-muted-foreground">No local or demo records are used here.</p></div>{canUseModule('projects') && <Link href={`/${slug}/projects/all-projects`} className="text-[10px] font-bold text-primary hover:underline">Open Projects</Link>}</div>{projects.length ? <div className="space-y-2">{projects.slice(0, 5).map((project) => <div key={project.id} className="flex items-center justify-between gap-3 rounded border border-border p-3 text-xs"><div className="min-w-0"><div className="truncate font-bold">{project.name || project.code || project.id}</div><div className="text-[10px] text-muted-foreground">{project.status || 'No status'}</div></div><span className="font-bold text-primary">{numericValue(project, ['progress'])}%</span></div>)}</div> : <div className="flex flex-col items-center justify-center rounded border border-dashed border-border py-10 text-center"><CircleDollarSign className="mb-2 h-7 w-7 text-muted-foreground/50" /><div className="text-xs font-bold">{canUseModule('projects') ? '0 projects' : 'Projects module not enabled'}</div><div className="mt-1 text-[10px] text-muted-foreground">{canUseModule('projects') ? 'Create your first project to populate this dashboard.' : 'Ask Super Admin to add Projects to this company plan.'}</div>{canUseModule('projects') && <Link href={`/${slug}/projects/creation`} className="mt-4 flex items-center gap-1 text-xs font-bold text-primary hover:underline"><FolderPlus className="h-3.5 w-3.5" /> Create Project</Link>}</div>}</div>
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm"><h3 className="flex items-center gap-2 text-sm font-extrabold"><CheckCircle2 className="h-4 w-4 text-primary" /> Delivery Health</h3><div className="mt-5 space-y-4"><div><div className="mb-1 flex justify-between text-[10px] font-bold"><span>Average project progress</span><span>{projectProgress}%</span></div><div className="h-2 rounded bg-secondary"><div className="h-full rounded bg-primary" style={{ width: `${projectProgress}%` }} /></div></div><div className="flex items-center justify-between border-b border-border pb-3 text-xs"><span className="text-muted-foreground">Invoices</span><span className="font-bold">{invoices.length} / {formatCurrency(invoiceValue)}</span></div><div className="flex items-center justify-between border-b border-border pb-3 text-xs"><span className="text-muted-foreground">Orders</span><span className="font-bold">{orders.length}</span></div><div className="flex items-center justify-between text-xs"><span className="text-muted-foreground">Opportunities</span><span className="font-bold">{opportunities.length}</span></div></div></div>
       </div>
     </div>
