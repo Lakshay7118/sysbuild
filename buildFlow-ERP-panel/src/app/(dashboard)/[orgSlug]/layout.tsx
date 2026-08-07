@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { useParams } from 'next/navigation';
+import React, { useEffect } from 'react';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useSaaS } from '@/lib/rbac/permissions';
 import { useQuery } from '@tanstack/react-query';
@@ -10,12 +10,21 @@ import { Lock, AlertTriangle, Home, ArrowRight } from 'lucide-react';
 
 export default function TenantLayout({ children }: { children: React.ReactNode }) {
   const params = useParams();
-  const { role, resolveAccess, isLoading: sessionLoading } = useSaaS();
+  const pathname = usePathname();
+  const router = useRouter();
+  const { role, resolveAccess, isLoading: sessionLoading, user } = useSaaS();
   const slug = params.orgSlug as string;
+
+  useEffect(() => {
+    if (!sessionLoading && !user) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [pathname, router, sessionLoading, user]);
 
   // Query company details to check subscription locks
   const { data: companyData, isLoading: companyLoading } = useQuery<any>({
     queryKey: ['company', slug],
+    enabled: !sessionLoading && Boolean(user),
     queryFn: async () => {
       const res = await fetch(`/api/organizations/${slug}`);
       if (!res.ok) throw new Error('Company not found');
@@ -24,13 +33,13 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
     }
   });
 
-  const hasAccess = resolveAccess(slug);
+  const hasAccess = Boolean(user) && resolveAccess(slug);
 
-  if (companyLoading || sessionLoading) {
+  if (companyLoading || sessionLoading || !user) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center text-muted-foreground select-none">
         <div className="h-6 w-6 animate-spin border-2 border-primary border-t-transparent rounded-full" />
-        <span className="text-xs mt-2 font-medium">Resolving tenant profile...</span>
+        <span className="text-xs mt-2 font-medium">{user ? 'Resolving tenant profile...' : 'Redirecting to login...'}</span>
       </div>
     );
   }

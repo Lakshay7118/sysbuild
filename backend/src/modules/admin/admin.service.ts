@@ -1,6 +1,7 @@
 import { prisma } from '../../shared/database/prisma';
 import { AppError } from '../../shared/utils/errors';
 import { Prisma } from '@prisma/client';
+import { normalizePermissionList } from '../../shared/utils/module-access';
 
 export class AdminService {
   static async getUsers(tenantId: string, filters: { page: number; limit: number; search?: string; roleId?: string }) {
@@ -181,7 +182,7 @@ export class AdminService {
         name: data.name,
         slug: data.slug,
         description: data.description,
-        permissions: JSON.stringify(data.permissions),
+        permissions: normalizePermissionList(data.permissions),
         isSystem: false,
         tenantId,
       },
@@ -204,7 +205,7 @@ export class AdminService {
     const updateData: Prisma.RoleUpdateInput = {};
     if (data.name !== undefined) updateData.name = data.name;
     if (data.description !== undefined) updateData.description = data.description;
-    if (data.permissions !== undefined) updateData.permissions = JSON.stringify(data.permissions);
+    if (data.permissions !== undefined) updateData.permissions = normalizePermissionList(data.permissions);
 
     return prisma.role.update({
       where: { id: roleId },

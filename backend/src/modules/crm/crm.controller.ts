@@ -180,6 +180,15 @@ export class CrmController {
     }
   }
 
+  static async getMyMeetings(req: Request, res: Response, next: NextFunction) {
+    try {
+      const meetings = await CrmService.getMyMeetings(req.tenantId!, req.user);
+      return sendSuccess(res, meetings);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async createActivity(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user?.userId;

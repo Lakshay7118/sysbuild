@@ -10,6 +10,7 @@ declare global {
       user?: AccessTokenPayload;
       tenantId?: string;
       tenantPrisma?: any;
+      enabledModules?: string[];
     }
   }
 }
@@ -40,12 +41,17 @@ function readAccessToken(req: Request) {
 
 export function authenticate(req: Request, _res: Response, next: NextFunction) {
   try {
+    const token = readAccessToken(req);
+
     if (isAuthDisabled()) {
+      if (token) {
+        req.user = verifyAccessToken(token);
+        return next();
+      }
       attachBypassUser(req);
       return next();
     }
 
-    const token = readAccessToken(req);
     if (!token) {
       return next(AppError.unauthorized('Missing access token'));
     }
@@ -59,12 +65,17 @@ export function authenticate(req: Request, _res: Response, next: NextFunction) {
 
 export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   try {
+    const token = readAccessToken(req);
+
     if (isAuthDisabled()) {
+      if (token) {
+        req.user = verifyAccessToken(token);
+        return next();
+      }
       attachBypassUser(req);
       return next();
     }
 
-    const token = readAccessToken(req);
     if (token) {
       req.user = verifyAccessToken(token);
     }

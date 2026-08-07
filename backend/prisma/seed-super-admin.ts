@@ -8,10 +8,10 @@ dotenv.config();
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = process.env.SUPER_ADMIN_EMAIL || 'lakshyamehra321@gmail.com';
-  const password = process.env.SUPER_ADMIN_PASSWORD || '1234567891011';
-  const firstName = process.env.SUPER_ADMIN_FIRST_NAME || 'Lakshya';
-  const lastName = process.env.SUPER_ADMIN_LAST_NAME || 'Mehra';
+  const email = process.env.SUPER_ADMIN_EMAIL || 'admin@gmail.com';
+  const password = process.env.SUPER_ADMIN_PASSWORD || 'admin@gmail.com';
+  const firstName = process.env.SUPER_ADMIN_FIRST_NAME || 'Super';
+  const lastName = process.env.SUPER_ADMIN_LAST_NAME || 'Admin';
 
   if (!password || password.length < 12) {
     throw new Error('Set SUPER_ADMIN_PASSWORD in backend/.env with at least 12 characters before running this seed.');

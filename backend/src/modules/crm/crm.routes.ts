@@ -113,6 +113,7 @@ router.post(
 );
 
 // Activities
+router.get('/my-meetings', CrmController.getMyMeetings);
 router.get('/activities', requirePermission(PERMISSIONS.CRM_READ), CrmController.getActivities);
 router.post(
   '/activities',

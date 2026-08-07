@@ -3,7 +3,6 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
-import { API_BASE_URL } from '@/config/api';
 
 function ErpLoginContent() {
   const searchParams = useSearchParams();
@@ -56,7 +55,7 @@ function ErpLoginContent() {
     setIsSubmitting(true);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -78,8 +77,6 @@ function ErpLoginContent() {
       if (!sessionRes.ok) {
         throw new Error('Login succeeded, but the ERP session could not be saved');
       }
-
-      storeSession(session);
 
       const requestedNext = searchParams.get('next');
       const activeTenantSlug = session.activeTenant?.slug || session.tenants?.[0]?.slug;

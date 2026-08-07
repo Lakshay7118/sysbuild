@@ -1,4 +1,4 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { proxyCrm } from '../_proxy';
 
 export async function GET(request: NextRequest) {
@@ -7,4 +7,16 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   return proxyCrm(request, 'activities');
+}
+
+export async function PATCH(request: NextRequest) {
+  const id = request.nextUrl.searchParams.get('id');
+  if (!id) {
+    return NextResponse.json(
+      { success: false, error: { code: 'BAD_REQUEST', message: 'Activity ID required' } },
+      { status: 400 }
+    );
+  }
+
+  return proxyCrm(request, `activities/${id}`);
 }

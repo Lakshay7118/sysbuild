@@ -11,6 +11,24 @@ import {
 
 import { API_BASE_URL, getErpRedirectUrl } from '@/config/api';
 
+const ERP_MODULE_OPTIONS = [
+  'CRM & Leads',
+  'Projects',
+  'Planning',
+  'BOQ & Estimation',
+  'Procurement',
+  'Inventory',
+  'Site Execution',
+  'Resources',
+  'Workforce HR',
+  'Attendance & Payroll',
+  'Banks & Advances',
+  'Finance Ledger',
+  'Documents',
+  'Reports & Analytics',
+  'AI Copilot',
+];
+
 export default function OnboardingTrialPage() {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -67,7 +85,7 @@ export default function OnboardingTrialPage() {
 
   // STEP 3: Business Setup states
   const [activeProjects, setActiveProjects] = useState('3-5 active');
-  const [departments, setDepartments] = useState<string[]>(['Procurement', 'Finance', 'Site Execution']);
+  const [departments, setDepartments] = useState<string[]>(['Projects', 'Procurement', 'Finance Ledger', 'Site Execution']);
   const [inviteEmails, setInviteEmails] = useState('');
   const [language, setLanguage] = useState('English');
   const [workingDays, setWorkingDays] = useState('6 Days (Mon-Sat)');
@@ -572,7 +590,7 @@ export default function OnboardingTrialPage() {
                     <div className="space-y-2">
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">Active ERP Departments</label>
                       <div className="flex flex-wrap gap-2">
-                        {['CRM & Leads', 'Procurement', 'Inventory', 'Site Execution', 'Workforce HR', 'Finance Ledger'].map((d) => {
+                        {ERP_MODULE_OPTIONS.map((d) => {
                           const hasDept = departments.includes(d);
                           return (
                             <button

@@ -12,13 +12,14 @@ export interface Company {
   status?: string;
   totalPaid?: number;
   createdAt?: string;
+  enabledModules?: string[];
 }
 
 export type SaaSUserRole = string | null;
 
 interface SessionMembership {
   status?: string;
-  tenant?: { id: string; name: string; slug: string; logo?: string | null };
+  tenant?: { id: string; name: string; slug: string; logo?: string | null; enabledModules?: string[] };
   role?: { id: string; name: string; slug: string; permissions?: unknown };
 }
 
@@ -52,12 +53,25 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
+    async function fetchCurrentSession() {
+      const response = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
+      if (response.ok) return response.json();
+
+      const refreshResponse = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!refreshResponse.ok) throw new Error('Unauthenticated');
+
+      const retryResponse = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
+      if (!retryResponse.ok) throw new Error('Unauthenticated');
+      return retryResponse.json();
+    }
+
     async function loadSession() {
       try {
-        const response = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
-        if (!response.ok) throw new Error('Unauthenticated');
-
-        const payload = await response.json();
+        const payload = await fetchCurrentSession();
         const nextUser = payload?.data as AuthenticatedUser;
         if (cancelled) return;
 
@@ -70,6 +84,7 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
           id: firstMembership.tenant.id,
           name: firstMembership.tenant.name,
           slug: firstMembership.tenant.slug,
+          enabledModules: firstMembership.tenant.enabledModules || [],
         } : null);
       } catch {
         if (!cancelled) {

@@ -5,20 +5,22 @@ import { logger } from '../utils/logger';
 import {
   generateWelcomeEmailHtml,
   generateDeclinedEmailHtml,
+  generateEmployeeCredentialsEmailHtml,
   WelcomeEmailPayload,
   DeclinedEmailPayload,
+  EmployeeCredentialsEmailPayload,
 } from './email.template';
 
 dotenv.config();
 
 export const QUEUE_NAME = 'tenant-email-queue';
 
-export type JobType = 'WELCOME_EMAIL' | 'DECLINED_EMAIL';
+export type JobType = 'WELCOME_EMAIL' | 'DECLINED_EMAIL' | 'EMPLOYEE_CREDENTIALS_EMAIL';
 
 export interface EmailJob {
   id: string;
   type: JobType;
-  payload: WelcomeEmailPayload | DeclinedEmailPayload;
+  payload: WelcomeEmailPayload | DeclinedEmailPayload | EmployeeCredentialsEmailPayload;
   createdAt: string;
   retries: number;
   status: 'PENDING' | 'SENT' | 'FAILED';
@@ -32,8 +34,8 @@ function getSmtpTransporter() {
     port: parseInt(process.env.SMTP_PORT || '587', 10),
     secure: process.env.SMTP_PORT === '465',
     auth: {
-      user: process.env.SMTP_USER || 'jangidlucky444@gmail.com',
-      pass: process.env.SMTP_PASS || 'hjwfnqztlrucifds',
+      user: process.env.SMTP_USER || '',
+      pass: process.env.SMTP_PASS || '',
     },
   });
 }
@@ -67,7 +69,7 @@ class EmailQueueService {
   }
 
   // Publish job to RabbitMQ queue or async background worker (Non-blocking)
-  public publishJob(type: JobType, payload: WelcomeEmailPayload | DeclinedEmailPayload): string {
+  public publishJob(type: JobType, payload: WelcomeEmailPayload | DeclinedEmailPayload | EmployeeCredentialsEmailPayload): string {
     const jobId = `job_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
     const job: EmailJob = {
       id: jobId,
@@ -129,11 +131,15 @@ class EmailQueueService {
       if (job.type === 'WELCOME_EMAIL') {
         const welcomePayload = job.payload as WelcomeEmailPayload;
         html = generateWelcomeEmailHtml(welcomePayload);
-        subject = `Welcome to BuildFlow ERP — ${welcomePayload.companyName} Approved!`;
+        subject = `Welcome to BuildFlow ERP - ${welcomePayload.companyName} Approved!`;
       } else if (job.type === 'DECLINED_EMAIL') {
         const declinedPayload = job.payload as DeclinedEmailPayload;
         html = generateDeclinedEmailHtml(declinedPayload);
-        subject = `BuildFlow ERP Enquiry Status — ${declinedPayload.companyName}`;
+        subject = `BuildFlow ERP Enquiry Status - ${declinedPayload.companyName}`;
+      } else if (job.type === 'EMPLOYEE_CREDENTIALS_EMAIL') {
+        const credentialsPayload = job.payload as EmployeeCredentialsEmailPayload;
+        html = generateEmployeeCredentialsEmailHtml(credentialsPayload);
+        subject = `Your BuildFlow ERP login credentials - ${credentialsPayload.companyName}`;
       }
 
       const mailOptions = {
@@ -165,3 +171,4 @@ class EmailQueueService {
 }
 
 export const emailQueueService = new EmailQueueService();
+

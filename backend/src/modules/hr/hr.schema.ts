@@ -3,11 +3,21 @@ import { z } from 'zod';
 export const createDepartmentSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   code: z.string().min(1, 'Code is required'),
-  description: z.string().optional(),
+  description: z.string().nullable().optional(),
   offDays: z.array(z.string()).optional(),
+  weeklyOffDays: z.array(z.number()).optional(),
   paidLeavesPerCycle: z.number().int().nonnegative().optional(),
   shortLeavesPerCycle: z.number().int().nonnegative().optional(),
-  shifts: z.array(z.any()).optional(),
+  shifts: z.array(z.object({
+    name: z.string().min(1),
+    start: z.string().optional(),
+    end: z.string().optional(),
+    startTime: z.string().optional(),
+    endTime: z.string().optional(),
+    breakMinutes: z.number().optional(),
+    breakHours: z.number().optional(),
+    workHours: z.number().optional(),
+  })).optional(),
 });
 
 export const updateDepartmentSchema = createDepartmentSchema.partial();
@@ -26,12 +36,17 @@ export const createEmployeeSchema = z.object({
   email: z.string().email('Invalid email'),
   phone: z.string().optional(),
   departmentId: z.string().optional(),
+  department: z.string().optional(),
   designationId: z.string().optional(),
+  shiftId: z.string().optional(),
   roleId: z.string().optional(),
+  roleName: z.string().optional(),
   salaryBasis: z.enum(['MONTHLY', 'DAILY', 'HOURLY']).optional().default('MONTHLY'),
   salary: z.number().nonnegative().optional().default(0),
+  monthlySalary: z.number().nonnegative().optional(),
   dailyWorkHours: z.number().positive().optional().default(8.0),
   payrollCycle: z.string().optional().default('MONTHLY'),
+  payrollCycleDay: z.number().int().optional().default(1),
   joiningDate: z.string().or(z.date().transform(d => d.toISOString())),
   userId: z.string().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'TERMINATED', 'ON_LEAVE', 'RESIGNED']).optional().default('ACTIVE'),
@@ -40,10 +55,12 @@ export const createEmployeeSchema = z.object({
   city: z.string().optional(),
   address: z.string().optional(),
   bankName: z.string().optional(),
+  accountHolderName: z.string().optional(),
   accountNumber: z.string().optional(),
   ifscCode: z.string().optional(),
+  branch: z.string().optional(),
   upiId: z.string().optional(),
-  password: z.string().min(8).optional(),
+  password: z.string().min(8).or(z.literal('')).optional().nullable(),
   createLogin: z.boolean().optional().default(true),
 });
 
@@ -52,8 +69,8 @@ export const updateEmployeeSchema = createEmployeeSchema.partial();
 export const createAttendanceSchema = z.object({
   employeeId: z.string().min(1, 'Employee is required'),
   date: z.string().or(z.date().transform(d => d.toISOString())),
-  checkIn: z.string().optional(),
-  checkOut: z.string().optional(),
+  checkIn: z.string().optional().nullable(),
+  checkOut: z.string().optional().nullable(),
   status: z.enum([
     'PRESENT',
     'ABSENT',
@@ -62,6 +79,7 @@ export const createAttendanceSchema = z.object({
     'CASUAL_LEAVE',
     'SICK_LEAVE',
     'SHORT_LEAVE',
+    'UNPAID_LEAVE',
     'WEEKLY_OFF',
     'HOLIDAY',
     'REMOTE',
@@ -70,7 +88,10 @@ export const createAttendanceSchema = z.object({
     'OVERTIME',
   ]).optional().default('PRESENT'),
   hoursWorked: z.number().optional(),
+  workHours: z.number().optional(),
   overtimeHours: z.number().nonnegative().optional().default(0),
+  overtimeAmount: z.number().nonnegative().optional().default(0),
+  fineHours: z.number().nonnegative().optional().default(0),
   fineAmount: z.number().nonnegative().optional().default(0),
   notes: z.string().optional(),
 });
@@ -187,10 +208,20 @@ export const depositBankSchema = z.object({
   details: z.string().optional().default('Payment in'),
 });
 
+export const bankPaymentSchema = z.object({
+  purpose: z.enum(['advance', 'loan', 'salary', 'manual_out', 'manual_in']).optional().default('advance'),
+  staffId: z.string().optional(),
+  employeeId: z.string().optional(),
+  amount: z.number().positive('Amount must be positive'),
+  monthlyEmi: z.number().positive().optional(),
+  notes: z.string().optional(),
+  details: z.string().optional(),
+});
+
 export const employeePaymentSchema = z.object({
   employeeId: z.string().min(1, 'Employee is required'),
   bankAccountId: z.string().min(1, 'Bank account is required'),
-  paymentType: z.enum(['SALARY', 'ADVANCE']),
+  paymentType: z.enum(['SALARY', 'ADVANCE', 'MANUAL_IN', 'MANUAL_OUT']),
   amount: z.number().positive('Payment amount must be positive'),
   month: z.number().int().min(1).max(12).optional(),
   year: z.number().int().positive().optional(),
@@ -207,19 +238,34 @@ export const createLoanSchema = z.object({
 
 export const createLeaveRequestSchema = z.object({
   employeeId: z.string().min(1, 'Invalid employee ID'),
-  type: z.enum(['SICK', 'CASUAL', 'ANNUAL', 'MATERNITY', 'UNPAID']),
+  type: z.enum(['PAID_LEAVE', 'CASUAL_LEAVE', 'SICK_LEAVE', 'UNPAID_LEAVE', 'HALF_DAY', 'PL', 'CL', 'SL', 'LWP', 'SICK', 'CASUAL', 'ANNUAL', 'UNPAID']),
   startDate: z.string().or(z.date().transform(d => d.toISOString())),
   endDate: z.string().or(z.date().transform(d => d.toISOString())),
   reason: z.string().optional(),
 });
 
+export const createHolidaySchema = z.object({
+  name: z.string().min(1, 'Name is required'),
+  date: z.string().or(z.date().transform(d => d.toISOString())),
+  departmentId: z.string().optional().nullable(),
+  isPaid: z.boolean().optional().default(true),
+  description: z.string().optional().nullable(),
+});
+
 export const createPayrollSchema = z.object({
-  employeeId: z.string().min(1, 'Invalid employee ID'),
-  month: z.number().int().min(1).max(12),
-  year: z.number().int().positive(),
+  employeeId: z.string().optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().positive().optional(),
+  periodEnd: z.string().optional(),
   basicSalary: z.number().nonnegative().optional(),
   allowances: z.number().nonnegative().optional().default(0),
   deductions: z.number().nonnegative().optional().default(0),
+});
+
+export const payPayrollSchema = z.object({
+  bankAccountId: z.string().min(1, 'Bank account is required'),
+  amount: z.number().positive('Payment amount must be positive').optional(),
+  details: z.string().optional(),
 });
 
 export const paginationSchema = z.object({

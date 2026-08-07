@@ -3,18 +3,10 @@ import { prisma, getTenantPrisma } from '../database/prisma';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { isAuthDisabled } from './auth.middleware';
+import { normalizePermissionList } from '../utils/module-access';
 
 function normalizePermissions(value: any): string[] {
-  if (Array.isArray(value)) return value;
-  if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
+  return normalizePermissionList(value);
 }
 
 /**
@@ -86,7 +78,7 @@ export async function resolveTenant(req: Request, _res: Response, next: NextFunc
  */
 export async function verifyTenantMembership(req: Request, _res: Response, next: NextFunction) {
   try {
-    if (isAuthDisabled()) {
+    if (isAuthDisabled() && (!req.user || req.user.userId === 'dev-bypass-user')) {
       if (req.user) {
         req.user.role = 'super-admin';
         req.user.permissions = ['*'];

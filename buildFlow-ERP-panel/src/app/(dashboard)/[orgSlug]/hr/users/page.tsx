@@ -456,7 +456,7 @@ export default function HrUsersPage() {
       {/* Add User Modal - Structured by 4 Form Sections */}
       {addModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-xl bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+          <div className="w-full max-w-3xl bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between p-5 border-b border-border bg-card shrink-0">
               <h3 className="text-sm font-extrabold text-foreground uppercase tracking-wider flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-[#0F4C81]" />
@@ -469,7 +469,7 @@ export default function HrUsersPage() {
               {/* Section 1: Personal Information */}
               <div className="space-y-3">
                 <h4 className="text-xs font-black text-foreground uppercase tracking-wide border-b border-border pb-1.5">1. Personal Information</h4>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="text-[10px] font-bold text-muted-foreground uppercase">First Name</label>
                     <input type="text" required placeholder="e.g. Sarah" value={firstName} onChange={e => setFirstName(e.target.value)} className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
@@ -478,8 +478,6 @@ export default function HrUsersPage() {
                     <label className="text-[10px] font-bold text-muted-foreground uppercase">Last Name</label>
                     <input type="text" required placeholder="e.g. Connor" value={lastName} onChange={e => setLastName(e.target.value)} className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
                   </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="text-[10px] font-bold text-muted-foreground uppercase">Email Address</label>
                     <input type="email" required placeholder="sarah@buildflow.io" value={email} onChange={e => setEmail(e.target.value)} className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
@@ -494,7 +492,7 @@ export default function HrUsersPage() {
               {/* Section 2: Organization */}
               <div className="space-y-3 pt-2">
                 <h4 className="text-xs font-black text-foreground uppercase tracking-wide border-b border-border pb-1.5">2. Organization & Role</h4>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="text-[10px] font-bold text-muted-foreground uppercase">Employee Code / ID</label>
                     <input type="text" value={empId} onChange={e => setEmpId(e.target.value)} className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
@@ -503,20 +501,20 @@ export default function HrUsersPage() {
                     <label className="text-[10px] font-bold text-muted-foreground uppercase">Department</label>
                     <input type="text" placeholder="e.g. Executive Operations" value={department} onChange={e => setDepartment(e.target.value)} className="w-full px-3 py-2 mt-1 text-xs rounded-md border border-border bg-background focus:outline-none" />
                   </div>
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase block mb-1">System Role Assignment</label>
-                  <select 
-                    value={isCustomRole ? 'CUSTOM' : role} 
-                    onChange={e => handleRoleChange(e.target.value)} 
-                    className="w-full px-3 py-2 text-xs rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
-                  >
-                    <option value="PROJECT_MANAGER">Project Manager (Default Access)</option>
-                    <option value="SITE_ENGINEER">Site Engineer (Default Access)</option>
-                    <option value="SUBCONTRACTOR">Subcontractor (Default Access)</option>
-                    <option value="FINANCE">Finance (Default Access)</option>
-                    <option value="CUSTOM">+ Add Custom Role</option>
-                  </select>
+                  <div>
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase block mb-1">System Role Assignment</label>
+                    <select 
+                      value={isCustomRole ? 'CUSTOM' : role} 
+                      onChange={e => handleRoleChange(e.target.value)} 
+                      className="w-full px-3 py-2 text-xs rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-[#0F4C81]"
+                    >
+                      <option value="PROJECT_MANAGER">Project Manager (Default Access)</option>
+                      <option value="SITE_ENGINEER">Site Engineer (Default Access)</option>
+                      <option value="SUBCONTRACTOR">Subcontractor (Default Access)</option>
+                      <option value="FINANCE">Finance (Default Access)</option>
+                      <option value="CUSTOM">+ Add Custom Role</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
