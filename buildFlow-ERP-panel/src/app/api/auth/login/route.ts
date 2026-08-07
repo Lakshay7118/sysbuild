@@ -2,6 +2,32 @@ import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
 
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+const LOGIN_URL = `${BACKEND_URL}/auth/login`;
+
+function isConnectionFailure(error: any) {
+  return (
+    error?.name === 'AbortError' ||
+    error?.code === 'ECONNREFUSED' ||
+    error?.code === 'ECONNRESET' ||
+    error?.code === 'ETIMEDOUT' ||
+    error?.cause?.code === 'ECONNREFUSED' ||
+    error?.cause?.code === 'ECONNRESET' ||
+    error?.cause?.code === 'ETIMEDOUT'
+  );
+}
+
+function backendUnavailableResponse(error: any) {
+  return NextResponse.json(
+    {
+      success: false,
+      error: {
+        code: 'BACKEND_UNAVAILABLE',
+        message: error?.message || 'ERP backend is unavailable.',
+      },
+    },
+    { status: 502 },
+  );
+}
 
 function setContextCookies(response: NextResponse, session: any) {
   const activeTenantId = session.activeTenantId || session.activeTenant?.id || '';

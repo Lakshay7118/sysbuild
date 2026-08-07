@@ -15,16 +15,9 @@ async function proxyHr(request: NextRequest, pathSegments: string[] = []) {
 
   const response = await fetch(targetUrl, {
     method,
-<<<<<<< HEAD
     headers: await backendAuthHeaders(request, {
       'Content-Type': request.headers.get('Content-Type') || 'application/json',
     }),
-=======
-    headers: {
-      'Content-Type': request.headers.get('Content-Type') || 'application/json',
-      'x-tenant-id': request.headers.get('x-tenant-id') || '',
-    },
->>>>>>> update
     body: hasBody ? await request.text() : undefined,
     cache: 'no-store',
   });

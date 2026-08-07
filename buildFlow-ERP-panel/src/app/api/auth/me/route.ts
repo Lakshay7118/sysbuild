@@ -1,8 +1,17 @@
 import { NextResponse } from 'next/server';
 import { API_BASE_URL as BACKEND_URL } from '@/config/api';
-import { backendAuthHeaders } from '@/lib/server-auth';
+import { backendAuthHeaders, readServerSessionContext } from '@/lib/server-auth';
 
 export async function GET(request: Request) {
+  const { accessToken } = await readServerSessionContext(request);
+
+  if (!accessToken) {
+    return NextResponse.json(
+      { success: false, error: { code: 'UNAUTHENTICATED', message: 'Missing access token' } },
+      { status: 401 },
+    );
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
 
